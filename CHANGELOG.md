@@ -1,3 +1,16 @@
+# Unreleased
+
+## Tools
+
+### Deploy v1.14.1
+#### Bugfixes
+- **An edit inside a workflow kept as deployed is no longer reported as "Deploy-owned content was edited locally"** with a backup-and-replace message, in `Update workspace` and `Change workflows`. The workflow is no longer in the catalog stack, so the edit is yours to keep. Workspaces deployed with Deploy 1.14.0 or earlier may see this message once on the first update after upgrading
+- **An "edited locally" reason now names the innermost changed region** (for a workflow, `Workflow:<id>`) instead of only the enclosing top-level region
+
+### LogAnalyzer v1.7.1
+#### Bugfixes
+- **`missing_model` and `missing_token_usage` findings are no longer raised when the agent instance's model and token usage are logged in its `usage_record` events** (e.g. OpenCode runs driven by the Runner). Real gaps are still reported, and costs and totals are unchanged
+
 # 0.8.1 (2026-11-24)
 
 ## Tools

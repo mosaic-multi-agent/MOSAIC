@@ -35,6 +35,7 @@ type actorState struct {
 	invocations []domain.InvocationUsage // legacy: turn / invocation_end sampled usage
 	records     []domain.InvocationUsage // per-record usage, file order preserved
 	recordIndex map[string]int           // record_id → index into records; last-wins supersede
+	sources     instanceSources          // inputs to the per-instance model / usage findings
 }
 
 // effective returns the invocation records that count toward this actor's
@@ -165,7 +166,10 @@ func (a *Aggregator) Result() (domain.Aggregate, []domain.Finding) {
 		agg.Unattributable = &ua
 	}
 
-	return agg, a.findings
+	findings := make([]domain.Finding, 0, len(a.findings))
+	findings = append(findings, a.findings...)
+	findings = append(findings, a.postReadFindings()...)
+	return agg, findings
 }
 
 // handleOrchestratorEvent processes an event on the orchestrator stream.
@@ -271,31 +275,10 @@ func (a *Aggregator) handleInvocationEnd(rs *runState, ref domain.StreamRef, ev 
 	}
 
 	rs.recordInvocationEnd(id, end, ev.Timestamp)
-	actor := domain.AgentInstance(id)
-
-	// Quality findings do not halt aggregation; the invocation is still recorded.
-	// opencode-v2 usage comes from usage_record events, not invocation_end.
-	if !end.HasUsage && ev.Harness != domain.HarnessOpenCodeV2 {
-		a.findings = append(a.findings, domain.Finding{
-			Kind:     domain.FindingMissingTokenUsage,
-			Severity: domain.SeverityWarning,
-			Run:      ref.Run,
-			Actor:    actor,
-			Detail:   "invocation_end has no token_usage",
-		})
-	}
-
-	if end.Model.IsEmpty() {
-		a.findings = append(a.findings, domain.Finding{
-			Kind:     domain.FindingMissingModel,
-			Severity: domain.SeverityWarning,
-			Run:      ref.Run,
-			Actor:    actor,
-			Detail:   "invocation_end has no model",
-		})
-	}
 
 	as := a.getOrCreateActorState(rs, id)
+	// Model / token_usage gaps are judged per instance once all events are read.
+	as.sources.noteEnd(end)
 	// Preserve the actor instance set at creation; only add the invocation record.
 	as.invocations = append(as.invocations, domain.InvocationUsage{
 		Model:    end.Model,

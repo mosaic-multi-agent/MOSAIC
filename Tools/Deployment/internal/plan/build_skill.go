@@ -57,7 +57,7 @@ func classifySkillItem(
 
 	// Step 4: A local edit of the file (a skill file is Deploy-owned as a whole) makes it an
 	// update with a backup, for every file of the skill.
-	edited := markOwnedContentEdit(&item, entry, deployed)
+	edited := markOwnedContentEdit(&item, entry, deployed, nil)
 
 	// Step 5: Staleness check — entry files only. Non-entry files have no version frontmatter
 	// so SkillStaleness would always produce a spurious delta (deployed.Version == "").

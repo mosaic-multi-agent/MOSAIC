@@ -201,6 +201,13 @@ type yamlManifestEntry struct {
 type yamlOwned struct {
 	Hash    string           `yaml:"hash"`
 	Regions []yamlRegionHash `yaml:"regions,omitempty"`
+	Nodes   []yamlRegionNode `yaml:"nodes,omitempty"`
+}
+
+type yamlRegionNode struct {
+	Key  string `yaml:"key"`
+	Name string `yaml:"name"`
+	Hash string `yaml:"hash"`
 }
 
 type yamlRegionHash struct {
@@ -216,6 +223,9 @@ func toYAMLOwned(o *domain.OwnedContent) *yamlOwned {
 	for _, r := range o.Regions {
 		out.Regions = append(out.Regions, yamlRegionHash{Name: r.Name, Hash: r.Hash})
 	}
+	for _, n := range o.Nodes {
+		out.Nodes = append(out.Nodes, yamlRegionNode{Key: n.Key, Name: n.Name, Hash: n.Hash})
+	}
 	return out
 }
 
@@ -226,6 +236,9 @@ func fromYAMLOwned(o *yamlOwned) *domain.OwnedContent {
 	out := &domain.OwnedContent{Hash: o.Hash}
 	for _, r := range o.Regions {
 		out.Regions = append(out.Regions, domain.RegionHash{Name: r.Name, Hash: r.Hash})
+	}
+	for _, n := range o.Nodes {
+		out.Nodes = append(out.Nodes, domain.RegionNode{Key: n.Key, Name: n.Name, Hash: n.Hash})
 	}
 	return out
 }

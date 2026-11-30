@@ -152,6 +152,8 @@ manifest entry is separate and stays over the exact written bytes, with no norma
 Integration-era Markdown manifests (records over raw bytes) are unaffected: Markdown decode is
 the identity, so the records agree.
 
+**Kept workflows are not owned.** A workflow region Deploy keeps as deployed (not in the catalog stack) is left out of the comparison: `markOwnedContentEdit` passes `plan.Input.KeptWorkflowIDs` (orchestrator-role agents only) to `transform.CompareOwnedContent`. The stored record is unchanged (whole body plus per-region hashes), so the write side needs no kept ids.
+
 **Two mechanisms.** The record comparison (`plan/build_edit.go`, `markOwnedContentEdit`) can only
 say "this changed since Deploy wrote it" when a record exists. The conflict question exists for
 files Deploy cannot vouch for at all (no manifest, an unusable manifest, no entry for the path,
@@ -163,7 +165,7 @@ differ, as information for the user and with no effect on the outcome or the dec
 
 | Situation | Result |
 |-----------|--------|
-| Manifest record present | Record comparison. A difference gives an update with the reason "Deploy-owned content was edited locally" (naming differing regions where known, `(outside regions)` for body text outside any region), a backup under `.mosaic/backups/`, and no conflict |
+| Manifest record present | Record comparison. A difference gives an update with the reason "Deploy-owned content was edited locally" (naming the innermost changed region by tag name, e.g. `Workflow:<id>`, from the per-region `Nodes` of the record via `transform.CompareOwnedContent`; records without `Nodes`, written by 1.14.0 or earlier, name top-level regions via `DiffRegions`; `(outside regions)` for body text outside any region), a backup under `.mosaic/backups/`, and no conflict |
 | Record missing, or manifest unusable (absent, empty, corrupt, future schema, or no entry for the path) | Conflict question; the owned-key diff goes to `RunSummary.OwnedKeyDifferences` |
 | File cannot be parsed or decoded | Conflict with the reason "deployed file could not be read/parsed ...", no record comparison and no owned-key diff |
 | Legacy entry without a record | No edit check until its next write |

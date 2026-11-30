@@ -3,10 +3,10 @@ package analysis_test
 // Tests for invocation_end events without token_usage.
 //
 // Rules under test:
-//   - opencode-v2 reports usage through usage_record events and its
-//     invocation_end never carries token_usage, so the missing token usage
-//     finding is not raised for it.
-//   - Other harnesses keep the finding.
+//   - Usage reported through usage_record events counts as the instance's
+//     token usage, so the missing token usage finding is not raised for an
+//     invocation_end that lacks token_usage.
+//   - The rule is the same for every harness.
 
 import (
 	"testing"
@@ -40,10 +40,24 @@ func TestAggregate_OpenCodeV2InvocationEndWithoutTokenUsage_RaisesNoMissingToken
 	assertTokenPresent(t, "Input", run.Agents[0].Totals().Input, 40)
 }
 
-func TestAggregate_OtherHarnessInvocationEndWithoutTokenUsage_StillRaisesMissingTokenUsageFinding(t *testing.T) {
-	_, findings := analysis.Aggregate(v2AgentWithoutEndUsage(domain.HarnessClaudeCode))
+func TestAggregate_OtherHarnessInvocationEndWithoutTokenUsage_RaisesNoMissingTokenUsageFindingWhenUsageRecordsExist(t *testing.T) {
+	for _, h := range []domain.Harness{domain.HarnessClaudeCode, domain.HarnessOpenCode} {
+		_, findings := analysis.Aggregate(v2AgentWithoutEndUsage(h))
+
+		if hasFindingKind(findings, domain.FindingMissingTokenUsage) {
+			t.Errorf("%s: usage_record carries token usage; got missing_token_usage: %v", h, findings)
+		}
+	}
+}
+
+func TestAggregate_OtherHarnessInvocationEndWithoutAnyUsage_StillRaisesMissingTokenUsageFinding(t *testing.T) {
+	agentID := domain.AgentInstanceID("Agent#1")
+	end := invEndEventNoUsage(agentID, "claude-sonnet")
+	end.Harness = domain.HarnessClaudeCode
+
+	_, findings := analysis.Aggregate(oneAgentStream(testRunRef, agentID, end))
 
 	if !hasFindingKind(findings, domain.FindingMissingTokenUsage) {
-		t.Errorf("claude-code invocation_end without token_usage must still raise missing_token_usage; got: %v", findings)
+		t.Errorf("no usage from any source must still raise missing_token_usage; got: %v", findings)
 	}
 }

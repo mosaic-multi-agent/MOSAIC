@@ -101,7 +101,7 @@ func classifyHookItem(
 
 	// Step 4: A local edit of the file (a hook file is Deploy-owned as a whole) makes it an
 	// update with a backup.
-	edited := markOwnedContentEdit(&item, entry, deployed)
+	edited := markOwnedContentEdit(&item, entry, deployed, nil)
 
 	// Step 5: Staleness uses the manifest-recorded version as the deployed version signal: a
 	// hook file carries no in-file version marker, so deployed.Version is always empty.

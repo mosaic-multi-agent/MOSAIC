@@ -28,9 +28,10 @@ func classifyAgentItemLegacyAware(
 	bundleVersion string,
 	infra infrastructureInput,
 	supplier supplierLookup,
+	keptWorkflowIDs []string,
 ) domain.PlanItem {
 	classify := func(manifest domain.Manifest) domain.PlanItem {
-		return classifyAgentItem(agent, targetPath, model, manifestUsable, manifest, deployed, desc, selectedWorkflows, toolMappingsVersion, protocolVersion, bundleVersion, infra, supplier)
+		return classifyAgentItem(agent, targetPath, model, manifestUsable, manifest, deployed, desc, selectedWorkflows, toolMappingsVersion, protocolVersion, bundleVersion, infra, supplier, keptWorkflowIDs)
 	}
 	if legacyPath == "" || !manifestUsable || !deployed.Present || deployed.ParseFailed {
 		return classify(m)
