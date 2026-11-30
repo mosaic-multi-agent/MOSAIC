@@ -32,6 +32,8 @@ var categoryIndex = func() map[domain.TodoCategory]int {
 var gapToCategory = map[domain.GapKind]domain.TodoCategory{
 	domain.GapNoModel:               domain.TodoModels,
 	domain.GapUnmappedTool:          domain.TodoToolMappings,
+	domain.GapUnknownHarnessTool:    domain.TodoToolMappings,
+	domain.GapToolCapabilityWithheld: domain.TodoToolMappings,
 	domain.GapEmptyInjection:           domain.TodoInjections,
 	domain.GapRemovedInjection:         domain.TodoInjections,
 	domain.GapParkedCustomRegion:       domain.TodoInjections,
@@ -41,6 +43,8 @@ var gapToCategory = map[domain.GapKind]domain.TodoCategory{
 	domain.GapDefaultContentDeployed:       domain.TodoInjections,
 	domain.GapEnclosingSectionChanged:      domain.TodoInjections,
 	domain.GapSkippedFile:                  domain.TodoSkippedFiles,
+	domain.GapWorkflowKept:                 domain.TodoSkippedFiles,
+	domain.GapWorkflowRemoved:              domain.TodoSkippedFiles,
 	domain.GapHookRegistration:         domain.TodoRegistration,
 	domain.GapManualStep:               domain.TodoManual,
 	domain.GapCatalogShadowing:         domain.TodoManual,

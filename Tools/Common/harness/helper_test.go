@@ -103,9 +103,9 @@ func runHelperProcess() {
 		// event carrying the protocol response, terminated by a step_finish
 		// whose reason is "stop" (success). Exit 0.
 		protocolResp := `{"agent_instance_id":"test-agent#1","status_code":"SUCCESS","status_message":"ok"}`
-		os.Stdout.WriteString(`{"type":"step_start"}` + "\n")                                             //nolint:errcheck
+		os.Stdout.WriteString(`{"type":"step_start"}` + "\n")                                                         //nolint:errcheck
 		os.Stdout.WriteString(`{"type":"text","part":{"type":"text","text":` + jsonQuote(protocolResp) + `}}` + "\n") //nolint:errcheck
-		os.Stdout.WriteString(`{"type":"step_finish","part":{"reason":"stop"}}` + "\n")                    //nolint:errcheck
+		os.Stdout.WriteString(`{"type":"step_finish","part":{"reason":"stop"}}` + "\n")                               //nolint:errcheck
 
 	case "opencode-stream-error":
 		// Simulate the zero-exit trap: the process exits 0 but the event
@@ -125,7 +125,7 @@ func runHelperProcess() {
 		// exitCode 0. Exit 0.
 		protocolResp := `{"agent_instance_id":"test-agent#1","status_code":"SUCCESS","status_message":"ok"}`
 		os.Stdout.WriteString(`{"type":"assistant.message","data":{"content":` + jsonQuote(protocolResp) + `},"id":"id1","timestamp":"2026-08-12T21:00:00Z","parentId":"pid1"}` + "\n") //nolint:errcheck
-		os.Stdout.WriteString(`{"type":"result","timestamp":"2026-08-12T21:00:01Z","sessionId":"s1","exitCode":0,"usage":{}}` + "\n")                                                    //nolint:errcheck
+		os.Stdout.WriteString(`{"type":"result","timestamp":"2026-08-12T21:00:01Z","sessionId":"s1","exitCode":0,"usage":{}}` + "\n")                                                   //nolint:errcheck
 
 	case "ghcpcli-nonzero-exit-success-stream":
 		// The key GHCP CLI differentiator: the stream's terminal result event
@@ -135,23 +135,23 @@ func runHelperProcess() {
 		// exit code.
 		protocolResp := `{"agent_instance_id":"test-agent#1","status_code":"SUCCESS","status_message":"ok"}`
 		os.Stdout.WriteString(`{"type":"assistant.message","data":{"content":` + jsonQuote(protocolResp) + `},"id":"id1","timestamp":"2026-08-12T21:00:00Z","parentId":"pid1"}` + "\n") //nolint:errcheck
-		os.Stdout.WriteString(`{"type":"result","timestamp":"2026-08-12T21:00:01Z","sessionId":"s1","exitCode":0,"usage":{}}` + "\n")                                                    //nolint:errcheck
+		os.Stdout.WriteString(`{"type":"result","timestamp":"2026-08-12T21:00:01Z","sessionId":"s1","exitCode":0,"usage":{}}` + "\n")                                                   //nolint:errcheck
 		os.Exit(1)
 
 	case "ghcpcli-zero-exit-incomplete-stream":
 		// Some GHCP events but no terminal result line; exits 0. A zero process
 		// exit does not constitute success when the stream lacks a result event.
-		os.Stdout.WriteString(`{"type":"session.mcp_servers_loaded","data":{},"id":"id1","timestamp":"2026-08-12T21:00:00Z","parentId":"pid1"}` + "\n")                                  //nolint:errcheck
-		os.Stdout.WriteString(`{"type":"assistant.message","data":{"content":"partial"},"id":"id2","timestamp":"2026-08-12T21:00:00Z","parentId":"pid1"}` + "\n")                        //nolint:errcheck
+		os.Stdout.WriteString(`{"type":"session.mcp_servers_loaded","data":{},"id":"id1","timestamp":"2026-08-12T21:00:00Z","parentId":"pid1"}` + "\n")           //nolint:errcheck
+		os.Stdout.WriteString(`{"type":"assistant.message","data":{"content":"partial"},"id":"id2","timestamp":"2026-08-12T21:00:00Z","parentId":"pid1"}` + "\n") //nolint:errcheck
 		// No result line. Exit 0.
 
 	case "ghcpcli-observed-failure":
 		// The observed failure signature: MCP events on stdout, model error on
 		// stderr, no terminal result event. Exits 1. Reproduces the real failure
 		// capture when an unavailable model is specified.
-		os.Stdout.WriteString(`{"type":"session.mcp_servers_loaded","data":{},"id":"id1","timestamp":"2026-08-12T21:00:00Z","parentId":"pid1"}` + "\n")                                  //nolint:errcheck
-		os.Stdout.WriteString(`{"type":"session.mcp_server_status_changed","data":{},"ephemeral":true,"id":"id2","timestamp":"2026-08-12T21:00:00Z","parentId":"pid1"}` + "\n")          //nolint:errcheck
-		os.Stderr.WriteString(`Error: Model "definitely-not-a-real-model" from --model flag is not available.`)                                                                          //nolint:errcheck
+		os.Stdout.WriteString(`{"type":"session.mcp_servers_loaded","data":{},"id":"id1","timestamp":"2026-08-12T21:00:00Z","parentId":"pid1"}` + "\n")                         //nolint:errcheck
+		os.Stdout.WriteString(`{"type":"session.mcp_server_status_changed","data":{},"ephemeral":true,"id":"id2","timestamp":"2026-08-12T21:00:00Z","parentId":"pid1"}` + "\n") //nolint:errcheck
+		os.Stderr.WriteString(`Error: Model "definitely-not-a-real-model" from --model flag is not available.`)                                                                 //nolint:errcheck
 		os.Exit(1)
 
 	case "hang":
@@ -160,9 +160,34 @@ func runHelperProcess() {
 		// select{} would emit on stderr.
 		time.Sleep(24 * time.Hour)
 
+	case "tree-agent", "tree-intermediate", "tree-grandchild", "tree-exit-leaves",
+		"tree-exit-holds", "tree-exit1-holds":
+		// Process-tree modes live in processkill_helper_test.go.
+		runTreeHelper(os.Getenv("GO_HELPER_CMD"))
+
+	case "codex-success", "codex-exit1", "codex-turn-failed-exit1", "codex-turn-failed-exit0",
+		"codex-incomplete", "codex-empty", "codex-exit-holds-stdout":
+		// Codex modes live in helper_codex_test.go.
+		runCodexHelper(os.Getenv("GO_HELPER_CMD"))
+
+	case "v2-success", "v2-echo", "v2-error-agent", "v2-error-model", "v2-error-other", "v2-error-exit0",
+		"v2-usage", "v2-exit1-stream", "v2-exit130", "v2-exit143", "v2-incomplete-wait":
+		// OpenCode V2 modes live in helper_opencodev2_test.go.
+		runV2Helper(os.Getenv("GO_HELPER_CMD"))
+
+	case "wd-drip", "wd-drip-then-hang", "wd-silent-then-line", "wd-silent-exit",
+		"wd-stderr-drip", "wd-v2-start-then-hang":
+		// No-output watchdog modes live in helper_noutput_test.go.
+		runNoOutputHelper(os.Getenv("GO_HELPER_CMD"))
+
+	case "ll-kill-partial", "ll-lines-then-hang":
+		// Live-logging modes live in helper_livelog_test.go.
+		runLiveLogHelper(os.Getenv("GO_HELPER_CMD"))
+
 	default:
-		os.Stderr.WriteString("unknown GO_HELPER_CMD: " + os.Getenv("GO_HELPER_CMD")) //nolint:errcheck
-		os.Exit(2)
+		// Streaming modes live in helper_stream_test.go; it exits 2 for an
+		// unknown mode.
+		runStreamHelper(os.Getenv("GO_HELPER_CMD"))
 	}
 
 	os.Exit(0)

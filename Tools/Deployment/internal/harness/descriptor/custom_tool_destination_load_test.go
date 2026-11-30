@@ -9,7 +9,7 @@ package descriptor_test
 //   - A descriptor omitting custom_tool_destination loads successfully and the slice is empty.
 //   - A descriptor declaring custom_tool_destination: [] loads successfully and yields
 //     no destinations (identical treatment to the field being absent).
-//   - A descriptor declaring both custom_tool_template and custom_tool_destination loads
+//   - A descriptor declaring both tools.mcp forms and custom_tool_destination loads
 //     successfully and both fields are independently populated.
 //   - A custom_tool_destination entry that declares a names key fails to parse, for both
 //     a populated names list (names: ["x"]) and an empty names list (names: []).
@@ -17,7 +17,6 @@ package descriptor_test
 //     and validate without error (regression guard).
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -80,15 +79,17 @@ frontmatter:
   tools_key: "tools"
 `
 
-// customToolDestWithTemplateYAML declares a descriptor with both custom_tool_template and
-// custom_tool_destination. The two fields are independent: the template controls name
-// formatting, the destination list controls where that name is written.
+// customToolDestWithTemplateYAML declares a descriptor with both tools.mcp forms and
+// custom_tool_destination. The two are independent: the forms control name formatting, the
+// destination list controls where that name is written.
 const customToolDestWithTemplateYAML = `schema_version: "1"
 id: "ctd-template-test"
 display_name: "CTD Template Test"
 tools:
   shape: list
-  custom_tool_template: "mcp:%s"
+  mcp:
+    server_form: "mcp:{server}"
+    tool_form: "mcp:{server}:{tool}"
   custom_tool_destination:
     - to: field
       field: mcpServers
@@ -309,40 +310,40 @@ func TestParse_CustomToolDestination_EmptyList_YieldsNoDestinations(t *testing.T
 	}
 }
 
-// --- T1.1: Coexistence with custom_tool_template ---
+// --- Coexistence with tools.mcp forms ---
 
 // TestParse_CustomToolDestination_WithCustomToolTemplate_LoadsWithoutError asserts that
-// declaring both custom_tool_template and custom_tool_destination on the same descriptor
+// declaring both tools.mcp forms and custom_tool_destination on the same descriptor
 // succeeds. The two fields are independent.
 func TestParse_CustomToolDestination_WithCustomToolTemplate_LoadsWithoutError(t *testing.T) {
 	_, err := parseCustomToolDest(t, customToolDestWithTemplateYAML, "inline:ctd-template")
 	if err != nil {
-		t.Fatalf("Parse: unexpected error for descriptor with both custom_tool_template and custom_tool_destination: %v", err)
+		t.Fatalf("Parse: unexpected error for descriptor with both tools.mcp and custom_tool_destination: %v", err)
 	}
 }
 
 // TestParse_CustomToolDestination_WithCustomToolTemplate_TemplateFieldPreserved asserts
-// that the custom_tool_template value is unchanged when custom_tool_destination is also set.
+// that the tools.mcp forms are unchanged when custom_tool_destination is also set.
 func TestParse_CustomToolDestination_WithCustomToolTemplate_TemplateFieldPreserved(t *testing.T) {
 	d, err := parseCustomToolDest(t, customToolDestWithTemplateYAML, "inline:ctd-template")
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	if d.Tools.CustomToolTemplate != "mcp:%s" {
-		t.Errorf("CustomToolTemplate: want %q, got %q — custom_tool_template must not be affected by custom_tool_destination",
-			"mcp:%s", d.Tools.CustomToolTemplate)
+	if d.Tools.MCP.ServerForm != "mcp:{server}" || d.Tools.MCP.ToolForm != "mcp:{server}:{tool}" {
+		t.Errorf("MCP forms: want server %q and tool %q, got %+v; tools.mcp must not be affected by custom_tool_destination",
+			"mcp:{server}", "mcp:{server}:{tool}", d.Tools.MCP)
 	}
 }
 
 // TestParse_CustomToolDestination_WithCustomToolTemplate_DestinationFieldPreserved asserts
-// that CustomToolDestinations is correctly loaded when custom_tool_template is also set.
+// that CustomToolDestinations is correctly loaded when tools.mcp is also set.
 func TestParse_CustomToolDestination_WithCustomToolTemplate_DestinationFieldPreserved(t *testing.T) {
 	d, err := parseCustomToolDest(t, customToolDestWithTemplateYAML, "inline:ctd-template")
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
 	if len(d.Tools.CustomToolDestinations) != 1 {
-		t.Fatalf("CustomToolDestinations: want 1 entry, got %d — custom_tool_destination must be loaded independently of custom_tool_template",
+		t.Fatalf("CustomToolDestinations: want 1 entry, got %d — custom_tool_destination must be loaded independently of tools.mcp",
 			len(d.Tools.CustomToolDestinations))
 	}
 	dest := d.Tools.CustomToolDestinations[0]
@@ -476,35 +477,23 @@ func TestParse_CustomToolDestination_NamesKeyEmpty_ParseFails(t *testing.T) {
 
 // --- T1.4: Regression — existing descriptors load and validate without error ---
 
-// builtinDescriptors lists the four embedded harness descriptor YAML files relative to
-// the descriptor package directory (Tools/Deployment/internal/harness/descriptor/).
-var builtinDescriptors = []struct {
-	harness string
-	relPath string
-}{
-	{"claude-code", filepath.Join("..", "builtin", "claudecode", "claude-code.yaml")},
-	{"opencode", filepath.Join("..", "builtin", "opencode", "opencode.yaml")},
-	{"ghcp-cli", filepath.Join("..", "builtin", "ghcpcli", "ghcp-cli.yaml")},
-	{"vscode-ghcp", filepath.Join("..", "builtin", "vscodeghcp", "vscode-ghcp.yaml")},
-}
+// builtinDescriptorIDs lists the five builtin harness descriptors served by the shared
+// Common package.
+var builtinDescriptorIDs = []string{"claude-code", "opencode", "ghcp-cli", "vscode-ghcp", "codex"}
 
 // TestLoad_ExistingBuiltinDescriptors_StillLoadWithoutError is a regression guard
 // asserting that adding the custom_tool_destination field to the wire type does not
-// break loading of any of the four built-in harness descriptors.
+// break loading of any of the five built-in harness descriptors.
 func TestLoad_ExistingBuiltinDescriptors_StillLoadWithoutError(t *testing.T) {
-	for _, tc := range builtinDescriptors {
-		tc := tc
-		t.Run(tc.harness, func(t *testing.T) {
-			src, err := os.ReadFile(tc.relPath)
+	for _, id := range builtinDescriptorIDs {
+		id := id
+		t.Run(id, func(t *testing.T) {
+			d, err := descriptor.Parse(builtinSource(t, id), "builtin:"+id)
 			if err != nil {
-				t.Fatalf("read %s descriptor at %s: %v", tc.harness, tc.relPath, err)
-			}
-			d, err := descriptor.Parse(src, tc.relPath)
-			if err != nil {
-				t.Fatalf("Parse %s descriptor: unexpected error: %v", tc.harness, err)
+				t.Fatalf("Parse %s descriptor: unexpected error: %v", id, err)
 			}
 			if d == nil {
-				t.Fatalf("Parse %s descriptor: returned nil without error", tc.harness)
+				t.Fatalf("Parse %s descriptor: returned nil without error", id)
 			}
 		})
 	}

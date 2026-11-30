@@ -35,6 +35,15 @@ type DeployedArtifactState struct {
 	// The zero value (false) means "no injection region found or file absent."
 	HasInjectionRegion bool
 
+	// DecodeNotices carries non-fatal decode observations from the funnel's decode report,
+	// rendered as human-readable strings by decodeReportNotices in deployed_read.go.
+	// Non-nil only for successfully decoded files that produced at least one report entry
+	// (e.g. a Codex agent with no developer_instructions raises EntryMissingInstructions).
+	// Nil for Markdown harnesses (identity decode produces no entries) and for absent or
+	// unreadable files. Callers in deploy.go / update.go / workflow_update.go emit these
+	// through s.deps.Logger.Event so they reach the run log.
+	DecodeNotices []string
+
 	// HasOrchestratorInjectionRegion reports whether the deployed file's body contains an
 	// OrchestratorHarnessConstraints managed region. It gates the orchestrator injection
 	// version comparison in AgentStaleness.
@@ -45,6 +54,15 @@ type DeployedArtifactState struct {
 	// "no frontmatter", or "frontmatter has no id". Non-empty only when ParseFailed is true;
 	// "" for every other state.
 	ParseProblem string
+
+	// Owned is the Deploy-owned content record recomputed from the file on disk; nil when the
+	// file is absent or the record could not be computed (ParseFailed agents).
+	Owned *OwnedContent
+
+	// Tools is the deployed agent's frontmatter value under the harness's tools key; nil when
+	// the file is absent, its frontmatter cannot be parsed, the key is absent, or the artifact
+	// is not an agent. Read by the plan-time tools reasons.
+	Tools *FieldValue
 }
 
 // HasVersionInfo reports whether the deployed file carries at least one readable version stamp.

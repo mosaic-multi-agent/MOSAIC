@@ -40,6 +40,8 @@ type Input struct {
 	GOOS            string
 	Manifest        manifest.Snapshot
 	WorkflowIDs            []string                         // selection order is preserved into Plan.Workflows
+	// KeptWorkflowIDs are workflow ids the caller keeps as deployed; the catalog does not supply them.
+	KeptWorkflowIDs        []string
 	// SubagentIDs are ordinary (non-infrastructure) subagents named directly, populated only by
 	// ModeDeployAgents. The planner forwards them into Selection.SubagentIDs; nil in every other
 	// mode.
@@ -104,6 +106,14 @@ type Input struct {
 	// OrchestratorHarnessConstraints marker while the harness has no orchestrator content.
 	// For these the expected orchestrator_injections_version is "". nil: compare as before.
 	OrchestratorRegionUndeliverable map[string]bool
+
+	// CustomToolNames are the run's answers to QCustomTool (pre-answers included): generic
+	// tool -> user-supplied server name. Forwarded into every ToolRequest the planner issues.
+	// nil: no answers (behaviour as before).
+	CustomToolNames domain.CustomToolAnswers
+	// SkippedTools are the generic tools the user skipped for QCustomTool in this run.
+	// Forwarded into every ToolRequest; a skipped tool still raises GapUnmappedTool.
+	SkippedTools map[string]bool
 }
 
 // ArtifactSet is the derived deployment set: the union of referenced agents across all

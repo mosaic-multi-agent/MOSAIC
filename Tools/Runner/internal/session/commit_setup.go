@@ -66,12 +66,12 @@ func extractCheckpointRef(statusMessage string) string {
 // resolveCommitSetupAgent resolves the commit-class infrastructure agent that
 // performs commit setup. It runs before the artifact is created so a missing
 // or unresolvable agent is an ordinary refusal that leaves nothing behind.
-func resolveCommitSetupAgent(declared []domain.DeclaredInfraAgent, orchDir string) (domain.AgentReference, string) {
+func resolveCommitSetupAgent(declared []domain.DeclaredInfraAgent, orchDir, harnessID string) (domain.AgentReference, string) {
 	commitAgent := firstCommitClassAgent(declared)
 	if commitAgent == nil {
 		return domain.AgentReference{}, "commits enabled but no commit-class agent found"
 	}
-	agentRef, err := agentresolve.ResolveOne(orchDir, commitAgent.Name)
+	agentRef, err := agentresolve.ResolveOne(orchDir, agentFormat(harnessID), commitAgent.Name)
 	if err != nil {
 		return domain.AgentReference{}, "commit setup: cannot resolve agent definition: " + err.Error()
 	}
@@ -99,10 +99,11 @@ func needsCommitSetup(state domain.ArtifactState) bool {
 // commit_branch. A store failure is returned as an error.
 func (s *sessionImpl) runCommitSetup(
 	ctx context.Context,
+	rs *runStartCtx,
 	agentRef domain.AgentReference,
 	state domain.ArtifactState,
-	runID string,
 ) (domain.ArtifactState, domain.RunOutcome, bool, error) {
+	runID := rs.config.RunID
 	seq := state.GlobalSequence + 1
 	req := domain.ProtocolRequest{
 		AgentInstanceID: fmt.Sprintf("%s#%d", agentRef.Identifier, seq),
@@ -110,6 +111,13 @@ func (s *sessionImpl) runCommitSetup(
 		TaskDescription: "commit setup: establish the target branch for this run",
 	}
 	response, invokeErr := s.invokeAndLog(ctx, agentRef, req)
+	if isForceStopped(invokeErr) {
+		recorded := state
+		if err := s.recordForceStop(ctx, &recorded, forcedAttempt{req: req, row: domain.NoWorkflowRow, infra: true}); err != nil {
+			return state, domain.RunOutcome{Status: domain.RunFailed, Message: "commit setup row apply failed: " + err.Error()}, true, err
+		}
+		return recorded, forceStopStopOutcome(req.AgentInstanceID), true, nil
+	}
 	step := domain.CompletedStep{
 		Seq:              seq,
 		AgentInstance:    req.AgentInstanceID,
@@ -117,9 +125,15 @@ func (s *sessionImpl) runCommitSetup(
 		IsInfrastructure: true,
 	}
 	if invokeErr != nil {
-		step.Status = domain.StatusBLOCKED
-		step.ErrorCode = domain.ErrorTOOL_UNAVAILABLE
-		step.Summary = invokeErr.Error()
+		failure := classifyHarnessFailure(invokeErr)
+		s.deps.Debug.Log(domain.EventSessionHarnessError, failure.Summary(),
+			domain.F("agent", req.AgentInstanceID),
+			domain.F("status", string(domain.StatusHARNESS_ERROR)),
+			domain.F("kind", string(failure.Kind)),
+		)
+		step.Status = domain.StatusHARNESS_ERROR
+		step.ErrorCode = domain.ErrorNone
+		step.Summary = failure.Summary()
 	} else {
 		step.Status = response.StatusCode
 		step.ErrorCode = response.ErrorCode
@@ -155,7 +169,12 @@ func (s *sessionImpl) runCommitSetup(
 		out := s.startFailed("commit setup: no [branch:{name}] marker in status_message", nil)
 		return recorded, out, true, nil
 	}
-	withBranch, err := s.deps.Store.SetCommitBranch(ctx, branch, s.deps.Clock.Now())
+	withBranch, outcome, ended, err := s.writeRepairingDamage(ctx, rs, recorded, func() (domain.ArtifactState, error) {
+		return s.deps.Store.SetCommitBranch(ctx, branch, s.deps.Clock.Now())
+	})
+	if ended {
+		return recorded, outcome, true, nil
+	}
 	if err != nil {
 		return recorded, domain.RunOutcome{Status: domain.RunFailed, Message: "recording commit_branch failed: " + err.Error()}, true, err
 	}

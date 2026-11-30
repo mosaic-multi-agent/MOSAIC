@@ -8,6 +8,7 @@
 package claudecode
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,16 +26,11 @@ import (
 // ClaudeCodeAdapter implements domain.HarnessAdapter by delegating to
 // mosaic-common/harness for every Invoke call.
 //
-// For InvocationOrdinary: uses --append-system-prompt-file with the agent's
-// definition file, keeping the CLI's default system prompt (including <env>).
+// Every agent is launched with
+// --agent <identifier> as the CLI's primary thread; the CLI loads the
+// deployed definition by name and the prompt is passed unchanged.
 //
-// For InvocationOrchestrator: uses --agent <identifier> to launch the
-// orchestrator as the primary/main thread with native subagent-spawning
-// capability. Because --agent fully replaces the default system prompt
-// (losing the CLI's <env> block), the shared package synthesizes an
-// equivalent <env> block and prepends it to the -p prompt content.
-//
-// Both invocation kinds read the agent's deployed definition file to extract
+// Every invocation reads the agent's deployed definition file to extract
 // the tools frontmatter field, then use --permission-mode dontAsk with
 // --allowedTools entries derived from that field. An agent with a missing
 // tools field is rejected before any subprocess is spawned (FR-10). An agent
@@ -44,6 +40,8 @@ import (
 type ClaudeCodeAdapter struct {
 	executablePath string
 	timeout        time.Duration
+	hitlTimeout    time.Duration
+	activityObs    domain.ActivityObserver
 	spawner        commonharness.Spawner
 	sink           commonharness.Sink
 	logger         domain.DebugLogger
@@ -74,7 +72,7 @@ func NewClaudeCodeAdapter(executablePath string, timeout time.Duration) *ClaudeC
 // logger field is never nil and Invoke never nil-checks it.
 func NewClaudeCodeAdapterWithLogger(executablePath string, timeout time.Duration, logger domain.DebugLogger, opts ...roleenv.Option) *ClaudeCodeAdapter {
 	if timeout == 0 {
-		timeout = 30 * time.Minute
+		timeout = domain.DefaultTimeout
 	}
 	if logger == nil {
 		logger = domain.NopDebugLogger{}
@@ -102,10 +100,9 @@ func NewClaudeCodeAdapterWithLogger(executablePath string, timeout time.Duration
 //   - ErrMalformedOutput: valid JSON envelope but protocol response not extractable.
 //
 // On context cancellation, terminates the subprocess and returns ctx.Err().
-func (a *ClaudeCodeAdapter) Invoke(ctx context.Context, agent domain.AgentReference, request domain.ProtocolRequest) (domain.ProtocolResponse, error) {
+func (a *ClaudeCodeAdapter) invoke(ctx context.Context, agent domain.AgentReference, request domain.ProtocolRequest, onLine func([]byte)) (domain.ProtocolResponse, error) {
 	a.logger.Log(domain.EventHarnessInvokeStart, "dispatching invocation",
 		domain.F("agent", request.AgentInstanceID),
-		domain.F("kind", string(agent.InvocationKind)),
 	)
 
 	// FR-10: extract tools from the agent's deployed definition file before
@@ -135,16 +132,18 @@ func (a *ClaudeCodeAdapter) Invoke(ctx context.Context, agent domain.AgentRefere
 		Agent: commonharness.AgentRef{
 			Identifier:     agent.Identifier,
 			DefinitionPath: agent.DefinitionPath,
-			Kind:           commonharness.InvocationKind(agent.InvocationKind),
 		},
 		Prompt:             string(reqBytes),
+		Timeout:            a.invokeTimeout(request.HumanInTheLoop),
 		Env:                roleenv.SubagentEnv(runID, request.AgentInstanceID),
 		SessionPersistence: true,
-		OutputFormat:       "json",
+		OutputFormat:       "stream-json",
+		OnStdoutLine:       onLine,
 		DerivedTools:       derivedTools,
 		ToolsDerived:       true, // signals derivation was performed; empty slice is valid (strict dontAsk, no tools)
 	}
 
+	spawnReq.Sink = cliexec.WithAgent(a.sink, request.AgentInstanceID)
 	resp, err := a.spawner.Spawn(ctx, spawnReq)
 	if err != nil {
 		// ErrMalformedJSON is only ever returned once the shared package's
@@ -232,10 +231,9 @@ func (a *ClaudeCodeAdapter) Invoke(ctx context.Context, agent domain.AgentRefere
 //
 // Error returns follow the same sentinel taxonomy as Invoke. On context
 // cancellation, returns ctx.Err().
-func (a *ClaudeCodeAdapter) InvokeRaw(ctx context.Context, agent domain.AgentReference, payload []byte) ([]byte, error) {
+func (a *ClaudeCodeAdapter) invokeRaw(ctx context.Context, agent domain.AgentReference, payload []byte, onLine func([]byte)) ([]byte, error) {
 	a.logger.Log(domain.EventHarnessInvokeStart, "dispatching raw invocation",
 		domain.F("agent", agent.Identifier),
-		domain.F("kind", string(agent.InvocationKind)),
 	)
 
 	// FR-10: extract tools from the agent's deployed definition file before
@@ -256,12 +254,11 @@ func (a *ClaudeCodeAdapter) InvokeRaw(ctx context.Context, agent domain.AgentRef
 		Agent: commonharness.AgentRef{
 			Identifier:     agent.Identifier,
 			DefinitionPath: agent.DefinitionPath,
-			Kind:           commonharness.InvocationKind(agent.InvocationKind),
 		},
 		Prompt:             string(payload),
 		Env:                roleenv.OrchestratorEnv(a.roleEnv.RunID),
 		SessionPersistence: true,
-		OutputFormat:       "json",
+		OutputFormat:       "stream-json",
 		DerivedTools:       derivedTools,
 		ToolsDerived:       true, // signals derivation was performed; empty slice is valid (strict dontAsk, no tools)
 	}
@@ -283,11 +280,12 @@ func (a *ClaudeCodeAdapter) InvokeRaw(ctx context.Context, agent domain.AgentRef
 	}
 
 	resp, err := commonharness.Run(ctx, cmd, args, commonharness.RunOptions{
-		WorkingDir: spawnReq.WorkingDir,
-		Env:        spawnReq.Env,
-		Stdin:      stdin,
-		Timeout:    a.timeout,
-		Sink:       a.sink,
+		WorkingDir:   spawnReq.WorkingDir,
+		Env:          spawnReq.Env,
+		Stdin:        stdin,
+		Timeout:      a.timeout,
+		Sink:         cliexec.WithAgent(a.sink, agent.Identifier),
+		OnStdoutLine: onLine,
 	})
 	if err != nil {
 		// A missing or non-executable binary is recoverable via the override
@@ -324,9 +322,6 @@ func (a *ClaudeCodeAdapter) InvokeRaw(ctx context.Context, agent domain.AgentRef
 		return nil, err
 	}
 
-	a.logger.Log(domain.EventHarnessStdout, text,
-		domain.F("agent", agent.Identifier),
-	)
 	a.logger.Log(domain.EventHarnessInvokeOK, "raw invocation succeeded",
 		domain.F("agent", agent.Identifier),
 	)
@@ -355,7 +350,48 @@ func isNormalEnvelope(data []byte) bool {
 		Result string `json:"result"`
 	}
 	if json.Unmarshal(data, &obj) != nil {
-		return false
+		return isNormalStream(data)
 	}
 	return obj.Type == "result" && obj.Result != ""
+}
+
+// isNormalStream reports whether data is a stream-json JSONL transcript with
+// at least one result-bearing line ("type":"result" with a non-empty "result").
+// Other lines are ignored, so a bare protocol response or CLI noise is still
+// classified as recovered.
+func isNormalStream(data []byte) bool {
+	for _, line := range bytes.Split(data, []byte("\n")) {
+		var obj struct {
+			Type   string `json:"type"`
+			Result string `json:"result"`
+		}
+		if json.Unmarshal(bytes.TrimSpace(line), &obj) == nil && obj.Type == "result" && obj.Result != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// WithHITLTimeout sets the timeout for Invoke calls whose request has
+// HumanInTheLoop == true. d <= 0 selects domain.DefaultHITLTimeout.
+// Returns a. Call before the first invocation; not safe concurrently with
+// invocations.
+func (a *ClaudeCodeAdapter) WithHITLTimeout(d time.Duration) *ClaudeCodeAdapter {
+	if d <= 0 {
+		d = domain.DefaultHITLTimeout
+	}
+	a.hitlTimeout = d
+	return a
+}
+
+// invokeTimeout returns the timeout bounding an Invoke call for the given
+// effective HITL flag.
+func (a *ClaudeCodeAdapter) invokeTimeout(hitl bool) time.Duration {
+	if !hitl {
+		return a.timeout
+	}
+	if a.hitlTimeout <= 0 {
+		return domain.DefaultHITLTimeout
+	}
+	return a.hitlTimeout
 }

@@ -3,10 +3,10 @@ package transform
 import (
 	"strings"
 
+	"mosaic-common/agentfields"
+	"mosaic-common/agentformat"
 	"mosaic-common/docformat"
-	"mosaic-deploy/internal/agentfields"
 	"mosaic-deploy/internal/domain"
-	"mosaic-deploy/internal/harness/descriptor"
 )
 
 // resolveTools determines the tool frontmatter output for the transformation. It handles
@@ -27,7 +27,35 @@ import (
 func resolveTools(req Request, fm *docformat.Frontmatter, desc *domain.HarnessDescriptor) (domain.ToolResult, error) {
 	v, ok := fm.Get("tools")
 	if !ok {
-		// Source has no tools field — return empty, non-nil Resolutions for a safe report.
+		// Source has no tools field.
+		//
+		// Descriptor-gated path: when the descriptor declares no tools_key (e.g. Codex,
+		// which expresses tool capability via sandbox_mode rather than a tools field),
+		// call Module.Tools with an empty request so the module can emit its always-present
+		// fields. For Codex this ensures sandbox_mode is produced by collapseSandboxMode
+		// and added to touchedKeys, preventing Step 5c from copying a stale elevated value
+		// from the prior deployed file (FR-11a fail-safe default).
+		//
+		// Gated to ArtifactAgent: sandbox_mode is an agent-only field; skills and hooks
+		// remain Markdown for every harness and must not carry agent-only fields.
+		//
+		// Harnesses that declare a tools_key (all four Markdown harnesses today) skip this
+		// path — their tool fields are only emitted when the source explicitly lists tools.
+		if desc.Frontmatter.ToolsKey == "" && req.Kind == domain.ArtifactAgent {
+			result, err := req.Module.Tools(domain.ToolRequest{
+				AgentKey:     req.Key,
+				CustomNames:  req.CustomTools,
+				SkippedTools: req.SkippedTools,
+			})
+			if err != nil {
+				return domain.ToolResult{}, err
+			}
+			if result.Resolutions == nil {
+				result.Resolutions = make([]domain.ToolResolution, 0)
+			}
+			return result, nil
+		}
+		// Return empty, non-nil Resolutions for a safe report.
 		return domain.ToolResult{Resolutions: make([]domain.ToolResolution, 0)}, nil
 	}
 
@@ -84,6 +112,10 @@ func resolveTools(req Request, fm *docformat.Frontmatter, desc *domain.HarnessDe
 //   - fieldChanges: one FieldChange per frontmatter key that was added, overwritten, or
 //     removed (satisfying AC8.5).
 //   - gaps: domain.Gap entries produced during the transformation (e.g. GapNoModel).
+//   - ownedKeyDiffs: owned-key differences for conflict-classified artifacts; empty for
+//     all ordinary runs. Computed before the Step 5c preservation pass so that the
+//     "incoming" side reflects MOSAIC's active source-driven transforms, not values copied
+//     back from the deployed file.
 //
 // Step order is significant: removes happen before adds so that a key that is dropped and
 // re-added with a different value under the same name works correctly. Version stamps and
@@ -95,7 +127,7 @@ func applyFrontmatter(
 	toolResult domain.ToolResult,
 	req Request,
 	desc *domain.HarnessDescriptor,
-) ([]FieldChange, []domain.Gap) {
+) ([]FieldChange, []domain.Gap, []OwnedKeyDifference) {
 	var changes []FieldChange
 	var gaps []domain.Gap
 
@@ -195,18 +227,18 @@ func applyFrontmatter(
 	// legacy mosaic_injections_version fields from pre-migration deployed files.
 	ivField, _ := agentfields.ByDeployedName("injections_version")
 	touchedKeys[ivField.Deployed] = true
-	// tool_mappings_version is a content hash of the effective tool_destinations
-	// mappings for this harness (combined project + user config). It lets `update`
-	// detect stale tool mappings without re-diffing tool lists. See "The
+	// tool_mappings_version is a content hash of the harness's tool settings (descriptor
+	// tool spec plus project + user config tool_destinations). It lets `update`
+	// detect stale tool settings without re-diffing tool lists. See "The
 	// tool_mappings_version stamp" in Tools/Deployment/docs/configuration.md.
 	tmvField, _ := agentfields.ByDeployedName("tool_mappings_version")
 	if c := applyVersionStamp(fm, tmvField.Deployed, req.ToolMappingsVersion); c != nil {
 		touchedKeys[tmvField.Deployed] = true
 		changes = append(changes, *c)
 	} else if req.Deployed != nil {
-		// ToolMappingsVersion is empty (no new stamp to write). Check whether the deployed
-		// file carries a zombie stamp left over from a previous run when mappings were
-		// active. Actively remove it and mark it touched so the Step 5c preservation pass
+		// ToolMappingsVersion is empty (callers that supply no stamp, such as direct
+		// transform requests). Check whether the deployed
+		// file carries a zombie stamp left over from a previous run. Actively remove it and mark it touched so the Step 5c preservation pass
 		// does not re-inject it, allowing the staleness loop to converge.
 		if deployedDoc, deployedParseErr := docformat.Parse(req.Deployed); deployedParseErr == nil {
 			deployedFM := deployedDoc.Frontmatter()
@@ -334,74 +366,16 @@ func applyFrontmatter(
 		})
 	}
 
-	// Steps 5 and 5b: Tool field handling.
-	// On Update (req.Deployed != nil) when the deployed file has the tools/permission key:
-	// preserve that field verbatim rather than re-generating it from source. This makes
-	// the tools/permission field user-owned after initial Deploy — subsequent Updates never
-	// overwrite user customizations (including per-command sub-permission flow mappings).
-	// On Create (req.Deployed == nil), or when the deployed file cannot be parsed, or when
-	// the deployed file has no tools key: fall through to the Create path (Steps 5 and 5b).
-	toolsPreservedVerbatim := false
-	if req.Deployed != nil && desc.Frontmatter.ToolsKey != "" {
-		deployedDoc, deployedParseErr := docformat.Parse(req.Deployed)
-		if deployedParseErr == nil {
-			deployedFM := deployedDoc.Frontmatter()
-			if deployedToolsValue, ok := deployedFM.Get(desc.Frontmatter.ToolsKey); ok {
-				before := ""
-				if v, ok2 := fm.Get(desc.Frontmatter.ToolsKey); ok2 {
-					before = renderValue(v)
-				}
-				fm.Set(desc.Frontmatter.ToolsKey, deployedToolsValue)
-				changes = append(changes, FieldChange{
-					Key:    desc.Frontmatter.ToolsKey,
-					Before: before,
-					After:  renderValue(deployedToolsValue),
-					Reason: "preserved from deployed file",
-				})
-				touchedKeys[desc.Frontmatter.ToolsKey] = true
-				toolsPreservedVerbatim = true
-			}
-		}
-		// When deployedParseErr != nil: fall through to the Create path below.
-		// buildDeployedRegionMap (called earlier in the pipeline) normally catches parse
-		// failures before reaching this point. If it does not, the safe fallback is to
-		// compute tools from source — identical to what a first-time Deploy would produce.
-		// When the deployed file parses but has no tools key: also fall through, so the
-		// output always has the tools/permission key set (never left absent).
-	}
+	// Steps 5 and 5b: tool fields, appended tools, and the merge with the deployed tools field.
+	toolChanges, _ := writeToolFields(req, fm, desc, toolResult, touchedKeys)
+	changes = append(changes, toolChanges...)
 
-	// Step 5: Write tool fields from toolResult.Fields. When ToolsKey was already preserved
-	// verbatim above, skip only the ToolsKey entry itself; all other to:field destinations
-	// (such as mcpServers) are written normally regardless of toolsPreservedVerbatim.
-	for _, field := range toolResult.Fields {
-		touchedKeys[field.Key] = true
-		if toolsPreservedVerbatim && field.Key == desc.Frontmatter.ToolsKey {
-			// ToolsKey already set verbatim from the deployed file; do not overwrite.
-			continue
-		}
-		before := ""
-		if v, ok := fm.Get(field.Key); ok {
-			before = renderValue(v)
-		}
-		changes = append(changes, FieldChange{
-			Key:    field.Key,
-			Before: before,
-			After:  renderValue(field.Value),
-			Reason: "tool mapping",
-		})
-		fm.Set(field.Key, field.Value)
-	}
-
-	// Step 5b: Merge user-added tools from the deployed file. This is skipped when
-	// toolsPreservedVerbatim is true because the deployed value is already set verbatim
-	// and there is nothing to merge (mergeDeployedTools only applies to ToolsKey).
-	if !toolsPreservedVerbatim && req.Deployed != nil {
-		mergeChanges := mergeDeployedTools(fm, req.Deployed, desc)
-		changes = append(changes, mergeChanges...)
-	}
-
-	// Step 5b2: append target-native tool names requested by the caller.
-	changes = append(changes, appendRequestedTools(fm, req.AppendTools, desc)...)
+	// Owned-key diff computation: computed here, after MOSAIC's active source-driven
+	// transforms (steps 1-5b) and before the Step 5c preservation pass. Step 5c copies
+	// deployed values back into fm for fields the transform did not explicitly touch,
+	// which would mask differences if the computation ran after it. Computing here means
+	// "incoming" reflects what MOSAIC's source transforms produce, not the preserved copy.
+	ownedKeyDiffs := computeOwnedKeyDifferences(req, fm)
 
 	// Step 5c: Preserve user-owned fields from the deployed file. After all managed-field
 	// steps have run, any key in the deployed file's frontmatter that was not touched by
@@ -414,6 +388,11 @@ func applyFrontmatter(
 			deployedFM := deployedDoc.Frontmatter()
 			for _, k := range deployedFM.Keys() {
 				if touchedKeys[k] {
+					continue
+				}
+				// The marker container names spans that live only in the deployed raw bytes.
+				// A create has no prior raw bytes, so the container is meaningless there.
+				if req.Op == agentformat.OpCreate && k == agentformat.CarriageMarkersKey {
 					continue
 				}
 				v, _ := deployedFM.Get(k)
@@ -449,7 +428,7 @@ func applyFrontmatter(
 		fm.Reorder(plan.KeyOrder)
 	}
 
-	return changes, gaps
+	return changes, gaps, ownedKeyDiffs
 }
 
 // applyVersionStamp sets a single version stamp field in the frontmatter and returns the
@@ -471,149 +450,100 @@ func applyVersionStamp(fm *docformat.Frontmatter, key, value string) *FieldChang
 	}
 }
 
-// mergeDeployedTools augments the freshly-computed tool field(s) in fm with any
-// tools present in the deployed file but absent from the current computed output.
-// It uses descriptor.ExtractToolEntries to parse both the deployed file's tool
-// field and the current output's tool field, then appends any entries from the
-// deployed set that are missing from the output set.
+// computeOwnedKeyDifferences computes the list of owned-key differences between
+// the decoded canonical deployed form and the outgoing transform output.
+// It returns nil when Origin is not OriginUnconfirmed (the ordinary case), when
+// req.Deployed is nil, or when the deployed bytes cannot be parsed.
 //
-// Parameters:
-//   - fm: the frontmatter being built (already has Step 5 tool fields set)
-//   - deployed: the previously-deployed file bytes (req.Deployed); nil on create
-//   - desc: the harness descriptor (provides ToolsKey, Tools.Shape, Tools.Universe)
+// For each frontmatter key present in either the deployed or the outgoing form:
+//   - Stamp keys (agentfields.All() Deployed names only) are excluded. Legacy names
+//     such as "role" are not in the exclusion set, so keys the user can hand-edit
+//     remain in scope. This is the same Deployed-only decision as the translator's
+//     stamp predicate.
+//   - If the decoded canonical values differ (by value or by presence), one
+//     OwnedKeyDifference entry is emitted naming the key, both values, and a reason.
 //
-// When deployed is nil (new deployment), this is a no-op.
-// When the deployed file has no parseable tool field, this is a no-op.
-// Tool names are compared at the harness-name level (the rendered form in the deployed file).
-// Appended tools preserve the harness-specific rendering format.
-func mergeDeployedTools(fm *docformat.Frontmatter, deployed []byte, desc *domain.HarnessDescriptor) []FieldChange {
-	if desc.Frontmatter.ToolsKey == "" {
+// Comparison is always between decoded canonical values (renderValue of domain.FieldValue),
+// never raw bytes, so formatting differences do not masquerade as edits.
+func computeOwnedKeyDifferences(req Request, outgoingFM *docformat.Frontmatter) []OwnedKeyDifference {
+	if req.Origin != OriginUnconfirmed {
+		return nil
+	}
+	if req.Deployed == nil {
 		return nil
 	}
 
-	// Parse the deployed file to extract its tool field value.
-	deployedDoc, err := docformat.Parse(deployed)
+	// Parse the deployed canonical bytes. If they cannot be parsed here (e.g. the caller
+	// passed OriginUnconfirmed when the decode step succeeded but produced empty output),
+	// return nil rather than crashing. The normal unparseable path sets
+	// OriginUnconfirmedUnparseable, which is gated out above.
+	deployedDoc, err := docformat.Parse(req.Deployed)
 	if err != nil {
-		// Graceful no-op on parse failure.
 		return nil
 	}
+	deployedFM := deployedDoc.Frontmatter()
 
-	deployedToolsValue, ok := deployedDoc.Frontmatter().Get(desc.Frontmatter.ToolsKey)
-	if !ok {
-		// Deployed file has no tools field; nothing to merge.
-		return nil
+	// Build the stamp exclusion set from agentfields.All() Deployed names ONLY.
+	// The Legacy names (e.g. role maps to the mosaic-role Deployed form) are
+	// deliberately absent so that generic-vocabulary keys the user can hand-edit
+	// remain in scope.
+	stampSet := make(map[string]bool)
+	for _, f := range agentfields.All() {
+		stampSet[f.Deployed] = true
 	}
 
-	// Get the names present in the deployed file.
-	deployedNames := descriptor.ExtractToolEntries(desc, deployedToolsValue)
-	if len(deployedNames) == 0 {
-		return nil
-	}
-
-	// Get the names already in the current output.
-	outputToolsValue, _ := fm.Get(desc.Frontmatter.ToolsKey)
-	outputNames := descriptor.ExtractToolEntries(desc, outputToolsValue)
-
-	// Build a set of names already in the output.
-	inOutput := make(map[string]bool, len(outputNames))
-	for _, name := range outputNames {
-		inOutput[name] = true
-	}
-
-	// Collect names from deployed that are absent from the output.
-	var toAppend []string
-	for _, name := range deployedNames {
-		if !inOutput[name] {
-			toAppend = append(toAppend, name)
+	// Walk the union of key names: deployed-order first, then keys only in outgoing.
+	keysSeen := make(map[string]bool)
+	var allKeys []string
+	for _, k := range deployedFM.Keys() {
+		if !keysSeen[k] {
+			keysSeen[k] = true
+			allKeys = append(allKeys, k)
 		}
 	}
-	if len(toAppend) == 0 {
-		return nil
+	for _, k := range outgoingFM.Keys() {
+		if !keysSeen[k] {
+			keysSeen[k] = true
+			allKeys = append(allKeys, k)
+		}
 	}
 
-	// Append missing tools to the output field, preserving the harness-specific format.
-	var changes []FieldChange
+	var diffs []OwnedKeyDifference
+	for _, key := range allKeys {
+		if stampSet[key] {
+			continue
+		}
+		if agentformat.IsCarriageKey(key) {
+			continue
+		}
 
-	if desc.Tools.Shape == domain.ShapePermission {
-		// Permission shape: KindMapping — append new pairs with allow disposition.
-		currentValue, _ := fm.Get(desc.Frontmatter.ToolsKey)
-		allowVal := domain.ScalarValue(string(domain.Allow), domain.QuotePlain)
-		var pairs []domain.FieldPair
-		if currentValue.Kind == domain.KindMapping {
-			pairs = append(pairs, currentValue.Pairs...)
+		deployedVal, deployedPresent := deployedFM.Get(key)
+		incomingVal, incomingPresent := outgoingFM.Get(key)
+
+		deployedStr := ""
+		if deployedPresent {
+			deployedStr = renderOwnedValue(deployedVal)
 		}
-		for _, name := range toAppend {
-			pairs = append(pairs, domain.FieldPair{Key: name, Value: allowVal})
+		incomingStr := ""
+		if incomingPresent {
+			incomingStr = renderOwnedValue(incomingVal)
 		}
-		newValue := domain.MappingValue(pairs)
-		before := renderValue(currentValue)
-		fm.Set(desc.Frontmatter.ToolsKey, newValue)
-		changes = append(changes, FieldChange{
-			Key:    desc.Frontmatter.ToolsKey,
-			Before: before,
-			After:  renderValue(newValue),
-			Reason: "tool preservation",
+
+		if deployedPresent == incomingPresent && deployedStr == incomingStr {
+			continue
+		}
+
+		diffs = append(diffs, OwnedKeyDifference{
+			Key:             key,
+			Deployed:        deployedStr,
+			Incoming:        incomingStr,
+			Reason:          "origin could not be confirmed; deployed value differs from incoming",
+			DeployedPresent: deployedPresent,
+			IncomingPresent: incomingPresent,
 		})
-	} else {
-		// List or scalar shape.
-		currentValue, _ := fm.Get(desc.Frontmatter.ToolsKey)
-		before := renderValue(currentValue)
-
-		switch currentValue.Kind {
-		case domain.KindList:
-			// Append new scalar items to the existing list, preserving the list style.
-			items := make([]domain.FieldValue, len(currentValue.Items))
-			copy(items, currentValue.Items)
-			for _, name := range toAppend {
-				items = append(items, domain.ScalarValue(name, domain.QuotePlain))
-			}
-			newValue := domain.ListValue(items, currentValue.List)
-			fm.Set(desc.Frontmatter.ToolsKey, newValue)
-			changes = append(changes, FieldChange{
-				Key:    desc.Frontmatter.ToolsKey,
-				Before: before,
-				After:  renderValue(newValue),
-				Reason: "tool preservation",
-			})
-		case domain.KindScalar:
-			// Comma-separated scalar — append to the existing string.
-			existing := strings.TrimSpace(currentValue.Scalar)
-			added := strings.Join(toAppend, ", ")
-			var newScalar string
-			if existing == "" {
-				newScalar = added
-			} else {
-				newScalar = existing + ", " + added
-			}
-			newValue := domain.ScalarValue(newScalar, currentValue.Quote)
-			fm.Set(desc.Frontmatter.ToolsKey, newValue)
-			changes = append(changes, FieldChange{
-				Key:    desc.Frontmatter.ToolsKey,
-				Before: before,
-				After:  renderValue(newValue),
-				Reason: "tool preservation",
-			})
-		default:
-			// No parseable current value — build a new list from the deployed names.
-			// This handles the case where the output tools field was cleared or is absent.
-			// First include the computed output names, then the preserved ones.
-			allNames := append(outputNames, toAppend...)
-			items := make([]domain.FieldValue, len(allNames))
-			for i, name := range allNames {
-				items[i] = domain.ScalarValue(name, domain.QuotePlain)
-			}
-			newValue := domain.ListValue(items, domain.ListFlow)
-			fm.Set(desc.Frontmatter.ToolsKey, newValue)
-			changes = append(changes, FieldChange{
-				Key:    desc.Frontmatter.ToolsKey,
-				Before: before,
-				After:  renderValue(newValue),
-				Reason: "tool preservation",
-			})
-		}
 	}
 
-	return changes
+	return diffs
 }
 
 // renderValue converts a domain.FieldValue to a concise string for use in FieldChange
@@ -633,6 +563,31 @@ func renderValue(v domain.FieldValue) string {
 		pairs := make([]string, len(v.Pairs))
 		for i, p := range v.Pairs {
 			pairs[i] = p.Key + ": " + renderValue(p.Value)
+		}
+		return "{" + strings.Join(pairs, ", ") + "}"
+	default:
+		return ""
+	}
+}
+
+// renderOwnedValue converts a domain.FieldValue to a concise string for use in
+// OwnedKeyDifference Deployed/Incoming fields. Unlike renderValue, lists are rendered
+// as their element texts joined by ", " with no surrounding brackets, matching the
+// contract that OwnedKeyDifference report fields read like descriptor.RenderFieldValues.
+func renderOwnedValue(v domain.FieldValue) string {
+	switch v.Kind {
+	case domain.KindScalar:
+		return v.Scalar
+	case domain.KindList:
+		items := make([]string, len(v.Items))
+		for i, item := range v.Items {
+			items[i] = renderOwnedValue(item)
+		}
+		return strings.Join(items, ", ")
+	case domain.KindMapping:
+		pairs := make([]string, len(v.Pairs))
+		for i, p := range v.Pairs {
+			pairs[i] = p.Key + ": " + renderOwnedValue(p.Value)
 		}
 		return "{" + strings.Join(pairs, ", ") + "}"
 	default:

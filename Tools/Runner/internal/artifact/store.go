@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"mosaic-run/internal/domain"
@@ -51,6 +52,9 @@ func IsRunScopedArtifactPath(path string) bool {
 // fileStore is the file-backed implementation of domain.ArtifactStore.
 type fileStore struct {
 	path string
+
+	mu     sync.Mutex
+	damage *domain.ArtifactDamageError // set by a read that found damage
 }
 
 func (f *fileStore) Read(ctx context.Context) (domain.ArtifactState, error) {
@@ -61,16 +65,9 @@ func (f *fileStore) Read(ctx context.Context) (domain.ArtifactState, error) {
 		}
 		return domain.ArtifactState{}, err
 	}
-	state, err := Parse(data)
-	if err != nil {
-		// Set the Resource to the file path in RefusalErrors.
-		var re *domain.RefusalError
-		if errors.As(err, &re) {
-			re.Resource = f.path
-		}
-		return domain.ArtifactState{}, err
-	}
-	return state, nil
+	state, err := ParseAt(f.path, data)
+	f.noteRead(err)
+	return state, err
 }
 
 func (f *fileStore) Create(ctx context.Context, info domain.WorkflowInfo, task string, settings domain.RunSettings, now time.Time, runID string) (domain.ArtifactState, error) {
@@ -125,11 +122,16 @@ func (f *fileStore) Create(ctx context.Context, info domain.WorkflowInfo, task s
 	if err := os.WriteFile(f.path, data, 0644); err != nil {
 		return domain.ArtifactState{}, err
 	}
+	f.refreshLastGood(data)
 
 	return state, nil
 }
 
 func (f *fileStore) Apply(ctx context.Context, state domain.ArtifactState, step domain.CompletedStep) (domain.ArtifactState, error) {
+	// Apply renders from the caller's state, which may predate a damaged read.
+	if err := f.guardedDamage(); err != nil {
+		return domain.ArtifactState{}, err
+	}
 	// Sequence numbers are strictly increasing and name their invocation.
 	for _, e := range state.ExecutionLog {
 		if step.Seq <= e.Seq {
@@ -176,7 +178,8 @@ func (f *fileStore) Apply(ctx context.Context, state domain.ArtifactState, step 
 	// The invocation is still fully recorded above and below: the execution
 	// log entry, sequence bump, and artifact registry upsert all apply to an
 	// infrastructure step unchanged.
-	if !step.IsInfrastructure {
+	// A HARNESS_ERROR row is an unaccepted attempt and leaves it untouched too.
+	if !step.IsInfrastructure && !step.ForceStopped && step.Status != domain.StatusHARNESS_ERROR {
 		newState.CurrentState = domain.CurrentState{
 			Phase:      step.Phase,
 			Stage:      step.Stage,
@@ -193,7 +196,7 @@ func (f *fileStore) Apply(ctx context.Context, state domain.ArtifactState, step 
 	if step.Stage != "" {
 		createdIn = step.Phase + "." + step.Stage
 	}
-	for _, art := range step.WrittenArtifacts {
+	for _, art := range writtenArtifacts(step) {
 		entry := domain.ArtifactRegistryEntry{
 			Artifact:  domain.RecordedArtifactPath(state.RunID, art),
 			CreatedIn: createdIn,
@@ -208,7 +211,7 @@ func (f *fileStore) Apply(ctx context.Context, state domain.ArtifactState, step 
 	if err != nil {
 		return domain.ArtifactState{}, err
 	}
-	if err := atomicWrite(f.path, data); err != nil {
+	if err := f.writeArtifact(data); err != nil {
 		return domain.ArtifactState{}, err
 	}
 
@@ -282,4 +285,13 @@ func atomicWrite(path string, data []byte) error {
 	}
 	ok = true
 	return os.Rename(tmpName, path)
+}
+
+// writtenArtifacts returns the artifacts the step registers: none for a
+// force-stopped attempt, which is unaccepted.
+func writtenArtifacts(step domain.CompletedStep) []string {
+	if step.ForceStopped || step.Status == domain.StatusHARNESS_ERROR {
+		return nil
+	}
+	return step.WrittenArtifacts
 }

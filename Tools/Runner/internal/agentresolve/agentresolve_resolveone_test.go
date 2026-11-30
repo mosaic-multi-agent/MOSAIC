@@ -23,13 +23,11 @@ import (
 //
 //   Happy path - single .md file:
 //   - Exactly one matching .md file returns the AgentReference with the correct
-//     Identifier, a DefinitionPath ending with the .md filename, and
-//     InvocationKind set to "" (empty string).
+//     Identifier and a DefinitionPath ending with the .md filename.
 //
 //   Happy path - single .agent.md file:
 //   - Exactly one matching .agent.md file returns the AgentReference with the
-//     correct Identifier, a DefinitionPath ending with the .agent.md filename,
-//     and InvocationKind set to "" (empty string).
+//     correct Identifier and a DefinitionPath ending with the .agent.md filename.
 //
 //   Refusal - ambiguous (both .md and .agent.md present):
 //   - A directory containing both foo.md and foo.agent.md returns
@@ -48,7 +46,7 @@ import (
 func TestResolveOne_EmptyID_ReturnsRefusalError(t *testing.T) {
 	dir := t.TempDir()
 
-	_, err := agentresolve.ResolveOne(dir, "")
+	_, err := agentresolve.ResolveOne(dir, legacyMarkdown, "")
 
 	if err == nil {
 		t.Fatal("want RefusalError for empty id, got nil")
@@ -61,7 +59,7 @@ func TestResolveOne_EmptyID_ReturnsRefusalError(t *testing.T) {
 func TestResolveOne_EmptyID_ComponentIsAgentresolve(t *testing.T) {
 	dir := t.TempDir()
 
-	_, err := agentresolve.ResolveOne(dir, "")
+	_, err := agentresolve.ResolveOne(dir, legacyMarkdown, "")
 
 	re := asRefusalError(t, err)
 	if re.Component != "agentresolve" {
@@ -77,7 +75,7 @@ func TestResolveOne_NoMatch_ReturnsRefusalError(t *testing.T) {
 	dir := t.TempDir()
 	// Directory is empty; no file will match.
 
-	_, err := agentresolve.ResolveOne(dir, "nonexistent-agent")
+	_, err := agentresolve.ResolveOne(dir, legacyMarkdown, "nonexistent-agent")
 
 	if err == nil {
 		t.Fatal("want RefusalError when no file matches the identifier, got nil")
@@ -90,7 +88,7 @@ func TestResolveOne_NoMatch_ReturnsRefusalError(t *testing.T) {
 func TestResolveOne_NoMatch_ComponentIsAgentresolve(t *testing.T) {
 	dir := t.TempDir()
 
-	_, err := agentresolve.ResolveOne(dir, "nonexistent-agent")
+	_, err := agentresolve.ResolveOne(dir, legacyMarkdown, "nonexistent-agent")
 
 	re := asRefusalError(t, err)
 	if re.Component != "agentresolve" {
@@ -108,7 +106,7 @@ func TestResolveOne_SingleMdFile_ReturnsReference(t *testing.T) {
 		t.Fatalf("write my-agent.md: %v", err)
 	}
 
-	ref, err := agentresolve.ResolveOne(dir, "my-agent")
+	ref, err := agentresolve.ResolveOne(dir, legacyMarkdown, "my-agent")
 
 	if err != nil {
 		t.Fatalf("ResolveOne: unexpected error: %v", err)
@@ -126,32 +124,13 @@ func TestResolveOne_SingleMdFile_DefinitionPathEndsWithFilename(t *testing.T) {
 		t.Fatalf("write my-agent.md: %v", err)
 	}
 
-	ref, err := agentresolve.ResolveOne(dir, "my-agent")
+	ref, err := agentresolve.ResolveOne(dir, legacyMarkdown, "my-agent")
 
 	if err != nil {
 		t.Fatalf("ResolveOne: %v", err)
 	}
 	if !strings.HasSuffix(ref.DefinitionPath, "my-agent.md") {
 		t.Errorf("DefinitionPath must end with %q; got %q", "my-agent.md", ref.DefinitionPath)
-	}
-}
-
-// TestResolveOne_SingleMdFile_InvocationKindIsEmpty verifies that the
-// InvocationKind field in the returned reference is "" (empty string), as
-// specified in the ResolveOne contract.
-func TestResolveOne_SingleMdFile_InvocationKindIsEmpty(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "my-agent.md"), []byte("# My Agent\n"), 0600); err != nil {
-		t.Fatalf("write my-agent.md: %v", err)
-	}
-
-	ref, err := agentresolve.ResolveOne(dir, "my-agent")
-
-	if err != nil {
-		t.Fatalf("ResolveOne: %v", err)
-	}
-	if ref.InvocationKind != "" {
-		t.Errorf("InvocationKind: want %q (empty), got %q", "", ref.InvocationKind)
 	}
 }
 
@@ -166,7 +145,7 @@ func TestResolveOne_SingleAgentMdFile_ReturnsReference(t *testing.T) {
 		t.Fatalf("write my-agent.agent.md: %v", err)
 	}
 
-	ref, err := agentresolve.ResolveOne(dir, "my-agent")
+	ref, err := agentresolve.ResolveOne(dir, legacyMarkdown, "my-agent")
 
 	if err != nil {
 		t.Fatalf("ResolveOne: unexpected error: %v", err)
@@ -185,31 +164,13 @@ func TestResolveOne_SingleAgentMdFile_DefinitionPathEndsWithAgentMd(t *testing.T
 		t.Fatalf("write my-agent.agent.md: %v", err)
 	}
 
-	ref, err := agentresolve.ResolveOne(dir, "my-agent")
+	ref, err := agentresolve.ResolveOne(dir, legacyMarkdown, "my-agent")
 
 	if err != nil {
 		t.Fatalf("ResolveOne: %v", err)
 	}
 	if !strings.HasSuffix(ref.DefinitionPath, "my-agent.agent.md") {
 		t.Errorf("DefinitionPath must end with %q; got %q", "my-agent.agent.md", ref.DefinitionPath)
-	}
-}
-
-// TestResolveOne_SingleAgentMdFile_InvocationKindIsEmpty verifies that the
-// InvocationKind field is "" when a .agent.md file is matched.
-func TestResolveOne_SingleAgentMdFile_InvocationKindIsEmpty(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "my-agent.agent.md"), []byte("# My Agent\n"), 0600); err != nil {
-		t.Fatalf("write my-agent.agent.md: %v", err)
-	}
-
-	ref, err := agentresolve.ResolveOne(dir, "my-agent")
-
-	if err != nil {
-		t.Fatalf("ResolveOne: %v", err)
-	}
-	if ref.InvocationKind != "" {
-		t.Errorf("InvocationKind: want %q (empty), got %q", "", ref.InvocationKind)
 	}
 }
 
@@ -227,7 +188,7 @@ func TestResolveOne_BothMdAndAgentMd_ReturnsRefusalError(t *testing.T) {
 		t.Fatalf("write my-agent.agent.md: %v", err)
 	}
 
-	_, err := agentresolve.ResolveOne(dir, "my-agent")
+	_, err := agentresolve.ResolveOne(dir, legacyMarkdown, "my-agent")
 
 	if err == nil {
 		t.Fatal("want RefusalError when both .md and .agent.md match the same identifier, got nil")
@@ -246,7 +207,7 @@ func TestResolveOne_BothMdAndAgentMd_ComponentIsAgentresolve(t *testing.T) {
 		t.Fatalf("write my-agent.agent.md: %v", err)
 	}
 
-	_, err := agentresolve.ResolveOne(dir, "my-agent")
+	_, err := agentresolve.ResolveOne(dir, legacyMarkdown, "my-agent")
 
 	re := asRefusalError(t, err)
 	if re.Component != "agentresolve" {
@@ -261,7 +222,7 @@ func TestResolveOne_BothMdAndAgentMd_ComponentIsAgentresolve(t *testing.T) {
 func TestResolveOne_NonexistentDir_ReturnsRefusalError(t *testing.T) {
 	nonExistentDir := filepath.Join(t.TempDir(), "does-not-exist")
 
-	_, err := agentresolve.ResolveOne(nonExistentDir, "some-agent")
+	_, err := agentresolve.ResolveOne(nonExistentDir, legacyMarkdown, "some-agent")
 
 	if err == nil {
 		t.Fatal("want RefusalError for non-existent directory, got nil")
@@ -274,7 +235,7 @@ func TestResolveOne_NonexistentDir_ReturnsRefusalError(t *testing.T) {
 func TestResolveOne_NonexistentDir_ComponentIsAgentresolve(t *testing.T) {
 	nonExistentDir := filepath.Join(t.TempDir(), "does-not-exist")
 
-	_, err := agentresolve.ResolveOne(nonExistentDir, "some-agent")
+	_, err := agentresolve.ResolveOne(nonExistentDir, legacyMarkdown, "some-agent")
 
 	re := asRefusalError(t, err)
 	if re.Component != "agentresolve" {

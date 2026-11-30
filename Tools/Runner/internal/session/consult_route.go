@@ -49,8 +49,29 @@ func (s *sessionImpl) consultRoute(
 	if selErr != nil || selDone {
 		return selDone, selOut, selErr
 	}
-	dispInstr := instr.Dispatch
+	return s.consultCarryOut(ctx, instr.Dispatch, state, seq, lastResponse, prevWorkflowStep,
+		stages, table, agents, config, declaredInfraAgents, admitted, antiLoop)
+}
 
+// consultCarryOut carries out a dispatch instruction the routing consultant
+// returned and the session validated: it resolves the target, re-reads the
+// artifact, invokes the agent and applies the response. Returns done=true with
+// a final outcome when the run should terminate.
+func (s *sessionImpl) consultCarryOut(
+	ctx context.Context,
+	dispInstr *domain.DispatchInstruction,
+	state *domain.ArtifactState,
+	seq *int,
+	lastResponse **domain.ProtocolResponse,
+	prevWorkflowStep **domain.CompletedStep,
+	stages *domain.BlockSchedules,
+	table domain.RoutingTable,
+	agents map[string]domain.AgentReference,
+	config domain.RunConfig,
+	declaredInfraAgents []domain.DeclaredInfraAgent,
+	admitted domain.AdmittedWorkflow,
+	antiLoop *antiLoopState,
+) (done bool, outcome domain.RunOutcome, outErr error) {
 	// The row and stage to record come from the validated instruction.
 	row, effectiveStage, tDone, tOut := s.resolveConsultTarget(table, dispInstr, agents, admitted, *stages)
 	if tDone {
@@ -66,7 +87,14 @@ func (s *sessionImpl) consultRoute(
 	// row, no global_sequence advance, no current_state change. Re-read the
 	// artifact so any Workflow Notes the orchestrator appended directly during
 	// its deliberation are visible to the session before any later state write.
-	s.consultReread(ctx, state, seq)
+	if rereadErr := s.consultReread(ctx, state, seq); rereadErr != nil {
+		s.deps.Debug.Log(domain.EventSessionConsultFailed, "artifact unreadable after the consultation: "+rereadErr.Error())
+		return true, domain.RunOutcome{
+			Status:  domain.RunFailed,
+			Message: "artifact unreadable after the consultation: " + rereadErr.Error(),
+			Cause:   rereadErr,
+		}, nil
+	}
 
 	// Resolve the artifacts and HITL: row defaults as the engine resolves them,
 	// explicit overrides verbatim. A resolution failure ends the run unrecorded.
@@ -180,6 +208,8 @@ func routingRequest(
 	if lastResponse != nil {
 		msg := lastResponse.StatusMessage
 		req.LastStatusMessage = &msg
+		status := lastResponse.StatusCode
+		req.LastStatus = &status
 		req.LastErrorReason = domain.LastErrorReasonFor(lastResponse)
 	}
 	if deviation != nil && deviation.ErrorReason != "" {
@@ -195,43 +225,75 @@ func routingRequest(
 // missing dispatch instruction.
 func (s *sessionImpl) consultSelectResolver(ctx context.Context, req domain.ConsultationRequest, config domain.RunConfig) (instr domain.RoutingInstruction, done bool, outcome domain.RunOutcome, err error) {
 	var consultErr error
-	if s.useManualResolver(req) {
-		instr, consultErr = s.deps.Manual.ConsultRouting(ctx, req)
-	} else {
-		instr, consultErr = s.consultOrchestratorAgent(ctx, req)
-		if consultErr != nil && config.ManualResolution && s.deps.Manual != nil {
-			s.deps.Debug.Log(domain.EventSessionManualResolve, "primary consultation failed; trying manual resolver",
-				domain.F("error", consultErr.Error()),
-			)
-			instr, consultErr = s.deps.Manual.ConsultRouting(ctx, req)
-		} else if consultErr != nil && config.ManualResolution {
-			// Unreachable after the start-time port check; reported rather
-			// than silently skipped.
-			consultErr = errors.Join(consultErr, newManualMissing())
+	var stop bool
+	if use, origin := s.useManualResolver(req); use {
+		instr, stop, consultErr = s.consultManual(ctx, req, origin)
+		if errors.Is(consultErr, errManualRequestCancelled) {
+			return instr, true, domain.RunOutcome{}, consultErr
 		}
+		if consultErr == nil && instr.CancelRequest != nil {
+			// A stop requested during the dialogue wins over continuing.
+			if stopped, stopOut := s.stopBeforeConsult(); stopped {
+				return instr, true, stopOut, nil
+			}
+			instr, stop, consultErr = s.consultPrimary(ctx, req, config)
+		}
+	} else {
+		instr, stop, consultErr = s.consultPrimary(ctx, req, config)
+	}
+	// The user handed the decision to the orchestrator: consult it for the
+	// same decision (repeats when a force stop reopens the dialogue).
+	for consultErr == nil && !stop && instr.AskOrchestrator != nil {
+		instr, stop, consultErr = s.consultPrimary(ctx, withUserMessage(req, instr.AskOrchestrator.UserMessage), config)
+	}
+	// The artifact is read after every routing consultation, whatever its
+	// outcome. Damage is repaired before the consultation's own result counts.
+	var dc *damagedConsultation
+	if !errors.As(consultErr, &dc) {
+		dc = s.damageAfterConsult(ctx, consultErr)
+	}
+	if dc != nil {
+		repaired, repairOut, ended := s.repairDamage(ctx, req, config, dc)
+		if ended {
+			return instr, true, repairOut, nil
+		}
+		instr, stop, consultErr = repaired, false, nil
+	}
+	if stop {
+		return instr, true, forceStopStopOutcome(consultationSubject), nil
 	}
 	if consultErr != nil {
 		s.deps.Debug.Log(domain.EventSessionConsultFailed, consultErr.Error())
 		return instr, true, consultFailureOutcome(consultErr), nil
 	}
+	if out, ended := s.endingInstruction(instr); ended {
+		return instr, true, out, nil
+	}
+	return instr, false, domain.RunOutcome{}, nil
+}
+
+// endingInstruction returns the outcome of a consultant instruction that ends
+// the run: a stop, or an instruction with neither stop nor dispatch. ended is
+// false for a dispatch.
+func (s *sessionImpl) endingInstruction(instr domain.RoutingInstruction) (out domain.RunOutcome, ended bool) {
 	if instr.Stop != nil {
 		s.deps.Debug.Log(domain.EventSessionConsultStop, "consultant stop instruction",
 			domain.F("reason", instr.Stop.Reason),
 		)
-		return instr, true, domain.RunOutcome{
+		return domain.RunOutcome{
 			Status:     domain.RunStoppedByConsultant,
 			Message:    "consultant stop: " + instr.Stop.Reason,
 			StopReason: instr.Stop.Reason,
-		}, nil
+		}, true
 	}
 	if instr.Dispatch == nil {
 		s.deps.Debug.Log(domain.EventSessionConsultFailed, "instruction has neither stop nor dispatch")
-		return instr, true, domain.RunOutcome{
+		return domain.RunOutcome{
 			Status:  domain.RunStoppedByConsultant,
 			Message: "consultation failed: instruction has neither stop nor dispatch",
-		}, nil
+		}, true
 	}
-	return instr, false, domain.RunOutcome{}, nil
+	return domain.RunOutcome{}, false
 }
 
 // consultReread re-reads the artifact after a successful routing consultation
@@ -242,11 +304,17 @@ func (s *sessionImpl) consultSelectResolver(ctx context.Context, req domain.Cons
 // move current_state. The session's local sequence follows the re-read
 // artifact's global_sequence directly, so the agent the consultation
 // dispatches takes the next Seq with no collision from a consultation row.
-func (s *sessionImpl) consultReread(ctx context.Context, state *domain.ArtifactState, seq *int) {
-	if freshState, readErr := s.deps.Store.Read(ctx); readErr == nil {
-		*state = freshState
+//
+// The read is strict: an artifact that cannot be read ends the run, as no
+// state write may follow a read that failed.
+func (s *sessionImpl) consultReread(ctx context.Context, state *domain.ArtifactState, seq *int) error {
+	freshState, readErr := s.deps.Store.Read(ctx)
+	if readErr != nil {
+		return readErr
 	}
+	*state = freshState
 	*seq = state.GlobalSequence
+	return nil
 }
 
 // buildConsultAgentRequest resolves the dispatched agent reference and builds
@@ -284,8 +352,9 @@ func buildConsultAgentRequest(
 }
 
 // consultHandleHarnessErr handles a harness-level error from a consultant-
-// routed invocation. It persists the failed attempt, attempts a raw-text
-// bypass, and on bypass failure calls consultRoute recursively.
+// routed invocation. It persists the failed attempt as a HARNESS_ERROR row,
+// attempts a raw-text bypass, and on bypass failure either lets the engine
+// re-dispatch (budget left) or calls consultRoute recursively.
 func (s *sessionImpl) consultHandleHarnessErr(
 	ctx context.Context,
 	agentRef domain.AgentReference,
@@ -309,64 +378,48 @@ func (s *sessionImpl) consultHandleHarnessErr(
 	if ctx.Err() != nil {
 		return true, domain.RunOutcome{Status: domain.RunStopped, Message: "run stopped: context cancelled"}, nil
 	}
-	s.deps.Debug.Log(domain.EventSessionHarnessError, invokeErr.Error(),
-		domain.F("agent", agentReq.AgentInstanceID),
-	)
-	crFailedStep := domain.CompletedStep{
-		Seq:           state.GlobalSequence + 1,
-		AgentInstance: agentReq.AgentInstanceID,
-		Phase:         phase,
-		Stage:         effectiveStage,
-		WorkflowRow:   domain.WorkflowRowFromIndex(dispInstr.RowIndex),
-		Status:        domain.StatusBLOCKED,
-		ErrorCode:     domain.ErrorTOOL_UNAVAILABLE,
-		Summary:       invokeErr.Error(),
-		Timestamp:     s.deps.Clock.Now(),
-		Inputs:        formatInputs(agentReq.InputArtifacts),
+	route := func() (bool, domain.RunOutcome, error) {
+		return s.consultRoute(ctx, nil, state, seq, lastResponse, prevWorkflowStep,
+			stages, table, agents, config, declaredInfraAgents, admitted, antiLoop)
 	}
-	crNewState, crApplyErr := s.applyAndAnnounce(ctx, *state, crFailedStep)
-	if crApplyErr != nil {
-		return true, domain.RunOutcome{Status: domain.RunFailed, Message: crApplyErr.Error()}, crApplyErr
+	attempt := forcedAttempt{req: agentReq, phase: phase, stage: effectiveStage, row: domain.WorkflowRowFromIndex(dispInstr.RowIndex)}
+	if isForceStopped(invokeErr) {
+		return s.forceStopAttempt(ctx, attempt, true, state, seq, lastResponse, antiLoop, route)
 	}
-	*state = crNewState
-	harnessResp := domain.HarnessErrorResponse(agentReq.AgentInstanceID, config.RunID, invokeErr)
-	devInfo := domain.DeviationInfo{
-		Kind:          domain.DeviationNonSuccess,
-		Response:      harnessResp,
-		CurrentRow:    dispInstr.RowIndex,
-		CurrentPhase:  phase,
-		ArtifactState: *state,
+	failed := failedAttempt{agent: agentRef, req: agentReq, phase: phase, stage: effectiveStage, rowIndex: dispInstr.RowIndex}
+	harnessResp, recErr := s.recordHarnessFailure(ctx, state, failed, invokeErr)
+	if recErr != nil {
+		return true, domain.RunOutcome{Status: domain.RunFailed, Message: recErr.Error()}, recErr
 	}
 	// Raw-text bypass: attempt one direct redispatch before triggering a
 	// recursive consultRoute call.
-	if isRawTextHarnessError(invokeErr) && bypassPermitted(*state, table, dispInstr.RowIndex, effectiveStage, agentRef.Identifier, antiLoop) {
-		bypassSeq := state.GlobalSequence + 1
-		bypassReq := agentReq
-		bypassReq.AgentInstanceID = fmt.Sprintf("%s#%d", agentRef.Identifier, bypassSeq)
-		bypassResp, bypassErr := s.invokeAndLog(ctx, agentRef, bypassReq)
-		if bypassErr == nil {
-			finalResp, finalSeq, routed, routedResp, cont, hitlDone, hitlOut, hitlErr := s.runConsultHITL(
-				ctx, agentRef, bypassReq, bypassResp, bypassSeq, agentReq.HumanInTheLoop, dispInstr,
-				effectiveStage, phase, state, seq, lastResponse, prevWorkflowStep, stages,
-				table, agents, config, declaredInfraAgents, admitted, antiLoop,
-			)
-			if cont || hitlDone || hitlErr != nil {
-				return hitlDone, hitlOut, hitlErr
-			}
-			return s.applyConsultStep(ctx, agentRef, bypassReq, finalResp, finalSeq, routed, routedResp, phase, effectiveStage, dispInstr,
-				state, seq, lastResponse, prevWorkflowStep, stages,
-				table, agents, config, declaredInfraAgents, admitted, antiLoop)
+	bypass := s.attemptRawTextBypass(ctx, state, table, failed, invokeErr, antiLoop)
+	switch bypass.kind {
+	case bypassSucceeded:
+		finalResp, finalSeq, routed, routedResp, cont, hitlDone, hitlOut, hitlErr := s.runConsultHITL(
+			ctx, agentRef, bypass.req, bypass.resp, bypass.seq, agentReq.HumanInTheLoop, dispInstr,
+			effectiveStage, phase, state, seq, lastResponse, prevWorkflowStep, stages,
+			table, agents, config, declaredInfraAgents, admitted, antiLoop,
+		)
+		if cont || hitlDone || hitlErr != nil {
+			return hitlDone, hitlOut, hitlErr
 		}
-		if recErr := s.recordFailedBypass(ctx, state, bypassReq, phase, effectiveStage, dispInstr.RowIndex, bypassErr); recErr != nil {
-			return true, domain.RunOutcome{Status: domain.RunFailed, Message: recErr.Error()}, recErr
-		}
+		return s.applyConsultStep(ctx, agentRef, bypass.req, finalResp, finalSeq, routed, routedResp, phase, effectiveStage, dispInstr,
+			state, seq, lastResponse, prevWorkflowStep, stages,
+			table, agents, config, declaredInfraAgents, admitted, antiLoop)
+	case bypassForceStopped:
+		return s.forceStopAttempt(ctx, forcedAttempt{req: bypass.req, phase: phase, stage: effectiveStage, row: domain.WorkflowRowFromIndex(dispInstr.RowIndex)},
+			true, state, seq, lastResponse, antiLoop, route)
+	case bypassRecordFailed:
+		return true, domain.RunOutcome{Status: domain.RunFailed, Message: bypass.err.Error()}, bypass.err
 	}
 	*lastResponse = &harnessResp
-	if isMechanicalRetryMode(state.Mode) && e501BudgetLeft(*state, table, dispInstr.RowIndex, effectiveStage) {
+	if isMechanicalRetryMode(state.Mode) && harnessErrorBudgetLeft(*state, table, dispInstr.RowIndex, effectiveStage) {
 		// Budget remains: the engine decision re-dispatches the same row and stage.
 		*seq = state.GlobalSequence
 		return false, domain.RunOutcome{}, nil
 	}
+	devInfo := harnessErrorDeviation(failed, harnessResp, *state)
 	return s.consultRoute(ctx, &devInfo, state, seq, lastResponse, prevWorkflowStep,
 		stages, table, agents, config, declaredInfraAgents, admitted, antiLoop)
 }

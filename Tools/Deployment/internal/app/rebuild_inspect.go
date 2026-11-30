@@ -1,7 +1,6 @@
 package app
 
 import (
-	"mosaic-common/docformat"
 	"mosaic-deploy/internal/domain"
 )
 
@@ -15,11 +14,26 @@ type DeployedAgentInspection struct {
 	Converted ConvertedTools
 }
 
+// deployedToolsInput builds the tool conversion input of a rebuild: the source grants with
+// their dispositions, the servers the source configuration declares and the answered splits.
+func deployedToolsInput(in RebuildInput, facts deployedAgentFacts, role domain.AgentRole,
+	placeholderAgent bool, catalogTools []string) DeployedToolsInput {
+	grants := facts.Grants
+	if grants == nil {
+		grants = allowGrants(facts.Tools)
+	}
+	return DeployedToolsInput{
+		Source: in.SourceModule.Descriptor(), Target: in.TargetModule.Descriptor(), Tools: grants, Role: role,
+		PlaceholderAgent: placeholderAgent, CatalogTools: catalogTools,
+		DeclaredServers: in.DeclaredServers, SplitAnswers: in.MCPSplits,
+	}
+}
+
 // InspectDeployedAgent reads a deployed source agent the way RebuildDeployedAgent does and
 // returns its role, ref key and tool conversion without building any output. It returns the
 // same error as RebuildDeployedAgent for unparseable input or a missing frontmatter block.
 func InspectDeployedAgent(in RebuildInput) (DeployedAgentInspection, error) {
-	doc, err := docformat.Parse(in.Source)
+	_, doc, err := decodeRebuildSource(in)
 	if err != nil {
 		return DeployedAgentInspection{}, err
 	}
@@ -30,18 +44,14 @@ func InspectDeployedAgent(in RebuildInput) (DeployedAgentInspection, error) {
 	facts := readDeployedAgentFacts(doc.Frontmatter(), srcDesc)
 
 	entry := lookupCatalogEntry(in.Catalog, facts.ID, in.AgentKey)
-	role := rebuildRole(facts.Role, in.FileName, entry)
+	role := rebuildRole(facts.Role, in.FileName, srcDesc, entry)
 	refKey := in.AgentKey
-	var catalogTools []string
-	placeholder := ""
 	if entry != nil {
 		refKey = entry.Key
-		catalogTools = entry.Tools
-		placeholder = entry.ToolsPlaceholder
 	}
-	conv := ConvertDeployedTools(DeployedToolsInput{
-		Source: srcDesc, Target: in.TargetModule.Descriptor(), Tools: facts.Tools, Role: role,
-		PlaceholderAgent: placeholder != "", CatalogTools: catalogTools,
-	})
+	conv, _, err := rebuildToolsConversion(in, facts, role, entry)
+	if err != nil {
+		return DeployedAgentInspection{}, err
+	}
 	return DeployedAgentInspection{Role: role, RefKey: refKey, Converted: conv}, nil
 }

@@ -135,18 +135,21 @@ func TestClaudeCodeAdapterWithLogger_SuccessfulInvocation_LogsInvokeStart(t *tes
 	}
 }
 
-// TestClaudeCodeAdapterWithLogger_SuccessfulInvocation_LogsRawStdout verifies
-// that EventHarnessStdout is logged after the subprocess exits, capturing the
-// raw stdout content.
-func TestClaudeCodeAdapterWithLogger_SuccessfulInvocation_LogsRawStdout(t *testing.T) {
+// TestClaudeCodeAdapterWithLogger_SuccessfulInvocation_LogsStdoutLinesNotWholeStdout
+// verifies that the raw stdout reaches the log as EventHarnessStdoutLines
+// entries and that no single whole-stdout entry is written after exit.
+func TestClaudeCodeAdapterWithLogger_SuccessfulInvocation_LogsStdoutLinesNotWholeStdout(t *testing.T) {
 	setHelperEnv(t, "success")
 	logger := &recordingLogger{}
 	adapter := claudecode.NewClaudeCodeAdapterWithLogger(helperExe(t), 5*time.Second, logger)
 
 	_, _ = adapter.Invoke(context.Background(), ordinaryAgentRefCC(t), minimalClaudeRequest("test-agent#1"))
 
-	if !logger.eventLogged(domain.EventHarnessStdout) {
-		t.Errorf("want %s logged after process exits, got events: %v", domain.EventHarnessStdout, logger.allEvents())
+	if !logger.eventLogged(domain.EventHarnessStdoutLines) {
+		t.Errorf("want %s logged, got events: %v", domain.EventHarnessStdoutLines, logger.allEvents())
+	}
+	if logger.eventLogged("harness.stdout") {
+		t.Errorf("want no whole-stdout harness.stdout entry, got events: %v", logger.allEvents())
 	}
 }
 
@@ -204,10 +207,10 @@ func TestClaudeCodeAdapterWithLogger_NonZeroExit_LogsInvokeError(t *testing.T) {
 	}
 }
 
-// TestClaudeCodeAdapterWithLogger_InvokeStart_CarriesAgentAndKindFields
+// TestClaudeCodeAdapterWithLogger_InvokeStart_CarriesAgentField
 // verifies that the EventHarnessInvokeStart entry carries the agent instance ID
-// (from the request) and the invocation kind as structured fields.
-func TestClaudeCodeAdapterWithLogger_InvokeStart_CarriesAgentAndKindFields(t *testing.T) {
+// (from the request) as a structured field.
+func TestClaudeCodeAdapterWithLogger_InvokeStart_CarriesAgentField(t *testing.T) {
 	setHelperEnv(t, "success")
 	logger := &recordingLogger{}
 	adapter := claudecode.NewClaudeCodeAdapterWithLogger(helperExe(t), 5*time.Second, logger)
@@ -220,13 +223,6 @@ func TestClaudeCodeAdapterWithLogger_InvokeStart_CarriesAgentAndKindFields(t *te
 			domain.EventHarnessInvokeStart, logger.allEvents())
 	} else if agentVal != "test-agent#1" {
 		t.Errorf("want agent=test-agent#1 on %s, got %q", domain.EventHarnessInvokeStart, agentVal)
-	}
-
-	kindVal, ok := logger.fieldValue(domain.EventHarnessInvokeStart, "kind")
-	if !ok {
-		t.Errorf("want 'kind' field on %s entry", domain.EventHarnessInvokeStart)
-	} else if kindVal != "ordinary" {
-		t.Errorf("want kind=ordinary on %s, got %q", domain.EventHarnessInvokeStart, kindVal)
 	}
 }
 
@@ -377,7 +373,7 @@ func TestClaudeCodeAdapterWithLogger_ProtocolNotExtractable_LogsRawContent(t *te
 		t.Fatalf("want %s logged when no protocol response is extractable, got events: %v",
 			domain.EventHarnessParseFailed, logger.allEvents())
 	}
-	if !strings.Contains(msg, `"type":"assistant","message":"hello there"`) {
+	if !strings.Contains(msg, `"type":"assistant"`) || !strings.Contains(msg, `"text":"hello there"`) {
 		t.Errorf("want logged message to contain the raw CLI output, got %q", msg)
 	}
 }
@@ -440,7 +436,7 @@ func TestClaudeCodeAdapterWithLogger_MalformedJSON_NoDuplicateRawContentLog(t *t
 // recovery: no EventHarnessParseRecovered entry is logged, and the response
 // is still parsed correctly.
 func TestClaudeCodeAdapterWithLogger_ObjectShapedEnvelope_NoParseRecoveredLogged(t *testing.T) {
-	setHelperEnv(t, "object-envelope")
+	setHelperEnv(t, "stream-envelope")
 	logger := &recordingLogger{}
 	adapter := claudecode.NewClaudeCodeAdapterWithLogger(helperExe(t), 5*time.Second, logger)
 

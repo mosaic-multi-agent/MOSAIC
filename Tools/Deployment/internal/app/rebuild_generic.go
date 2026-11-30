@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"errors"
 
+	"mosaic-common/agentfields"
 	"mosaic-common/docformat"
-	"mosaic-deploy/internal/agentfields"
 	"mosaic-deploy/internal/domain"
 	"mosaic-deploy/internal/harness/descriptor"
 )
@@ -20,6 +20,7 @@ type deployedAgentFacts struct {
 	Version string
 	Role    string
 	Tools   []string
+	Grants  []domain.ToolGrant // the tools field with allow and deny dispositions
 	Keys    []string // every frontmatter key of the source, in file order
 }
 
@@ -32,6 +33,7 @@ func readDeployedAgentFacts(fm *docformat.Frontmatter, srcDesc *domain.HarnessDe
 	if toolsKey := srcDesc.Frontmatter.ToolsKey; toolsKey != "" {
 		if v, ok := fm.Get(toolsKey); ok {
 			facts.Tools = descriptor.ExtractToolEntries(srcDesc, v)
+			facts.Grants = descriptor.ExtractToolGrants(srcDesc, v)
 		}
 	}
 	return facts
@@ -97,7 +99,7 @@ func sourceOnlyKeys(in RebuildInput, facts deployedAgentFacts, role domain.Agent
 // them; none is invented. dropKeys are the source-only frontmatter keys to remove; name is the
 // catalog key written when the source has no name key.
 func buildRebuildGenericSource(source []byte, facts deployedAgentFacts, dropKeys []string, tools domain.FieldValue, setTools bool, name string) ([]byte, error) {
-	doc, err := docformat.Parse(source)
+	doc, err := ParseGenericSource(source)
 	if err != nil {
 		return nil, err
 	}

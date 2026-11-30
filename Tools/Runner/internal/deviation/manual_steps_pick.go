@@ -60,6 +60,10 @@ func (d *manualDialogue) stepRow(ctx context.Context) error {
 		return err
 	}
 	if cancelled {
+		if d.req.OfferCancelRequest {
+			d.result = &domain.RoutingInstruction{CancelRequest: &domain.CancelRequestInstruction{}}
+			return nil
+		}
 		return d.abandoned("the user cancelled manual routing at the row choice")
 	}
 	choice := chosenValue(ans)
@@ -68,6 +72,10 @@ func (d *manualDialogue) stepRow(ctx context.Context) error {
 	}
 	if strings.EqualFold(choice, domain.ManualStopOptionID) {
 		d.result = &domain.RoutingInstruction{Stop: &domain.StopInstruction{Reason: "user requested stop"}}
+		return nil
+	}
+	if d.req.OfferAskOrchestrator && strings.EqualFold(choice, domain.ManualAskOrchestratorOptionID) {
+		d.step = stepAskMessage
 		return nil
 	}
 	n, convErr := strconv.Atoi(choice)
@@ -89,6 +97,9 @@ func (d *manualDialogue) rowQuestion() interaction.ChoiceQuestion {
 			ID:    strconv.Itoa(i + 1),
 			Label: fmt.Sprintf("[%d] %s (%s)", i+1, row.BareAgentID(), row.Phase),
 		})
+	}
+	if d.req.OfferAskOrchestrator {
+		options = append(options, interaction.Option{ID: domain.ManualAskOrchestratorOptionID, Label: "Ask the orchestrator to decide"})
 	}
 	options = append(options, interaction.Option{ID: domain.ManualStopOptionID, Label: "Stop the run"})
 	return interaction.ChoiceQuestion{

@@ -94,6 +94,7 @@ func hookNotCarried(f app.TransformFileOutcome) bool {
 // renderTransformHuman writes the transform plan and summary to out. The plan listing is the
 // same for a real run, a dry run and a plan that was not confirmed.
 func renderTransformHuman(out io.Writer, result app.TransformHarnessResult) {
+	writeExperimentalWarnings(out, result.ExperimentalHarnesses)
 	title := "transform plan"
 	if result.DryRun {
 		title = "dry run: transform plan (nothing is written)"
@@ -108,6 +109,7 @@ func renderTransformHuman(out io.Writer, result app.TransformHarnessResult) {
 		writeTransformFileDetails(out, f)
 	}
 	writeTransformChanges(out, result)
+	writeTransformDroppedEntries(out, result.DroppedEntries)
 	fmt.Fprintf(out, "transformed: %d  skipped: %d  failed: %d%s\n",
 		result.Transformed, result.Skipped, result.Failed, transformChangeCounts(result))
 	if len(result.UnresolvedModels) > 0 {

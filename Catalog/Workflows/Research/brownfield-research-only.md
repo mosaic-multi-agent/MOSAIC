@@ -2,7 +2,7 @@
 version: "1.0"
 name: "Brownfield Research Only Workflow"
 description: "Exploration, feasibility studies, or codebase analysis for an existing codebase without implementation."
-hint: "Never used for real research work as far as known — its practical value has been as the simplest possible real workflow (one phase, one subagent, one HITL gate) to smoke-test that the orchestrator itself works end-to-end, distinct from the MosaicTest harness-conformance fixtures."
+hint: "A single codebase-research pass with a human approval gate, producing Research.md. Use it for exploration, feasibility questions or analysis of an existing codebase when no implementation follows. Being the simplest real workflow, it is also a quick end-to-end smoke test of the orchestrator."
 author: MOSAIC
 id: brownfield-research-only
 referenced_agents:
@@ -25,7 +25,7 @@ artifacts:
 
 ## Design Rationale
 
-Structurally trivial by design: one phase, one subagent (`codebase-research`), one HITL gate, straight to COMPLETE. As a research deliverable this has seen little to no real use. Its actual value has been as a minimal real-workflow smoke test — proving the orchestrator can drive a standalone subagent through a complete run, as distinct from the `MosaicTest` category's dedicated harness-conformance fixtures (which test the harness, not the orchestrator's workflow-following behavior against a real, productive workflow).
+Structurally trivial by design: one phase, one subagent (`codebase-research`), one HITL gate, straight to COMPLETE. It is used for standalone codebase research, and also serves as a minimal real-workflow smoke test — proving the orchestrator can drive a standalone subagent through a complete run, as distinct from the `MosaicTest` category's dedicated harness-conformance fixtures (which test the harness, not the orchestrator's workflow-following behavior against a real, productive workflow).
 
 The workflow has no seeds: the research question arrives in the task description, not as an artifact.
 

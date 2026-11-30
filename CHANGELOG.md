@@ -1,11 +1,201 @@
-# Unreleased
+# 0.8.1 (2026-11-24)
+
+## Tools
+
+### Runner v1.17.0
+#### Bugfixes
+- **Fatal failures and panics are no longer silent.** The message stays on screen, a TUI waits for Enter, and a failure file is written next to the executable.
+
+### Deploy v1.14.0
+#### Changes
+- **Promoted agents in a non-default catalog layer get an id of at least 1000** (the larger of 1000 and the highest id + 1), in CLI and TUI promote. The default catalog keeps highest id + 1, and replaced agents keep their ids. Agents promoted earlier keep their ids too: give any below 1000 an id of 1000 or more yourself, because a later default catalog agent can take the same id and Deploy then refuses to load the stack
+#### Bugfixes
+- **Fatal failures and panics are no longer silent.** The message stays on screen, a TUI waits for Enter, and a failure file is written next to the executable.
+
+### LogAnalyzer v1.7.0
+#### Bugfixes
+- **Fatal failures and panics are no longer silent.** The message stays on screen, a TUI waits for Enter, and a failure file is written into the global folder.
+- A TUI that cannot run is reported instead of exiting silently
+
+### AgentTest v1.3.2
+#### Changes
+- Rebuilt with the updated shared harness package; no change in behaviour
 
 ## Catalog
-- **brownfield-pr-audit** (v4.1): a new **pr-response-dedup** agent (v1.0.0) reads the consolidated PR comment queue as a whole and drops comments that repeat another comment's point, per-file copies of systemic findings and comments already covered by open PR threads. Its decision log is reviewed at the single human gate before posting; `audit-response-merger` and the poster now run without a gate
-- **audit-to-pull-request** (v5.3.0): one point per comment, in a plain-English Context/Problem/Suggestion layout, one comment per in-scope file
-- **audit-response-merger** (v3.0.0): deduplicates whole entries only (full duplicates and cross-file systemic copies), keeping the best version verbatim, and records the pairs it could not decide
-- **architecture-audit** (v3.4.0), **contracts-audit** (v3.4.0), **implementation-audit** (v4.3.0), **tests-audit** (v4.3.0): when `Requirements.md` gives a path to a specification, audits also check the code against it and mark findings that rest on it with a `Spec basis` line
-- **audit-review** (v3.3.0): verifies `Spec basis` citations and their level (`Requirement` or `Design`)
+- **Restored** the workflows `implementation-only` and `brownfield-research-only`, removed in 0.8.0 but reported as in use by users. Workspaces that kept their deployed copies can select them again and get catalog updates
+- **implementation-only** (v4.1): test-runner reads `Plan.md`, so it no longer asks for its scope on every run.
+
+# 0.8.0 (2026-11-22)
+
+> **To upgrade:**
+> - Run `Update workspace` to get the updated agents, workflows, orchestrators and `mosaic-logger` hook.
+> - Five unused workflows and two agents were removed (see Catalog). `Update workspace` keeps your deployed copies and warns about each.
+> - External harness modules must use module protocol `2.0`.
+
+## Tools
+
+### Runner v1.16.0
+#### Changes
+- **Codex and OpenCode V2 are Runner harnesses (experimental).** Experimental harnesses are marked in the TUI pickers, and the CLI warns about them at start and resume.
+  - Codex runs only through `mosaic-run`; native orchestration inside Codex is not supported. Codex runs have no per-invocation MOSAIC log, so LogAnalyzer cannot analyse them
+- **No-output watchdog for OpenCode V2.** An invocation without human-in-the-loop that writes no output for 10 minutes ends as a harness error. Set the limit with `--no-output-timeout` (`0` disables) or in the TUI run configuration
+- **The Runner log shows subagent output live**, and a killed invocation leaves its stdout, stderr and the reason it ended there
+- **The progress-screen step list scrolls** (Up/Down, PgUp/PgDn, Home/End)
+- **The seed input screen marks a required seed** and asks for confirmation before starting without it
+- **Esc cancels an in-run manual dispatch request** (`m`)
+#### Bugfixes
+- After a resume, a reviewer's loop-back to a creator includes the reviewer's report, and a creator sent back to revise receives its own earlier output
+- Resuming no longer overwrites the start of the Runner log
+- The activity panel stays visible on long runs
+- The help bar shows `x force-stop` while standing guidance is active
+
+### Deploy v1.13.0
+#### Changes
+- **Codex and OpenCode V2 are Deploy harnesses (experimental).** Experimental harnesses are marked in the pickers, and every writing command prints why they are experimental.
+- **A workspace holds either OpenCode or OpenCode V2**, not both. `Transform harness` moves a workspace between them in either direction
+- **The TUI starts at the mode screen**, and Esc goes back one screen. Update workspace, Change workflows and Transform harness offer only the harnesses the workspace holds
+- **Batch promote in the TUI.** Select several agents from a folder. Questions shared by the batch are asked once, an agent already in the catalog can be replaced or skipped, and one failing agent does not stop the batch. The CLI `promote` stays single-file
+- **Promote keeps project regions**, including nested ones. The TUI asks whether to keep or empty them; the CLI has `--empty-project-regions`. Custom regions are removed and reported
+- **The custom tool question takes a comma-separated list** of `server` and `server/tool` entries, and offers to save the answer to `tool_destinations` in `user-config.yaml`
+- **Claude Code subagents no longer get `AskUserQuestion`**, which Claude Code does not support for subagents. One you add by hand is kept
+- "Update workflows" is renamed "Change workflows" in the TUI; the CLI command is still `workflows`
+- Missing `user-config.yaml` and `tool-config.yaml` are created from the templates
+- External harness modules must use module protocol `2.0`
+#### Bugfixes
+- Redeploying over an existing agent keeps your edited regions
+- Promote no longer writes empty tier, tier rationale and required skills
+- `promote --overwrite` keeps the replaced agent's numeric id and no longer leaves two agents with the same key
+- A custom tool you gave a server name is no longer reported as unmapped
+- Saving `user-config.yaml` keeps your comments and indentation
+- Long lists no longer overflow the TUI
+- With `--output json`, stdout holds only the JSON document
+
+### LogAnalyzer v1.6.0
+#### Changes
+- **OpenCode V2 is a LogAnalyzer harness (experimental)**
+- **The runs list has a summary head** with run count, period, total cost and tokens, and per-run average and median cost and duration plus p90 cost. A new `started` column shows when each run started
+- **New findings overlay (`f`)** lists every kind of finding with its severity, count and effect on the figures; `e` exports them. New findings report log-integrity problems, such as invocations that cannot be tied to a dispatch
+- **`*.digest.json` files in the working directory are loaded by default**, together with `OrchestrationLogs/`
+- **"Cache hit" is redefined** as cache reads over the previous call's context, so perfect caching reads 100 %. Figures differ from earlier versions
+- **Tool context growth counts only the tool result** and is titled "result growth"
+#### Bugfixes
+- Per-actor figures no longer mix sessions; a smaller context in a new session is no longer counted as a compaction
+
+### AgentTest v1.3.1
+#### Changes
+- **OpenCode V2 is supported (experimental)**
+#### Bugfixes
+- `diag.log` shows the subject's output live and keeps the output of a killed subject
+
+## Hooks
+
+### mosaic-logger v1.12.0
+#### Changes
+- **OpenCode V2 plugin (experimental).**
+#### Bugfixes
+- Claude Code, GHCP CLI and VS Code GHCP log each agent invocation under its own instance id, so parallel dispatches are no longer mixed up
+- An invocation that cannot be matched to a dispatch gets its own folder instead of a shared `unknown-agent` folder
+- Usage is no longer logged twice when an agent's lifecycle fires again
+- Logs already written are not repaired
+
+## Catalog
+- **Removed** the unused workflows `quick-fix`, `implementation-only`, `brownfield-research-only`, `kb-verification-human` and `kb-correction`, and the agents `verification-questions-preparer` and `verification-answer-validator`.
+- **kb-generation-branched** (v0.2, experimental, new): generates a KB with its top-level branches in parallel and merges duplicates across branches afterwards. Not runnable by the Runner
+- **kb-generation** (v2.2) and **hw-schema-kb-generation** (v1.1): iterations run one at a time, because parallel iterations lost writes to shared artifacts. Not runnable by the Runner's auto modes. Corrections found in the correction pass are now recorded instead of lost
+- **knowledge-base-duplicate-merger** (v1.0.2, new): merges KB documents that different branches wrote on the same topic
+- **knowledge-base-generator** (v4.1.0), **knowledge-base-flag-sorter** (v3.5.0) and **knowledge-base-index-assembler** (v2.3.0): support branched generation
+- **TDD scaffolding is done reliably at RED phase.** **test-writer-tdd** (v5.4.0) creates behavior-free scaffolding for everything its tests reference, so the tests compile; scaffolding never returns default values that could give a false green. **implementation-tdd** (v4.2.2) fills the scaffolded bodies. Also **lean-tdd** skill (v1.3.0), **planner-tdd-soft** (v7.7.0) and **plan-review** (v5.6.0)
+- **Project templates can no longer break core mechanisms.** Sections and IDs that other agents and the orchestrator depend on are always written, whatever `OutputArtifactTemplate` says: **contracts-designer** (v4.5.0), **contracts-review** (v4.6.0), **planner-tdd-soft** (v7.7.0), **plan-review** (v5.6.0), **planner-audit** (v5.4.0), **test-case-review** (v1.2.0) and **requirements-testability-review** (v1.2.0). planner-tdd-soft also writes new stages with `HITL` `FALSE`; only you set `TRUE`
+- **requirements-refinement** (v3.5.0): asks for the depth first and words its questions for whoever decides at that depth
+- **orchestrator** (v8.5.0): picks up iterations added to a block while it runs, dispatches only agents of its workflow, asks the user when the run log does not explain an error, and edits `Orchestration.md` only with its file tools
+- **orchestrator-script** (v3.5.1): writes its Workflow Notes row with the file edit tool
+- **workflow-creator** (v2.2.0): dispatches only the subagent creator
+- **test-runner** (v3.3.1): runs the whole test suite unless the task names specific tests. Failures you accept, in the requirements or the new `AcceptedFailures` region, are reported separately and don't count as findings. New `TestCommands` project region
+- **brownfield-tdd** (v4.1): test-runner reads `Requirements.md` and `Plan.md`; requirements-refinement's open questions go back to codebase-research
+- **brownfield-tdd-build-verified** (v3.1): requirements-refinement's open questions go back to codebase-research
+- **brownfield-pr-fix** (v1.3): contracts design phase added, as in brownfield-tdd; test-runner reads `Requirements.md` and `Plan.md`
+
+# 0.7.5 (2026-11-11)
+
+> **To upgrade:**
+> - Run `Update workspace`. Runner v1.12.0 needs the matching `orchestrator-script` to repair a damaged run.
+> - Deploy v1.7.0 writes manifest schema 2, which older Deploy builds refuse. Use v1.7.0 or newer on every machine that touches the workspace. The old manifest is converted on the first run. That first run may ask about some conflicts once, and may report manifest entries it dropped.
+> - Claude Code works in the Runner again. Every agent the Runner runs must declare a `model:`, and on Claude Code its `name:` must match the agent id. Otherwise the run is refused at start.
+
+## Tools
+
+### Runner v1.12.0
+#### Changes
+- **Claude Code is enabled again.** Agents run by name (`claude -p --agent <name>`), so their own `model:` and `tools:` apply. Before, they ran on your default Claude Code model with every built-in tool. The run-scoped copy `.claude/agents-runner-{run_id}/` is gone; a leftover one is safe to delete
+- At run start, an agent without a `model:` is refused on every harness. On Claude Code, an agent whose `name:` differs from its id is also refused
+- Agent files are not frozen during a run. An edit takes effect at the agent's next invocation, as in native orchestration
+- A damaged `Orchestration.md` is detected on every read (broken tables, bad `Seq` or `Agent` cells, a `last_agent` with no log row) and is never written back. The orchestrator repairs it in a routing consultation. The Runner checks the repair, allows at most 2 attempts, and otherwise stops the run
+- A last-good copy of the artifact is kept in `RunnerLogs/{run_id}/`. A damaged run stays listed and resumable, marked damaged; damaged frontmatter is recovered from the last-good copy
+
+### Deploy v1.7.0
+#### Changes
+- One manifest holds several harnesses (schema 2): every entry names its harness, and each harness has its own section under `harnesses:`, identified by `harness_id`. The single `harness_id` at the top of the file is gone
+- Every action first removes entries whose files are gone and lists them in the plan, the dry-run output and the transform output
+- Hook files are recorded one by one. An edited hook file, or an edit outside the project and custom regions of an agent, is shown as an update and backed up before it is overwritten
+- The plan lists every reason for an action and says when a file is backed up
+- GHCP agents recorded as `X.md` move to `X.agent.md`, with backups, during normal deploys and updates
+- MCP tools are written in the target harness's own naming, including when you enter a custom tool's server name. `Transform harness` converts them to the new harness, keeps tool denies where the target supports them, and asks you which server a tool belongs to when an OpenCode name is ambiguous
+- On update, built-in tools follow the catalog and tools you added are kept
+#### Bugfixes
+- Deploying one harness no longer changes the entries of another harness in the same workspace
+- Local edits to hooks and to agent content that Deploy manages are no longer overwritten without a backup
+
+### AgentTest v1.2.2
+#### Changes
+- Every subject is launched by name. A test file with `subject.invocation_kind` is rejected
+- A subject whose definition is not in the harness's agents directory, or whose `name:` differs from its id, is reported as a setup error
+
+## Catalog
+- **mosaic-test-creator** (v1.1.1): test templates no longer write `invocation_kind`
+
+# 0.7.4 (2026-11-08)
+
+> **To upgrade:** run `Update workspace` to get the updated `orchestrator-script` and `mosaic-logger` hook. Runner v1.11.1 needs `orchestrator-script` v3.5.0.
+
+## Tools
+
+### Deploy v1.6.1
+#### Changes
+- `--version` prints the tool version
+- `Update workspace` and `Update workflows` keep deployed custom workflows that the catalog does not supply, instead of removing them. They are not updated or validated, and the run warns about each one. In `Update workflows` they appear unchecked as `not in catalog; deployed only`; tick the ones to keep, or name them with `--workflows`
+- An orchestrator file with extra content on a workflow tag line now fails its update without writing anything
+
+### Runner v1.11.1
+#### Changes
+- `--version` prints the tool version
+- Human-in-the-loop dispatches have their own timeout, `--hitl-timeout` (default 4h); `--timeout` (default 30m) covers the rest
+- The progress screen shows the live activity of the running invocation (`l` toggles it): model, context size, current tool or quiet time, and at the end elapsed time and cost (Claude Code and OpenCode)
+- `x` force-stops the running invocation. Timeouts and force stops kill its whole process tree (AgentTest timeouts too)
+- The manual routing dialogue can hand the decision to the orchestrator, with an optional one-off message
+- An invocation without a usable response (timeout, crash, unparseable output, GHCP session errors) is recorded as `HARNESS_ERROR` instead of `BLOCKED`/`E501`, and a missing infrastructure agent as `CONFIG_ERROR`. `HARNESS_ERROR` is retried up to 3 times in auto modes before the orchestrator is consulted, and a resume re-runs it
+#### Bugfixes
+- Resuming re-dispatches an interrupted or force-stopped attempt instead of routing on its recorded status
+
+#### Known issues
+- Runner does not pick correct model for Claude Code (it never did, same issue applies to all previous versions as well). Will be fixed in next version very soon. Claude Code is disabled in this version.
+
+### LogAnalyzer v1.2.2
+#### Changes
+- `--version` prints the tool version
+- The Runs screen title shows the version
+
+### AgentTest v1.2.1
+#### Changes
+- `--version` prints the tool version
+
+## Hooks
+
+### mosaic-logger v1.11.1
+#### Bugfixes
+- Claude Code under Runner now logs subagent prompts, and orchestrator sessions log user turns
+
+## Catalog
+- **orchestrator-script** (v3.5.0): supports `HARNESS_ERROR`, `CONFIG_ERROR` and the user message from the routing dialogue; asks the user instead of stopping when it cannot decide and an ask tool is available
 
 # 0.7.3 (2026-11-02)
 

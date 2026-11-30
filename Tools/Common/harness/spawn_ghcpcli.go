@@ -232,7 +232,9 @@ func (s *ghcpCLISpawner) Spawn(ctx context.Context, req SpawnRequest) (Response,
 		Env:        req.Env,
 		Stdin:      stdin,
 		Timeout:    timeout,
-		Sink:       s.cfg.sink,
+		Sink:       s.cfg.sinkFor(req),
+
+		OnStdoutLine: req.OnStdoutLine,
 	})
 	if err != nil {
 		// Two-class error handling: only ErrNonZeroExit comes with a fully
@@ -265,4 +267,3 @@ func (s *ghcpCLISpawner) Spawn(ctx context.Context, req SpawnRequest) (Response,
 	resp.Protocol = protocol
 	return resp, nil
 }
-

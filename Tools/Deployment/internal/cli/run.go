@@ -44,6 +44,9 @@ func Run(ctx context.Context, args []string, svc app.Service, out, errOut io.Wri
 		SilenceUsage:  true,
 		// RunE on root handles the case where no subcommand is provided.
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if v, _ := cmd.Flags().GetBool("version"); v {
+				return fmt.Errorf("--version must be the only argument")
+			}
 			return fmt.Errorf("a subcommand is required: agents, check-index, deploy, hooks, promote, render, transform, update, workflows")
 		},
 	}
@@ -52,6 +55,7 @@ func Run(ctx context.Context, args []string, svc app.Service, out, errOut io.Wri
 	root.SetOut(errOut)
 	root.SetErr(errOut)
 
+	root.Flags().Bool("version", false, "Print the tool version and exit")
 	root.PersistentFlags().BoolVar(&verbose, "verbose", false, "Enable verbose output")
 	root.PersistentFlags().StringVar(&mosaicRoot, "mosaic-root", "", "Override the MOSAIC root directory")
 	registerStackFlags(root)
@@ -307,13 +311,14 @@ hand-added declarations are never touched.`,
 	// promote subcommand
 	// ------------------------------------------------------------------
 	var (
-		promoteFile      string
-		promoteHarness   string
-		promoteCategory  string
-		promoteOverwrite bool
-		promoteDryRun    bool
-		promoteOutput    string
-		promoteTarget    string
+		promoteFile         string
+		promoteHarness      string
+		promoteCategory     string
+		promoteOverwrite    bool
+		promoteDryRun       bool
+		promoteOutput       string
+		promoteTarget       string
+		promoteEmptyRegions bool
 	)
 
 	promoteCmd := &cobra.Command{
@@ -340,6 +345,8 @@ hand-added declarations are never touched.`,
 				DryRun:    promoteDryRun,
 
 				TargetCatalogID: promoteTarget,
+
+				EmptyProjectRegions: promoteEmptyRegions,
 			}
 
 			result, svcErr := svc.Promote(ctx, req)
@@ -356,6 +363,7 @@ hand-added declarations are never touched.`,
 	promoteCmd.Flags().BoolVar(&promoteDryRun, "dry-run", false, "Validate and compute without writing any file")
 	promoteCmd.Flags().StringVar(&promoteOutput, "output", "", "Output format (json)")
 	registerPromoteTargetFlag(promoteCmd, &promoteTarget)
+	registerPromoteEmptyRegionsFlag(promoteCmd, &promoteEmptyRegions)
 
 	transformCmd := newTransformCmd(ctx, svc, out, errOut, &exitCode)
 

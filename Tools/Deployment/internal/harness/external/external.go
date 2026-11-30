@@ -37,12 +37,13 @@ import (
 	"sync/atomic"
 	"time"
 
+	"mosaic-common/fatal"
 	"mosaic-deploy/internal/domain"
 )
 
 // ProtocolVersion is the version this host implementation speaks. A module must echo this
 // version in its handshake response; any other value causes resolution to fail.
-const ProtocolVersion = "1.0"
+const ProtocolVersion = "2.0"
 
 // Options configures the external module adapter.
 type Options struct {
@@ -138,11 +139,11 @@ type wireFrontmatterField struct {
 // ---------------------------------------------------------------------------
 
 type wireToolRequest struct {
-	AgentKey     string            `json:"agent_key"`
-	Generic      []string          `json:"generic,omitempty"`
-	Placeholder  string            `json:"placeholder,omitempty"`
-	CustomNames  map[string]string `json:"custom_names,omitempty"`
-	SkippedTools map[string]bool   `json:"skipped_tools,omitempty"`
+	AgentKey     string                    `json:"agent_key"`
+	Generic      []string                  `json:"generic,omitempty"`
+	Placeholder  string                    `json:"placeholder,omitempty"`
+	CustomTools  map[string][]wireMCPEntry `json:"custom_tools,omitempty"`
+	SkippedTools map[string]bool           `json:"skipped_tools,omitempty"`
 }
 
 type wireFrontmatterRequest struct {
@@ -471,6 +472,7 @@ func (c *liveConn) readResponseWithTimeout(timeout time.Duration) (wireResponse,
 	}
 	ch := make(chan result, 1)
 	go func() {
+		defer fatal.Recover()
 		var resp wireResponse
 		err := c.dec.Decode(&resp)
 		ch <- result{resp, err}
@@ -613,7 +615,10 @@ func startLiveConn(execPath string, desc *domain.HarnessDescriptor, timeout time
 	stdinR.Close()
 	stdoutW.Close()
 
-	go func() { c.waitCh <- cmd.Wait() }()
+	go func() {
+		defer fatal.Recover()
+		c.waitCh <- cmd.Wait()
+	}()
 
 	ref, err := performHandshake(c, execPath, desc, timeout)
 	if err != nil {
@@ -827,7 +832,7 @@ func (a *adapter) Tools(req domain.ToolRequest) (domain.ToolResult, error) {
 		AgentKey:     req.AgentKey,
 		Generic:      req.Generic,
 		Placeholder:  req.Placeholder,
-		CustomNames:  req.CustomNames,
+		CustomTools:  toWireCustomTools(req.CustomNames),
 		SkippedTools: req.SkippedTools,
 	}
 

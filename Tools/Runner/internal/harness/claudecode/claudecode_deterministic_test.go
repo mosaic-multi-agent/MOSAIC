@@ -48,9 +48,9 @@ import (
 	"testing"
 	"time"
 
+	commonharness "mosaic-common/harness"
 	"mosaic-run/internal/domain"
 	"mosaic-run/internal/harness/claudecode"
-	commonharness "mosaic-common/harness"
 )
 
 // ---------------------------------------------------------------------------
@@ -76,7 +76,6 @@ func agentWithDef(identifier, defPath string) domain.AgentReference {
 	return domain.AgentReference{
 		Identifier:     identifier,
 		DefinitionPath: defPath,
-		InvocationKind: domain.InvocationOrdinary,
 	}
 }
 
@@ -86,7 +85,6 @@ func orchestratorWithDef(identifier, defPath string) domain.AgentReference {
 	return domain.AgentReference{
 		Identifier:     identifier,
 		DefinitionPath: defPath,
-		InvocationKind: domain.InvocationOrchestrator,
 	}
 }
 

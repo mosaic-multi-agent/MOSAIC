@@ -12,7 +12,23 @@ const (
 	StatusNEEDS_CLARIFICATION    StatusCode = "NEEDS_CLARIFICATION"
 	StatusCAPABILITY_EXCEEDED    StatusCode = "CAPABILITY_EXCEEDED"
 	StatusBLOCKED                StatusCode = "BLOCKED"
+
+	// StatusHARNESS_ERROR records an invocation that ended without a usable
+	// subagent response. Runner-recorded only: it is not a Communication
+	// Protocol status and no subagent ever returns it.
+	StatusHARNESS_ERROR StatusCode = "HARNESS_ERROR"
+
+	// StatusCONFIG_ERROR records an infrastructure agent that could not be
+	// dispatched because its definition cannot be resolved. Runner-recorded
+	// only: it is not a Communication Protocol status.
+	StatusCONFIG_ERROR StatusCode = "CONFIG_ERROR"
 )
+
+// IsRunnerRecorded reports whether s is a status only the Runner records
+// (StatusHARNESS_ERROR or StatusCONFIG_ERROR), never one a subagent returned.
+func (s StatusCode) IsRunnerRecorded() bool {
+	return s == StatusHARNESS_ERROR || s == StatusCONFIG_ERROR
+}
 
 // ErrorCode is a Communication Protocol v1.12 error code (BLOCKED only).
 type ErrorCode string
@@ -70,30 +86,11 @@ type ProtocolResponse struct {
 	ErrorReason     string     `json:"error_reason,omitempty"`
 }
 
-// InvocationKind identifies the CLI invocation strategy the harness adapter
-// should use for a given agent dispatch.
-type InvocationKind string
-
-const (
-	// InvocationOrdinary is a standard single-agent dispatch. The adapter uses
-	// --append-system-prompt-file to inject the agent definition while preserving
-	// the CLI's default system prompt and <env> block.
-	InvocationOrdinary InvocationKind = "ordinary"
-
-	// InvocationOrchestrator is a deviation-resolution dispatch where the
-	// orchestrator agent needs native subagent-spawning capability. The adapter
-	// uses --agent <identifier> to launch the orchestrator as the CLI's primary
-	// thread, and synthesizes an <env> block to compensate for the lost default
-	// system prompt.
-	InvocationOrchestrator InvocationKind = "orchestrator"
-)
-
 // AgentReference is a resolved agent: the workflow's identifier plus the
-// path to the definition file the harness adapter needs.
+// path to the deployed definition file the harness adapter reads.
 type AgentReference struct {
-	Identifier     string         // agent identifier from the routing table
-	DefinitionPath string         // absolute path to the .md file in the orchestrator file's directory
-	InvocationKind InvocationKind // CLI strategy: ordinary or orchestrator
+	Identifier     string // agent identifier from the routing table
+	DefinitionPath string // absolute path to the agent definition file in the orchestrator file's directory
 }
 
 // DispatchStep is everything the session needs to execute one invocation.

@@ -22,6 +22,9 @@ type Options struct {
 	// the TUI model share the same Interaction channel.
 	Interaction *Interaction
 	Questions   <-chan Pending
+	// NewProgram builds the bubbletea program; nil means tea.NewProgram. The
+	// composition root sets the fatal-exit reporter's guarded builder here.
+	NewProgram func(m tea.Model, opts ...tea.ProgramOption) *tea.Program
 }
 
 // screenName identifies the currently active screen.
@@ -137,19 +140,17 @@ func New(opts Options) Model {
 	}
 }
 
-// Run starts the bubbletea program and returns the process exit code, mapped
-// to the same stable codes the CLI uses.
-func Run(opts Options) int {
+// Run starts the bubbletea program and returns the in-TUI outcome code, mapped
+// to the same stable codes the CLI uses, and a non-nil error only when the TUI
+// could not run or ended abnormally.
+func Run(opts Options) (int, error) {
 	m := New(opts)
-	p := tea.NewProgram(m, tea.WithAltScreen())
-	finalModel, err := p.Run()
-	if err != nil {
-		return 1
+	newProgram := opts.NewProgram
+	if newProgram == nil {
+		newProgram = tea.NewProgram
 	}
-	if fm, ok := finalModel.(Model); ok {
-		return fm.exitCode
-	}
-	return 0
+	p := newProgram(m, tea.WithAltScreen())
+	return runResult(p.Run())
 }
 
 // Init is called once when the bubbletea program starts.
@@ -237,6 +238,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleExportDone(done)
 	}
 
+	// Findings export complete.
+	if done, ok := msg.(findingsExportDoneMsg); ok {
+		return m.handleFindingsExportDone(done)
+	}
+
 	// Export action keys and the export screen.
 	var exportCmd tea.Cmd
 	var exportHandled bool
@@ -289,6 +295,7 @@ func (m Model) handleAnalysisDone(done analysisDoneMsg) (tea.Model, tea.Cmd) {
 		m.report = done.result.Report
 		style := m.screenStyles()
 		m.runsScreen = screens.NewRunsScreen(m.report, m.width, m.height, style)
+		m.runsScreen.SetVersion(m.opts.Version)
 		m.screen = screenRuns
 		m = m.withGapSavedStatus(done.result)
 
@@ -427,7 +434,7 @@ func (m Model) updateRuns(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	// The open help overlay takes every key, so none of the list's own keys below applies.
-	if key, ok := msg.(tea.KeyMsg); ok && !m.runsScreen.HelpOpen() && key.String() == "s" {
+	if key, ok := msg.(tea.KeyMsg); ok && !m.runsOverlayOpen() && key.String() == "s" {
 		// Intercept 's' to open the source-path entry screen from the Runs list.
 		style := m.screenStyles()
 		m.sourceScreen = screens.NewSourceScreen(m.width, m.height, style)
@@ -438,13 +445,13 @@ func (m Model) updateRuns(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	// Intercept 'a' to open the across-runs view.
-	if key, ok := msg.(tea.KeyMsg); ok && !m.runsScreen.HelpOpen() && key.String() == screens.KeyAcrossRuns {
+	if key, ok := msg.(tea.KeyMsg); ok && !m.runsOverlayOpen() && key.String() == screens.KeyAcrossRuns {
 		return m.openAcrossRuns(), nil
 	}
 
 	// Intercept 'p' for pricing navigation.
 	// Guard: require an active session; do nothing if analysis has not yet produced one.
-	if key, ok := msg.(tea.KeyMsg); ok && !m.runsScreen.HelpOpen() && key.String() == "p" {
+	if key, ok := msg.(tea.KeyMsg); ok && !m.runsOverlayOpen() && key.String() == "p" {
 		if m.result == nil || m.result.Session == nil {
 			return m, nil
 		}

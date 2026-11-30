@@ -6,26 +6,33 @@ package app_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
+	"mosaic-common/harness/builtindesc"
 	"mosaic-deploy/internal/app"
 	"mosaic-deploy/internal/domain"
 	"mosaic-deploy/internal/harness/descriptor"
 )
 
 const (
-	harnessClaude = "claudecode/claude-code.yaml"
-	harnessOpen   = "opencode/opencode.yaml"
-	harnessCLI    = "ghcpcli/ghcp-cli.yaml"
-	harnessVSCode = "vscodeghcp/vscode-ghcp.yaml"
+	harnessClaude = "claude-code.yaml"
+	harnessOpen   = "opencode.yaml"
+	harnessCLI    = "ghcp-cli.yaml"
+	harnessVSCode = "vscode-ghcp.yaml"
 )
 
-// loadToolHarness loads a built-in harness descriptor from its YAML file.
+// loadToolHarness parses a built-in harness descriptor taken from the shared Common package.
 func loadToolHarness(t *testing.T, rel string) *domain.HarnessDescriptor {
 	t.Helper()
-	d, err := descriptor.Load("../harness/builtin/" + rel)
+	id := strings.TrimSuffix(rel, ".yaml")
+	src, ok := builtindesc.Raw(id)
+	if !ok || len(src) == 0 {
+		t.Fatalf("builtin descriptor %s missing from Common", id)
+	}
+	d, err := descriptor.Parse(src, "builtin:"+id)
 	if err != nil {
-		t.Fatalf("load %s: %v", rel, err)
+		t.Fatalf("parse %s: %v", rel, err)
 	}
 	return d
 }
@@ -51,13 +58,52 @@ func newToolInput(t *testing.T, srcRel, tgtRel string, tools []string, opts ...t
 	in := app.DeployedToolsInput{
 		Source: loadToolHarness(t, srcRel),
 		Target: loadToolHarness(t, tgtRel),
-		Tools:  tools,
+		Tools:  allowToolGrants(tools),
 		Role:   domain.RoleSubagent,
 	}
 	for _, o := range opts {
 		o(&in)
 	}
 	return in
+}
+
+// allowToolGrants wraps names as allow grants.
+func allowToolGrants(names []string) []domain.ToolGrant {
+	grants := make([]domain.ToolGrant, len(names))
+	for i, n := range names {
+		grants[i] = domain.ToolGrant{Name: n, Disposition: domain.Allow}
+	}
+	return grants
+}
+
+// allowGrant and denyGrant build one grant.
+func allowGrant(name string) domain.ToolGrant {
+	return domain.ToolGrant{Name: name, Disposition: domain.Allow}
+}
+
+func denyGrant(name string) domain.ToolGrant {
+	return domain.ToolGrant{Name: name, Disposition: domain.Deny}
+}
+
+// withDeclaredServers sets the declared servers of the source MCP configuration.
+func withDeclaredServers(servers ...string) toolInputOpt {
+	return func(in *app.DeployedToolsInput) { in.DeclaredServers = servers }
+}
+
+// withSplitAnswers sets the answered splits (source name -> server).
+func withSplitAnswers(answers map[string]string) toolInputOpt {
+	return func(in *app.DeployedToolsInput) { in.SplitAnswers = answers }
+}
+
+// convertGrants runs ConvertDeployedTools on grants (allow and deny) of the source harness.
+func convertGrants(t *testing.T, srcRel, tgtRel string, grants []domain.ToolGrant, opts ...toolInputOpt) app.ConvertedTools {
+	t.Helper()
+	in := newToolInput(t, srcRel, tgtRel, nil, opts...)
+	in.Tools = grants
+	for _, o := range opts {
+		o(&in)
+	}
+	return app.ConvertDeployedTools(in)
 }
 
 // convertTools runs ConvertDeployedTools on a freshly built input.
@@ -85,7 +131,7 @@ func withSkill(generics ...string) []string {
 }
 
 // assertCustomTools compares the custom tool map, treating nil and empty as equal.
-func assertCustomTools(t *testing.T, want, got map[string]string) {
+func assertCustomTools(t *testing.T, want, got domain.CustomToolAnswers) {
 	t.Helper()
 	if len(want) == 0 && len(got) == 0 {
 		return

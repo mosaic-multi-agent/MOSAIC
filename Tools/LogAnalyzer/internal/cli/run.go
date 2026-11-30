@@ -35,7 +35,8 @@ type Options struct {
 //
 // Persistent flags:
 //
-//	--path string   logs root OR a single run folder
+//	--path string   logs root OR a single run folder (without it: OrchestrationLogs/
+//	                and the *.digest.json files in the working directory)
 //	--run  string   restrict to one run id
 //	--format string json | text (default: json for `total`, text for `report`)
 //	--tui           recognised and ignored here; consumed by the composition root
@@ -81,6 +82,7 @@ func newRootCommandWithExitCode(opts Options, exitCode *int) *cobra.Command {
 	root.PersistentFlags().StringVar(&runFlag, "run", "", "restrict analysis to one run id")
 	root.PersistentFlags().StringVar(&formatFlag, "format", "", "output format: json or text")
 	root.PersistentFlags().Bool("tui", false, "launch interactive TUI (consumed by composition root)")
+	root.Flags().Bool("version", false, "Print the tool version and exit")
 
 	// ------------------------------------------------------------------
 	// report subcommand

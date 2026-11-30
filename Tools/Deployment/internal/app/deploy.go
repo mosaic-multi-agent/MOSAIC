@@ -7,7 +7,6 @@ package app
 import (
 	"context"
 
-	"mosaic-deploy/internal/config"
 	"mosaic-deploy/internal/deploy"
 	"mosaic-deploy/internal/domain"
 	"mosaic-deploy/internal/plan"
@@ -41,7 +40,7 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 		workspace = ws
 	}
 
-	if err := s.checkGhcpTarget(harnessID, workspace); err != nil {
+	if err := s.checkTargetPairs(harnessID, workspace); err != nil {
 		return domain.RunSummary{}, err
 	}
 
@@ -161,7 +160,8 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 
 	// Probe the deployed state before any model question: an agent deployed from a recorded
 	// legacy file is asked for no model, and a tier only such agents use is not asked.
-	snap, _ := s.deps.Manifest.Load(workspace)
+	reconciled := loadReconciledManifest(s.deps.Manifest, workspace)
+	snap := reconciled.forHarness(module.Ref().ID) // the run sees only its own harness's entries
 
 	// Build the deployed-agent id index once for this run. The index is non-nil only when
 	// the harness declares a supported agents directory; otherwise id-based resolution is
@@ -169,7 +169,9 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 	agentsDir := module.Descriptor().Paths.Agents.Project
 	var deployedAgentIndex DeployedAgentIndex
 	if module.Descriptor().Paths.Agents.Supported && agentsDir != "" {
-		deployedAgentIndex = buildDeployedAgentIndex(workspace, agentsDir)
+		var indexNotices []string
+		deployedAgentIndex, indexNotices = buildDeployedAgentIndex(workspace, agentsDir, module.Descriptor())
+		s.logDecodeNotices(indexNotices)
 	}
 
 	// Build the agent-by-key map for id-based probe resolution (covers workflow + utility agents).
@@ -185,11 +187,11 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 	if pathErr != nil {
 		return domain.RunSummary{}, pathErr
 	}
-	deployedState, err := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, nil, deployedAgentIndex, probeAgentByKey, nil)
+	deployedState, err := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, nil, deployedAgentIndex, probeAgentByKey, nil, module.Descriptor())
 	if err != nil {
 		return domain.RunSummary{}, err
 	}
-	applyHookPresence(workspace, deployedState, hookPlansByTargetPath(module, probeSet.Hooks, plannedPaths, scope))
+	s.logProbeDecodeNotices(deployedState)
 	legacyAgentPaths := applyRecordedLegacyAgents(workspace, module, snap, plannedPaths, deployedState)
 	askAgents, migratingAgents := splitMigratingAgents(nonInfraProbeAgents, plannedPaths, legacyAgentPaths)
 	askInfraAgents, migratingInfra := splitMigratingAgents(infraAgents, plannedPaths, legacyAgentPaths)
@@ -234,7 +236,7 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 	}
 	resolveMigratingModels(modelRes.models, append(migratingAgents, migratingInfra...), module, req.AgentModels, suppliedTiers)
 
-	customTools, skippedTools := s.resolveCustomTools(ctx, req.CustomTools, req.SkipAll, module, probeSet.Agents)
+	customTools, skippedTools := s.resolveCustomTools(ctx, harnessID, req.CustomTools, req.SkipAll, module, probeSet.Agents)
 
 	// A rewritten agent keeps its deployed model unless this run resolved one for it.
 	keepDeployedModels(modelRes.models,
@@ -242,14 +244,12 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 		true,
 		probeSet.Agents, plannedPaths, deployedState)
 
-	// Compute the tool-mappings version hash from the loaded config stores so the planner
-	// can detect staleness when the user modifies their tool-destination configuration.
-	toolCfg, _ := s.deps.ToolConfig.Load()
-	userCfg, err := s.deps.UserConfig.Load()
+	// Compute the tool settings stamp (descriptor tool spec plus config) so the planner
+	// can detect staleness when either source changes.
+	toolMappingsVersion, err := s.toolSettingsStamp(module)
 	if err != nil {
 		return domain.RunSummary{}, err
 	}
-	toolMappingsVersion := config.HashToolDestinations(toolCfg.ToolDestinations, userCfg.ToolDestinations)
 
 	planInput := plan.Input{
 		Catalog: s.deps.Catalog, Module: module, Mode: domain.ModeDeployWorkspace,
@@ -262,6 +262,8 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 		ToolMappingsVersion: toolMappingsVersion,
 		ProtocolVersion:     protocol.Version,
 		BundleVersion:       bundle.Version,
+		CustomToolNames:     customTools,
+		SkippedTools:        skippedTools,
 
 		OrchestratorRegionUndeliverable: orchestratorRegionUndeliverable(s.deps.Catalog, module, probeSet.Agents),
 	}
@@ -275,6 +277,7 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 		}
 	}
 	migrateLegacyGhcpAgents(&p, snap)
+	reconciled.attachTo(&p)
 	for _, g := range p.Gaps {
 		s.deps.Todo.AddGap(g)
 	}
@@ -313,6 +316,8 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 	// only controls whether a decline/cancel answer aborts the run, so headless callers that
 	// pre-confirm still see it recorded as the last interaction before execution.
 	p.ConflictReport = report
+	p.ExperimentalHarnesses = domain.ExperimentalHarnessesOf(module.Ref())
+	s.annotateToolsChanges(&p, module, customTools, skippedTools, scope, newDeployedBytes(workspace, nil).withMigratedAgents(p).canonicalReader(module.Descriptor()), probeSet.Agents, infraAgents)
 	ans, rerr := s.deps.Interaction.Review(ctx, p)
 	if rerr != nil {
 		return domain.RunSummary{}, rerr
@@ -335,18 +340,21 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 		// An infrastructure selection (even an empty one) replaces the deployed declarations.
 		contentOpts = append(contentOpts, withInfrastructureReplaced())
 	}
-	contentFn := s.buildContent(module, agentByKey, modelRes.models, customTools, skippedTools, workflowBlocks, infraBlocks, scope, newDeployedBytes(workspace, nil).withMigratedAgents(p).reader(), toolMappingsVersion, protocol, bundle, nil, contentOpts...)
+	deployedRule := newDeployedBytes(workspace, nil).withMigratedAgents(p)
+	var ownedKeyDiffs []domain.OwnedKeyDifference
+	contentFn := s.buildContent(module, agentByKey, modelRes.models, customTools, skippedTools, workflowBlocks, infraBlocks, scope, deployedRule.funnelReader(module.Descriptor()), toolMappingsVersion, protocol, bundle, nil, &ownedKeyDiffs, contentOpts...)
 
 	now := s.now()
 	execReq := deploy.ExecRequest{
-		Plan:          p,
-		MosaicRoot:    s.deps.MosaicRoot,
-		Content:       newDeployedBytes(workspace, nil).withMigratedAgents(p).keepingUnchangedMigrations(p, contentFn),
-		Conflicts:     conflicts,
-		VersionStamps: s.withProvenance(buildVersionStamps(append(probeSet.Agents, infraAgents...), probeSet.Skills, probeSet.Hooks, p.Items, module.Descriptor(), toolMappingsVersion), p.Items),
-		ManifestMeta:  s.fullRunManifestMeta(),
-		Hooks:         buildHookPlans(module, probeSet.Hooks, scope),
-		TodoItems:     s.deps.Todo.Items,
+		Plan:              p,
+		MosaicRoot:        s.deps.MosaicRoot,
+		Content:           deployedRule.keepingUnchangedMigrations(p, contentFn),
+		AgentOwnedContent: agentOwnedContentFor(module.Descriptor()),
+		Conflicts:         conflicts,
+		VersionStamps:     s.withProvenance(buildVersionStamps(append(probeSet.Agents, infraAgents...), probeSet.Skills, probeSet.Hooks, p.Items, module.Descriptor(), toolMappingsVersion), p.Items),
+		ManifestMeta:      s.fullRunManifestMeta(),
+		Hooks:             buildHookPlans(module, probeSet.Hooks, scope),
+		TodoItems:         s.deps.Todo.Items,
 		TodoMeta: todo.Meta{
 			Harness: harnessRef.DisplayName, WorkspacePath: workspace, DeploymentRoot: workspace,
 			GeneratedAt: now, Mode: domain.ModeDeployWorkspace,
@@ -378,7 +386,9 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 		s.notifyPersistFailure(ctx, err)
 	}
 
-	return withDryRunPlan(withConflictReport(s.buildSummary(domain.ModeDeployWorkspace, harnessRef, workspace, result), report), req.DryRun, p), nil
+	summary := s.buildSummary(domain.ModeDeployWorkspace, harnessRef, workspace, result)
+	summary.OwnedKeyDifferences = ownedKeyDiffs
+	return withDryRunPlan(withConflictReport(summary, report), req.DryRun, p), nil
 }
 
 // orderedAgentsForModelResolution reorders agents into a processing sequence suitable for

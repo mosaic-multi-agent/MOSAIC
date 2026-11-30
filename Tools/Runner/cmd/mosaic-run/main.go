@@ -12,10 +12,11 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
-	"time"
 
+	"mosaic-common/fatal"
 	commonharness "mosaic-common/harness"
 
 	"mosaic-run/internal/artifact"
@@ -28,7 +29,12 @@ import (
 	"github.com/mattn/go-isatty"
 )
 
-const ToolVersion = "1.9.0"
+const ToolVersion = "1.17.0"
+
+// stdioIsTerminal reports whether stdin and stdout are both real terminals.
+func stdioIsTerminal() bool {
+	return isatty.IsTerminal(os.Stdin.Fd()) && isatty.IsTerminal(os.Stdout.Fd())
+}
 
 // wantsTUI reports whether mosaic-run should launch the interactive TUI.
 // The TUI is launched when:
@@ -40,52 +46,36 @@ const ToolVersion = "1.9.0"
 // This mirrors the deployment tool's wantsTUI pattern to ensure consistent
 // behaviour across mosaic-run and mosaic-deploy.
 func wantsTUI(args []string) bool {
+	return wantsTUIWith(args, stdioIsTerminal)
+}
+
+// wantsTUIWith is wantsTUI with an injectable terminal check.
+func wantsTUIWith(args []string, isTerminal func() bool) bool {
 	if scanBoolFlag(args, "--tui") {
 		return true
 	}
 	if hasPositionalArg(args) {
 		return false
 	}
-	return isatty.IsTerminal(os.Stdin.Fd()) && isatty.IsTerminal(os.Stdout.Fd())
+	return isTerminal()
 }
 
+// main hands the whole run to runTool, which ends the process through the fatal reporter.
 func main() {
-	args := os.Args[1:]
-
-	// Pre-scan --dev before any other processing. The --dev flag gates the test
-	// subcommand and the TUI test flow. It is an entry-point-only flag (like
-	// --tui): it is consumed here and must be stripped before cobra sees it,
-	// since neither the run nor the test cobra subcommand registers it.
-	devMode := scanBoolFlag(args, "--dev")
-	cobraArgs := stripBoolFlag(args, "--dev")
-
-	if wantsTUI(cobraArgs) {
-		runTUIMode(cobraArgs, devMode)
-		return
-	}
-
-	// When --dev is present and the first positional argument is "test", route to
-	// the test subcommand entry point before any run-specific wiring (run identity
-	// resolution, session construction, etc.). The test subcommand manages its own
-	// dependency construction from its flags.
-	if devMode && firstPositionalArg(cobraArgs) == "test" {
-		os.Exit(runDevTestMode(cobraArgs))
-	}
-
-	os.Exit(runCLIMode(args, cobraArgs))
+	runTool(fatal.Config{}, os.Args[1:], defaultExitSeams())
 }
 
 // runDevTestMode routes to the --dev test subcommand entry point. The test
 // subcommand manages its own dependency construction from its flags, so no
 // run-specific wiring (run identity resolution, session construction) happens
 // before this call.
-func runDevTestMode(cobraArgs []string) int {
-	testWorkDir, wdErr := os.Getwd()
+func runDevTestMode(cobraArgs []string, getwd func() (string, error), stdout, stderr io.Writer) int {
+	testWorkDir, wdErr := getwd()
 	if wdErr != nil {
-		fmt.Fprintf(os.Stderr, "error: getting working directory: %v\n", wdErr)
+		fmt.Fprintf(stderr, "error: getting working directory: %v\n", wdErr)
 		return 1
 	}
-	return cli.RunTestCommand(context.Background(), cobraArgs, testWorkDir, os.Stdout, os.Stderr)
+	return cli.RunTestCommand(context.Background(), cobraArgs, testWorkDir, stdout, stderr)
 }
 
 // runCLIMode performs the non-interactive CLI frontend's dependency wiring and
@@ -93,12 +83,18 @@ func runDevTestMode(cobraArgs []string) int {
 // (used for pre-scans that must see --dev-adjacent flags exactly as main()
 // received them); cobraArgs is the --dev-stripped list handed to cli.Run.
 func runCLIMode(args, cobraArgs []string) int {
+	return runCLI(args, cobraArgs, os.Getwd, os.Stdout, os.Stderr)
+}
+
+// runCLI is runCLIMode with its process facts injected: the working directory lookup and the
+// writers for the command result and for all error output.
+func runCLI(args, cobraArgs []string, getwd func() (string, error), stdout, stderr io.Writer) int {
 	// Resolve the working directory as early as possible so the debug logger can
 	// be constructed before any other operation, capturing failures that occur
 	// before run identity is known.
-	workDir, err := os.Getwd()
+	workDir, err := getwd()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: getting working directory: %v\n", err)
+		fmt.Fprintf(stderr, "error: getting working directory: %v\n", err)
 		return 1
 	}
 
@@ -125,18 +121,7 @@ func runCLIMode(args, cobraArgs []string) int {
 	if harnessStr == "" {
 		harnessStr = "fake" // matches the flag default
 	}
-	timeoutStr := scanFlag(args, "--timeout")
-	if timeoutStr == "" {
-		timeoutStr = "30m" // matches the flag default
-	}
 	execPathStr := scanFlag(args, "--executable-path")
-
-	// Parse the timeout duration; fall back to 30 minutes on invalid input
-	// (cli.Run will surface the parse error to the user with ExitUsage).
-	invocationTimeout := 30 * time.Minute
-	if d, err := time.ParseDuration(timeoutStr); err == nil && d > 0 {
-		invocationTimeout = d
-	}
 
 	// Resolve run identity. The working directory is passed explicitly to avoid a
 	// redundant os.Getwd call. The store return value is always nil; the
@@ -144,7 +129,7 @@ func runCLIMode(args, cobraArgs []string) int {
 	runIdentity, _, identErr := resolveRunIdentityForCLI(args, workDir)
 	if identErr != nil {
 		logger.Log(domain.EventRunnerError, identErr.Error())
-		fmt.Fprintf(os.Stderr, "error: %v\n", identErr)
+		fmt.Fprintf(stderr, "error: %v\n", identErr)
 		return 2
 	}
 
@@ -157,8 +142,8 @@ func runCLIMode(args, cobraArgs []string) int {
 	store := newLoggedArtifactStore(filepath.Join(runIdentity.RunFolder, "Orchestration.md"), logger)
 
 	// Build the CLI Interaction port. The same instance is used as the session's
-	// Interaction (for per-step progress and notices) and writes to os.Stdout.
-	interact := cli.NewInteraction(os.Stdout)
+	// Interaction (for per-step progress and notices) and writes to stdout.
+	interact := cli.NewInteraction(stdout)
 
 	// Pre-scan the GHCP CLI permission mode flag. Only relevant when
 	// --harness=ghcp-cli; ignored for other harnesses. The flag is optional;
@@ -168,17 +153,17 @@ func runCLIMode(args, cobraArgs []string) int {
 	// FR-8: Reject a GHCP CLI run without a resolved mode before spawning.
 	// In CLI mode the flag must be supplied when the harness is ghcp-cli.
 	if harnessStr == commonharness.HarnessIDGHCPCLI && ghcpPermissionMode == "" {
-		fmt.Fprintf(os.Stderr, "error: --ghcp-permission-mode is required when --harness=ghcp-cli (accepted values: blanket, allowlist)\n")
+		fmt.Fprintf(stderr, "error: --ghcp-permission-mode is required when --harness=ghcp-cli (accepted values: blanket, allowlist)\n")
 		return 2
 	}
 	if ghcpPermissionMode != "" && ghcpPermissionMode != "blanket" && ghcpPermissionMode != "allowlist" {
-		fmt.Fprintf(os.Stderr, "error: --ghcp-permission-mode must be \"blanket\" or \"allowlist\", got %q\n", ghcpPermissionMode)
+		fmt.Fprintf(stderr, "error: --ghcp-permission-mode must be \"blanket\" or \"allowlist\", got %q\n", ghcpPermissionMode)
 		return 2
 	}
 
 	// Build the harness adapter via buildAdapter, passing the process logger
 	// so that invocation I/O is captured in the debug log.
-	h := buildAdapter(runIdentity.RunFolder, harnessStr, execPathStr, ghcpPermissionMode, invocationTimeout, logger)
+	h := buildAdapter(runIdentity.RunFolder, harnessStr, execPathStr, ghcpPermissionMode, timeoutsFromArgs(args), nil, logger)
 
 	// Extract the raw-JSON transport if the selected harness adapter implements it.
 	// Production adapters implement both HarnessAdapter and RawInvoker over the same
@@ -219,9 +204,11 @@ func runCLIMode(args, cobraArgs []string) int {
 	// resolution step and uses the same run folder that was used to wire the session.
 	// Use cobraArgs (not args) so the entry-point-only --dev flag does not reach cobra.
 	sess = withGHCPTrustPreflight(sess, runIdentity.RunFolder, harnessStr, interact, false, logger)
+	sess = withCodexSetupPreflight(sess, runIdentity.RunFolder, harnessStr, interact, false, logger)
+	sess = withExperimentalNotice(sess, harnessStr, interact)
 	sess = newPanicLoggingSession(sess, logger)
 	sess = newRunLifecycleSession(sess, newRunLogConfig(runIdentity.RunFolder, harnessStr, logger, &realClock{}))
 	runCtx, releaseRunCtx := newCLIRunContext(context.Background(), osInterrupt)
 	defer releaseRunCtx()
-	return cli.Run(runCtx, cobraArgs, store, runIdentity, sess, os.Stdout, os.Stderr)
+	return cli.Run(runCtx, cobraArgs, store, runIdentity, sess, stdout, stderr)
 }

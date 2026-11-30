@@ -2,7 +2,7 @@
 // Claude Code BuildArgs rather than being folded into it: the two CLIs'
 // contracts diverge enough (stdin prompt vs -p flag, no session-reuse
 // flags, no append-system-prompt equivalent) that a shared function would
-// need to branch on more than InvocationKind.
+// need to branch on the harness.
 package harness
 
 import (
@@ -149,7 +149,9 @@ func (s *openCodeSpawner) Spawn(ctx context.Context, req SpawnRequest) (Response
 		Env:        req.Env,
 		Stdin:      stdin,
 		Timeout:    timeout,
-		Sink:       s.cfg.sink,
+		Sink:       s.cfg.sinkFor(req),
+
+		OnStdoutLine: req.OnStdoutLine,
 	})
 	if err != nil {
 		return Response{}, err

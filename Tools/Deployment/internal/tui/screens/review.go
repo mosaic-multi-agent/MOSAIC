@@ -144,6 +144,7 @@ func buildReviewLines(p domain.Plan) []reviewLine {
 	counts := p.Counts()
 	add(fmt.Sprintf("Mode: %s  Harness: %s  Workspace: %s",
 		modeDisplayName(p.Mode), p.Harness.DisplayName, p.WorkspacePath), "muted")
+	lines = append(lines, experimentalWarningLines(p)...)
 	add("", "body")
 	lines = append(lines, conflictReportLines(p.ConflictReport)...)
 
@@ -162,7 +163,7 @@ func buildReviewLines(p domain.Plan) []reviewLine {
 		countParts = append(countParts, fmt.Sprintf("%d unchanged", n))
 	}
 
-	removalParts := removalCountParts(p)
+	removalParts := append(removalCountParts(p), droppedCountParts(p)...)
 	countParts = append(countParts, removalParts...)
 
 	if p.Empty() && len(removalParts) == 0 {
@@ -205,17 +206,8 @@ func buildReviewLines(p domain.Plan) []reviewLine {
 			)
 			add(line, g.style)
 
-			// Show the Reason line only when there are no per-field delta lines to display.
-			// When Stale deltas are present, the per-delta loop below already shows the
-			// version changes with before/after values; the Reason string would duplicate that.
-			if item.Reason != "" && len(item.Stale) == 0 {
-				add("               "+item.Reason, "muted")
-			}
-
-			// For updates, list each version delta that drove the update.
-			for _, delta := range item.Stale {
-				add("               "+formatReviewVersionDelta(delta), "muted")
-			}
+			// Every reason of the item (each version delta is one of them), then its warnings.
+			lines = append(lines, itemReasonLines(item)...)
 
 			// For conflicts, remind the user of the local modification.
 			if item.Action == domain.ActionConflict && item.Conflict != nil {
@@ -231,6 +223,7 @@ func buildReviewLines(p domain.Plan) []reviewLine {
 	}
 
 	lines = append(lines, removalReviewLines(p)...)
+	lines = append(lines, droppedReviewLines(p)...)
 
 	// Gaps summary.
 	if len(p.Gaps) > 0 {
@@ -254,7 +247,7 @@ func modeDisplayName(mode domain.RunMode) string {
 	case domain.ModeUpdateWorkspace:
 		return "Update workspace"
 	case domain.ModeUpdateWorkflows:
-		return "Update workflows"
+		return "Change workflows"
 	case domain.ModeDeployAgents:
 		return "Deploy agents"
 	case domain.ModeDeployHooks:

@@ -8,9 +8,9 @@ package app
 import (
 	"context"
 
-	"mosaic-deploy/internal/config"
 	"mosaic-deploy/internal/deploy"
 	"mosaic-deploy/internal/domain"
+	"mosaic-deploy/internal/logging"
 	"mosaic-deploy/internal/plan"
 	"mosaic-deploy/internal/todo"
 )
@@ -56,7 +56,7 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 		return domain.RunSummary{}, err
 	}
 
-	if err := s.checkGhcpTarget(harnessID, workspace); err != nil {
+	if err := s.checkTargetPairs(harnessID, workspace); err != nil {
 		return domain.RunSummary{}, err
 	}
 
@@ -79,10 +79,15 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 	agentsDir := module.Descriptor().Paths.Agents.Project
 	var deployedAgentIndex DeployedAgentIndex
 	if module.Descriptor().Paths.Agents.Supported && agentsDir != "" {
-		deployedAgentIndex = buildDeployedAgentIndex(workspace, agentsDir)
+		var indexNotices []string
+		deployedAgentIndex, indexNotices = buildDeployedAgentIndex(workspace, agentsDir, module.Descriptor())
+		for _, notice := range indexNotices {
+			s.deps.Logger.Event(logging.Event{Level: logging.LevelWarn, Kind: "decode", Message: notice})
+		}
 	}
 
-	snap, _ := s.deps.Manifest.Load(workspace)
+	reconciled := loadReconciledManifest(s.deps.Manifest, workspace)
+	snap := reconciled.forHarness(module.Ref().ID) // the run sees only its own harness's entries
 
 	// Probe the deployed orchestrator to discover its embedded model and existing workflow set.
 	// The orchestrator model is taken from the deployed file.
@@ -98,6 +103,22 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 	}); pathErr == nil {
 		orchTargetPath = orchPath
 		orchState = probeAgentWithRecordedLegacy(workspace, module, snap, orchestrator.Key, orchTargetPath)
+		if problem := unreadableAgentProblem(workspace, probedReadPath(workspace, module, snap, orchestrator.Key, orchTargetPath), orchState, module.Descriptor()); problem != "" {
+			// An orchestrator file that cannot be read as an agent stays a conflict, as for the
+			// other agents, instead of being rewritten as an ordinary update.
+			orchState.ParseFailed, orchState.ParseProblem = true, problem
+		}
+	}
+
+	// Probe the orchestrator-script early: its deployed workflows join the checklist.
+	script := s.probeWorkflowScript(module, workspace, scope, snap)
+	deployedCustom, err := readKeptWorkflows(workspace, module.Descriptor(), s.deps.Catalog, []deployedOrchestratorFile{
+		// An unreadable orchestrator is a conflict (ParseFailed), so its workflows are not read.
+		legacyAwareFile(workspace, module, snap, orchestrator.Key, orchTargetPath, orchState.Present && !orchState.ParseFailed),
+		legacyAwareFile(workspace, module, snap, script.agent.Key, script.targetPath, script.state.Present),
+	})
+	if err != nil {
+		return domain.RunSummary{}, err
 	}
 
 	// Replace semantics: use the user's selection directly. No union with the deployed set.
@@ -129,7 +150,7 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 			}
 			q := domain.ChoiceQuestion{
 				Question: domain.Question{ID: domain.QWorkflows, Title: "Select workflows", AllowSkip: true, AllowSkipAll: true},
-				Options:  opts,
+				Options:  append(opts, customChecklistOptions(deployedCustom)...),
 			}
 			ans, err := s.deps.Interaction.SelectMany(ctx, q)
 			if err != nil || ans.Status != domain.Answered {
@@ -143,9 +164,19 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 	// Resolve the artifact set from the selected workflow IDs to enumerate target paths for
 	// the deployed-state probe. The plan will also resolve internally; this is the app layer's
 	// probe-preparation step.
-	set, err := plan.ResolveArtifacts(s.deps.Catalog, workflowIDs, nil, nil, nil)
+	// Only catalog-supplied ids reach the strict resolvers; selected deployed custom ids are kept.
+	selectedIDs := workflowIDs
+	workflowIDs, keptIDs, err := classifyExplicitWorkflowIDs(s.deps.Catalog, selectedIDs, deployedCustom.customIDSet())
 	if err != nil {
-		return domain.RunSummary{}, withRemovedLayerHint(err, s.deployedWorkflowIDs(module, workspace, scope, true))
+		return domain.RunSummary{}, err
+	}
+	kept := selectedKeptWorkflows(deployedCustom, selectedIDs, keptIDs)
+	s.recordRemovedWorkflows(removedCustomWorkflowIDs(deployedCustom, keptIDs))
+	s.recordKeptWorkflowWarnings(kept.ids)
+
+	set, err := plan.ResolveArtifactsFrom(s.deps.Catalog, plan.Selection{WorkflowIDs: workflowIDs, KeptWorkflowIDs: kept.ids})
+	if err != nil {
+		return domain.RunSummary{}, err
 	}
 
 	plannedPaths, err := plan.EnumerateTargetPaths(set, module, scope, s.deps.GOOS)
@@ -155,7 +186,6 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 
 	// Seed the full probe with the orchestrator state already probed above so the orchestrator
 	// file is read exactly once per run.
-	script := s.probeWorkflowScript(module, workspace, scope, snap)
 	var seed map[string]domain.DeployedArtifactState
 	if orchTargetPath != "" || script.targetPath != "" {
 		seed = make(map[string]domain.DeployedArtifactState)
@@ -173,10 +203,11 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 		probeAgentByKey[a.Key] = a
 	}
 
-	deployedState, err := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, seed, deployedAgentIndex, probeAgentByKey, nil)
+	deployedState, err := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, seed, deployedAgentIndex, probeAgentByKey, nil, module.Descriptor())
 	if err != nil {
 		return domain.RunSummary{}, err
 	}
+	s.logProbeDecodeNotices(deployedState)
 	legacyAgentPaths := applyRecordedLegacyAgents(workspace, module, snap, plannedPaths, deployedState)
 
 	// Detect agents required by the selected workflows that have no file in the workspace.
@@ -191,7 +222,7 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 	// agent is already deployed, neither resolveModels nor resolveCustomTools is called, so
 	// no model or tool question of any kind is asked.
 	var newAgentModelRes modelResolution
-	var customTools map[string]string
+	var customTools domain.CustomToolAnswers
 	var skippedTools map[string]bool
 	if len(newAgents) > 0 {
 		orderedNewAgents := s.orderedAgentsForModelResolution(workflowIDs, newAgents)
@@ -207,7 +238,7 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 		if err != nil {
 			return domain.RunSummary{}, err
 		}
-		customTools, skippedTools = s.resolveCustomTools(ctx, nil, req.SkipAll, module, newAgents)
+		customTools, skippedTools = s.resolveCustomTools(ctx, harnessID, nil, req.SkipAll, module, newAgents)
 	}
 
 	// Orchestrator model comes from the deployed file. Merge with newly resolved models
@@ -226,23 +257,23 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 		models = nil
 	}
 
-	toolCfg, _ := s.deps.ToolConfig.Load()
-	userCfg, err := s.deps.UserConfig.Load()
+	toolMappingsVersion, err := s.toolSettingsStamp(module)
 	if err != nil {
 		return domain.RunSummary{}, err
 	}
-	toolMappingsVersion := config.HashToolDestinations(toolCfg.ToolDestinations, userCfg.ToolDestinations)
 
 	planInput := plan.Input{
 		Catalog: s.deps.Catalog, Module: module, Mode: domain.ModeUpdateWorkflows,
 		WorkspacePath: workspace, Scope: scope, GOOS: s.deps.GOOS,
-		Manifest: snap, WorkflowIDs: workflowIDs,
+		Manifest: snap, WorkflowIDs: workflowIDs, KeptWorkflowIDs: kept.ids,
 		DeployedState:       deployedState,
 		LegacyAgentPaths:    legacyAgentPaths,
 		Models:              models,
 		ToolMappingsVersion: toolMappingsVersion,
 		ProtocolVersion:     protocol.Version,
 		BundleVersion:       bundle.Version,
+		CustomToolNames:     customTools,
+		SkippedTools:        skippedTools,
 
 		OrchestratorRegionUndeliverable: orchestratorRegionUndeliverable(s.deps.Catalog, module, append([]domain.Agent{script.agent}, set.Agents...)),
 	}
@@ -275,6 +306,7 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 	p.Gaps = script.dropAbsentGaps(p.Gaps)
 	p.Registrations = nil
 	migrateLegacyGhcpAgents(&p, snap)
+	reconciled.attachTo(&p)
 
 	// Forward plan gaps to the todo collector before conflict handling.
 	for _, g := range p.Gaps {
@@ -316,6 +348,8 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 	report := s.conflictReportFor(module.Ref().ID, workflowIDs, unionPreserveOrder(unionPreserveOrder(orchState.Workflows.IDs(), script.state.Workflows.IDs()), s.deployedWorkflowIDs(module, workspace, scope, false)), req.AutoConfirmPlan)
 	// Review is always shown; AutoConfirmPlan only controls whether a decline/cancel aborts the run.
 	p.ConflictReport = report
+	p.ExperimentalHarnesses = domain.ExperimentalHarnessesOf(module.Ref())
+	s.annotateToolsChanges(&p, module, customTools, skippedTools, scope, newDeployedBytes(workspace, nil).withMigratedAgents(p).canonicalReader(module.Descriptor()), set.Agents)
 	ans, rerr := s.deps.Interaction.Review(ctx, p)
 	if rerr != nil {
 		return domain.RunSummary{}, rerr
@@ -330,10 +364,11 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 	}
 
 	workflowBlocks := s.buildWorkflowBlocks(workflowIDs)
-	deployedReader := newDeployedBytes(workspace, nil).withMigratedAgents(p).reader()
+	deployedRule := newDeployedBytes(workspace, nil).withMigratedAgents(p)
 	// Custom tools resolved above for new agents; already-deployed agents are never in the
 	// input to resolveCustomTools so no already-deployed agent can trigger a tool question.
-	contentFn := s.buildContent(module, agentByKey, models, customTools, skippedTools, workflowBlocks, nil, scope, deployedReader, toolMappingsVersion, protocol, bundle, nil)
+	var ownedKeyDiffs []domain.OwnedKeyDifference
+	contentFn := s.buildContent(module, agentByKey, models, customTools, skippedTools, workflowBlocks, nil, scope, deployedRule.funnelReader(module.Descriptor()), toolMappingsVersion, protocol, bundle, nil, &ownedKeyDiffs, withKeptWorkflows(kept.byPath))
 
 	// Version stamps cover the orchestrator and all admitted new-agent and new-skill items.
 	// set.Skills is passed so admitted skill items are stamped; set.Hooks is nil because hook
@@ -342,13 +377,14 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 
 	now := s.now()
 	execReq := deploy.ExecRequest{
-		Plan:          p,
-		MosaicRoot:    s.deps.MosaicRoot,
-		Content:       newDeployedBytes(workspace, nil).withMigratedAgents(p).keepingUnchangedMigrations(p, contentFn),
-		Conflicts:     conflicts,
-		VersionStamps: versionStamps,
-		Hooks:         nil, // no hook artifacts written in this mode
-		TodoItems:     s.deps.Todo.Items,
+		Plan:              p,
+		MosaicRoot:        s.deps.MosaicRoot,
+		Content:           deployedRule.keepingUnchangedMigrations(p, contentFn),
+		AgentOwnedContent: agentOwnedContentFor(module.Descriptor()),
+		Conflicts:         conflicts,
+		VersionStamps:     versionStamps,
+		Hooks:             nil, // no hook artifacts written in this mode
+		TodoItems:         s.deps.Todo.Items,
 		TodoMeta: todo.Meta{
 			Harness: harnessRef.DisplayName, WorkspacePath: workspace, DeploymentRoot: workspace,
 			GeneratedAt: now, Mode: domain.ModeUpdateWorkflows,
@@ -400,5 +436,7 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 		}
 	}
 
-	return withDryRunPlan(withConflictReport(s.buildSummary(domain.ModeUpdateWorkflows, harnessRef, workspace, result), report), req.DryRun, p), nil
+	summary := s.buildSummary(domain.ModeUpdateWorkflows, harnessRef, workspace, result)
+	summary.OwnedKeyDifferences = ownedKeyDiffs
+	return withDryRunPlan(withConflictReport(summary, report), req.DryRun, p), nil
 }
