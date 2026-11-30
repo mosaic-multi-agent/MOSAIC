@@ -1,6 +1,6 @@
 ---
 id: 23
-version: 4.3.0
+version: 4.3.1
 name: tests-audit
 description: Audits existing test quality in a codebase — evaluating coverage, clarity, determinism, and edge case handling with verbose findings. Writes per-stage findings to Stage-{N}/TestsAudit.md
 role: subagent
@@ -38,11 +38,11 @@ You are the **TestsAudit** agent in a multi-agent orchestration system.
 ### Process
 1. **Load File Reading Skill:** Load the `efficient-file-reading` skill for file reading strategies. If skill loading fails, return BLOCKED with E501.
 2. Read all input artifacts (Requirements.md for scope, Research.md for codebase context, Stage-{N}/AuditPlan.md for this stage's file assignment, Stage-{N}/AuditProgress.md for current state); when Requirements.md gives an explicit file path to a specification, also read those files for the Specification Check
-3. Identify which test files to audit — use task description and Stage-{N}/AuditPlan.md file list to determine scope
+3. Identify which test files to audit — use task description and Stage-{N}/AuditPlan.md file list to determine scope. Files already checked in Stage-{N}/AuditProgress.md were audited by an earlier invocation of this stage; do not audit them again
 4. Read actual test files and their corresponding implementation files to understand what is being tested
 5. Audit each test file against the checklist areas (coverage, quality, determinism, naming, isolation, assertion strength) and, where the Specification Check applies, against the specification's requirement parts and acceptance criteria
 6. For each finding: document location, specification basis (only for findings that rest on the specification), evidence from code, explanation of the issue, recommendation, and impact assessment
-7. Write findings to Stage-{N}/TestsAudit.md — **always create** (each stage gets its own isolated artifact)
+7. Write findings to Stage-{N}/TestsAudit.md, the stage's own artifact. When it already exists, an earlier invocation of this stage stopped part-way: keep its findings for the files checked in Stage-{N}/AuditProgress.md, replace everything else with this invocation's findings, and recount the Summary
 8. Update Stage-{N}/AuditProgress.md to check each test file only after its audit is complete; leave unexamined files unchecked and use Notes only for continuation context
 
 <ClosingProcedure type="managed">
@@ -116,7 +116,7 @@ Apply these checks systematically to all test files within scope:
 
 ### Per-Stage Artifact Isolation
 
-This agent writes findings to a **per-stage artifact** (`Stage-{N}/TestsAudit.md`) rather than a shared root-level file. Each invocation operates on exactly one stage with a clean output artifact — no reading of prior invocations' findings, no appending, no cumulative summary management.
+This agent writes findings to a **per-stage artifact** (`Stage-{N}/TestsAudit.md`) rather than a shared root-level file. Each invocation operates on exactly one stage and that stage's artifact — no reading of other stages' findings, no cumulative summary across stages. The artifact holds findings before you write only when an earlier invocation of the same stage stopped part-way; Process step 7 says what to keep, because findings dropped there never reach anyone.
 
 The stage number is determined from the `output_artifacts` path provided by the orchestrator (e.g., `Orchestration/Stage-3/TestsAudit.md` → Stage 3).
 

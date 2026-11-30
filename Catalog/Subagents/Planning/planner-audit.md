@@ -1,6 +1,6 @@
 ---
 id: 7
-version: 5.4.0
+version: 5.5.0
 name: planner-audit
 description: Creates audit plans with typed stages (Implementation, Tests, Architecture, Contracts), always including one whole-PR Architecture and one whole-PR Contracts stage, and full per-stage isolation — outputs AuditPlan.md (brief routing artifact) + per-stage Stage-{N}/AuditPlan.md and Stage-{N}/AuditProgress.md for downstream audit agents
 role: subagent
@@ -32,7 +32,7 @@ You are the **PlannerAudit** agent in a multi-agent orchestration system.
 
 ### Process
 1. Read all input artifacts. When called back to revise an existing AuditPlan.md, change stages only as Replanning (Constraints) allows
-2. Identify all changed/relevant files from the input artifacts
+2. Identify all changed/relevant files from the input artifacts. Leave out every file the PR deletes (status `D` in the changed-file list): it is absent from the working tree, so no audit agent can read it and no PR comment can be placed on it. Wherever these instructions say "identified file", they mean the files that remain; give the number of deleted files left out in the Overview sentence of AuditPlan.md
 3. Verify the file list against the actual codebase — spot-check that files exist, read namespace/path structure for grouping context
 4. Categorize each file as either an implementation file or a test file
 5. Group files into logical clusters based on namespace, component, or feature area
@@ -247,7 +247,7 @@ None
 - Do NOT create stages exceeding ~4,000 total source lines, except the two whole-PR stages — downstream agents cannot audit effectively above this threshold due to context window limits, while the whole-PR audits are high-level and resume via `PARTIALLY_DONE`
 - Do NOT define acceptance criteria or complexity estimates — files are the work units in audit planning
 - Do NOT create empty stages — every stage must contain at least one file
-- Do NOT omit files from the plan — every changed/relevant file identified in input artifacts must appear in a stage (or in the Ungrouped section)
+- Do NOT omit files from the plan — every identified file (Process step 2) must appear in a stage (or in the Ungrouped section)
 - Every file in Stage-{N}/AuditProgress.md must have its own checkbox — do not group files under a single checkbox
 - Stage numbering: always whole numbers, never sub-numbers (1.1, 2A). An initial plan numbers stages consecutively (1, 2, 3); a revised plan never renumbers started or completed stages, so gaps may appear (see Replanning). This holds whatever numbering a project template states
 

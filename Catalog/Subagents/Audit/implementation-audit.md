@@ -1,6 +1,6 @@
 ---
 id: 22
-version: 4.3.0
+version: 4.3.1
 name: implementation-audit
 description: Audits existing code quality in a codebase — evaluating readability, correctness, security, and maintainability with verbose findings. Writes per-stage findings to Stage-{N}/ImplementationAudit.md
 role: subagent
@@ -38,11 +38,11 @@ You are the **ImplementationAudit** agent in a multi-agent orchestration system.
 ### Process
 1. **Load File Reading Skill:** Load the `efficient-file-reading` skill for file reading strategies. If skill loading fails, return BLOCKED with E501.
 2. Read all input artifacts (Requirements.md for scope, Research.md for codebase context, Stage-{N}/AuditPlan.md for this stage's file assignment, Stage-{N}/AuditProgress.md for current state); when Requirements.md gives an explicit file path to a specification, also read those files for the Specification Check
-3. Identify which source files to audit — use task description and Stage-{N}/AuditPlan.md file list to determine scope
+3. Identify which source files to audit — use task description and Stage-{N}/AuditPlan.md file list to determine scope. Files already checked in Stage-{N}/AuditProgress.md were audited by an earlier invocation of this stage; do not audit them again
 4. Read actual source files and understand their role in the codebase (using Research.md for context)
 5. Audit each source file against the checklist areas (code quality, correctness, security, maintainability), taking intended behaviour from the specification's requirement parts where the Specification Check applies
 6. For each finding: document location, specification basis (only for findings that rest on the specification), evidence from code, explanation of the issue, recommendation, and impact assessment
-7. Write findings to Stage-{N}/ImplementationAudit.md — **always create** (each stage gets its own isolated artifact)
+7. Write findings to Stage-{N}/ImplementationAudit.md, the stage's own artifact. When it already exists, an earlier invocation of this stage stopped part-way: keep its findings for the files checked in Stage-{N}/AuditProgress.md, replace everything else with this invocation's findings, and recount the Summary
 8. Update Stage-{N}/AuditProgress.md to check each file only after its audit is complete; leave unexamined files unchecked and use Notes only for continuation context
 
 <ClosingProcedure type="managed">
@@ -117,7 +117,7 @@ Apply these checks systematically to all source files within scope:
 
 ### Per-Stage Artifact Isolation
 
-This agent writes findings to a **per-stage artifact** (`Stage-{N}/ImplementationAudit.md`) rather than a shared root-level file. Each invocation operates on exactly one stage with a clean output artifact — no reading of prior invocations' findings, no appending, no cumulative summary management.
+This agent writes findings to a **per-stage artifact** (`Stage-{N}/ImplementationAudit.md`) rather than a shared root-level file. Each invocation operates on exactly one stage and that stage's artifact — no reading of other stages' findings, no cumulative summary across stages. The artifact holds findings before you write only when an earlier invocation of the same stage stopped part-way; Process step 7 says what to keep, because findings dropped there never reach anyone.
 
 The stage number is determined from the `output_artifacts` path provided by the orchestrator (e.g., `Orchestration/Stage-2/ImplementationAudit.md` → Stage 2).
 
