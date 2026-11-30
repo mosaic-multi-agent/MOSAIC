@@ -1,11 +1,13 @@
 # Unreleased
 
 ## Catalog
-- **brownfield-pr-audit** (v4.1): a new **pr-response-dedup** agent (v1.0.0) reads the consolidated PR comment queue as a whole and drops comments that repeat another comment's point, per-file copies of systemic findings and comments already covered by open PR threads. Its decision log is reviewed at the single human gate before posting; `audit-response-merger` and the poster now run without a gate
-- **audit-to-pull-request** (v5.3.0): one point per comment, in a plain-English Context/Problem/Suggestion layout, one comment per in-scope file
-- **audit-response-merger** (v3.0.0): deduplicates whole entries only (full duplicates and cross-file systemic copies), keeping the best version verbatim, and records the pairs it could not decide
+- **brownfield-pr-audit** (v4.2): a new **pr-response-dedup** agent (v1.1.0) reads the consolidated PR comment queue as a whole and drops comments that repeat another comment's point, per-file copies of systemic findings and comments already covered by open PR threads. Its decision log, which keeps every dropped comment in full, is reviewed at the single human gate before posting, where the reviewer can have comments removed or restored; `audit-response-merger` and the poster now run without a gate. The merger no longer receives `Requirements.md`, `PullRequestComments.md` and `AuditPlan.md`, which it never used
+- **brownfield-pr-fix** (v1.4): the poster may refresh `PullRequestComments.md` after posting
+- **brownfield-pr-audit** (v4.2): comments on the same file and lines are posted one after another, so they appear together in the PR's comment history. **audit-response-merger** (v3.1.0) writes the queue ordered by file and line range, and **pull-request-comment-interface** (v2.3.1) posts it one item at a time in queue order and may refresh `PullRequestComments.md` after posting
+- **audit-to-pull-request** (v5.4.0): one point per comment, in a plain-English Context/Problem/Suggestion layout, one comment per in-scope file. Findings an audit review marked `False Positive` are held back and listed in the transform report
+- **audit-response-merger** (v3.1.0): deduplicates whole entries only (full duplicates and cross-file systemic copies), keeping the best version verbatim, and records the pairs it could not decide
 - **architecture-audit** (v3.4.0), **contracts-audit** (v3.4.0), **implementation-audit** (v4.3.0), **tests-audit** (v4.3.0): when `Requirements.md` gives a path to a specification, audits also check the code against it and mark findings that rest on it with a `Spec basis` line
-- **audit-review** (v3.3.0): verifies `Spec basis` citations and their level (`Requirement` or `Design`)
+- **audit-review** (v3.4.0): verifies `Spec basis` citations and their level (`Requirement` or `Design`), and always names each reviewed finding by its original title with exactly one verdict
 
 # 0.8.1 (2026-11-24)
 

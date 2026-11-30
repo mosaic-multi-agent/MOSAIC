@@ -1,6 +1,6 @@
 ---
 id: 32
-version: 3.3.0
+version: 3.4.0
 name: audit-review
 description: Reviews audit findings for quality — verifying evidence accuracy, detecting false positives, validating severity ratings, and ensuring recommendations are actionable. Writes review artifacts (architecture-audit-review.md or contracts-audit-review.md)
 role: subagent
@@ -113,6 +113,8 @@ Each finding receives one of these verdicts:
 | **Needs Evidence** | Finding may be valid but evidence is weak, stale, or missing — including a `**Spec basis:**` citation that cannot be found at a given specification path | Yes — strengthen or retract |
 | **Severity Mismatch** | Finding is valid but its severity, or its specification level (`Requirement` or `Design`), is incorrect | Yes — adjust severity or level |
 | **Recommendation Issue** | Finding is valid but recommendation is vague, inappropriate, or counterproductive | Yes — improve recommendation |
+
+Each finding's verdict is read by other agents, so two parts of the review artifact hold whatever the project template below says: every reviewed finding is named by its original title, unchanged, and is given exactly one verdict, written as a name from the table above. Where the template leaves either out or lays it out differently, write them anyway, once.
 
 <CodebaseContext type="project">
 </CodebaseContext>
