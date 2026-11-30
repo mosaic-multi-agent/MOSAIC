@@ -8,6 +8,7 @@
 - **audit-response-merger** (v3.1.0): deduplicates whole entries only (full duplicates and cross-file systemic copies), keeping the best version verbatim, and records the pairs it could not decide
 - **architecture-audit** (v3.4.0), **contracts-audit** (v3.4.0), **implementation-audit** (v4.3.0), **tests-audit** (v4.3.0): when `Requirements.md` gives a path to a specification, audits also check the code against it and mark findings that rest on it with a `Spec basis` line
 - **audit-review** (v3.4.0): verifies `Spec basis` citations and their level (`Requirement` or `Design`), and always names each reviewed finding by its original title with exactly one verdict
+- **architecture-audit** (v3.5.0), **contracts-audit** (v3.5.0): when a review of the audit is among the inputs, the auditor revises the existing audit instead of auditing again. It re-reads the cited code, applies the actions it agrees with, keeps a finding it disagrees with by adding evidence, keeps finding titles, and adds no new findings. Before, the review loop of **brownfield-pr-audit** sent findings back to an auditor that had no instruction for them
 
 # 0.8.1 (2026-11-24)
 

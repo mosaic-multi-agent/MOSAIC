@@ -17,7 +17,7 @@ Planning agents define WHAT work to do, WHEN to do it, and HOW it should be stru
 | 4 | [requirements-refinement](./requirements-refinement.md) | 3.5.0 | Refines requirements into typed specifications at a user-declared depth through user dialogue |
 | 24 | [knowledge-base-flag-sorter](./knowledge-base-flag-sorter.md) | 3.5.0 | Collects correction flags from one or more flags artifacts (single run or per-branch), organizes bottom-up by tier, writes the Corrections schedule in the root progress artifact |
 | 31 | [hw-schema-planner](./hw-schema-planner.md) | 3.3.1 | Discovers all sheets of a hardware schematic project and writes HWResearchProgress.md with one research stage per sheet |
-| 33 | [pr-requirements-analyzer](./pr-requirements-analyzer.md) | 1.0.0 | Analyzes PR context — fetches changed file list and stats, summarizes existing comment threads, confirms audit scope with user, enriches Requirements.md with PR metadata |
+| 33 | [pr-requirements-analyzer](./pr-requirements-analyzer.md) | 2.2.0 | Analyzes PR context — fetches changed file list and stats, summarizes existing comment threads, confirms audit scope with user, enriches Requirements.md with PR metadata |
 | 44 | [test-scenario-designer](./test-scenario-designer.md) | 1.1.0 | Enumerates the complete space of test scenarios a resolved requirement implies, as an explicit structured model with justified exclusions |
 | 66 | [comparison-planner](./comparison-planner.md) | 1.0.1 | Turns the user's product list and comparison goals into the Products, Research and Topics block schedules of ComparisonPlan.md, agreed with the user |
 

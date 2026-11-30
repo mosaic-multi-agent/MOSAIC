@@ -103,7 +103,7 @@ The planner sets each stage's approach; the orchestrator reads the Execution Gro
 **Where it appears:**
 - `brownfield-tdd`, `greenfield-tdd`, `brownfield-tdd-build-verified` — full TDD staged execution
 - `brownfield-pr-fix` — staged execution with an additional Response group per stage
-- `brownfield-pr-audit` — staged execution with 4 audit types per stage
+- `brownfield-pr-audit` — staged execution in which each stage runs one of 4 audit types, chosen by the stage's `Approach`
 
 **When to use:** When the scope is well-understood enough that a planner can enumerate all stages before work begins. Feature development against a researched codebase is the canonical case.
 
@@ -395,3 +395,4 @@ Most workflows combine multiple patterns. This section maps which patterns each 
 | 0.1 | 2026-08-30 | MOSAIC | Initial draft — patterns extracted from analysis of all 16 catalog workflows |
 | 0.2 | 2026-10-03 | MOSAIC | Documented the nearest-preceding On Findings rule, deploy-added `Row` column and version bump on table edits |
 | 0.3 | 2026-11-04 | MOSAIC | Aligned with `brownfield-pr-audit` 4.1: Interface Bookends no longer implies a separate poster gate; Patterns 5 and 6 mention the `pr-response-dedup` pass |
+| 0.4 | 2026-11-30 | MOSAIC | Corrected the `brownfield-pr-audit` entry of Variant A: since 4.0 each stage runs one audit type, not four |

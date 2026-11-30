@@ -10,8 +10,8 @@ Audit agents perform deep, evidence-based analysis of existing code — evaluati
 
 | ID | Agent | Version | Description |
 |----|-------|---------|-------------|
-| 20 | [architecture-audit](./architecture-audit.md) | 3.4.0 | Audits existing system architecture for quality issues — layers, dependencies, component boundaries, and pattern adherence |
-| 21 | [contracts-audit](./contracts-audit.md) | 3.4.0 | Audits existing interfaces, contracts, and data structures for quality issues with verbose findings |
+| 20 | [architecture-audit](./architecture-audit.md) | 3.5.0 | Audits existing system architecture for quality issues — layers, dependencies, component boundaries, and pattern adherence |
+| 21 | [contracts-audit](./contracts-audit.md) | 3.5.0 | Audits existing interfaces, contracts, and data structures for quality issues with verbose findings |
 | 22 | [implementation-audit](./implementation-audit.md) | 4.3.0 | Audits existing code quality — readability, correctness, security, and maintainability with verbose findings |
 | 23 | [tests-audit](./tests-audit.md) | 4.3.0 | Audits existing test quality — coverage, clarity, determinism, and edge case handling with verbose findings |
 | 32 | [audit-review](./audit-review.md) | 3.4.0 | Reviews audit findings for quality — evidence accuracy, false positives, severity ratings, and actionable recommendations |
@@ -43,7 +43,7 @@ Audit agents perform deep, evidence-based analysis of existing code — evaluati
 ## Audit Workflow
 
 Audit agents are typically orchestrated by:
-1. **PlannerAudit** — splits changed/relevant files into typed stages (Implementation or Tests)
+1. **PlannerAudit** — splits changed/relevant files into typed stages (Implementation, Tests, Architecture, or Contracts)
 2. **ImplementationAudit / TestsAudit / etc.** — each processes one stage from AuditProgress.md
 
 Each audit agent invocation handles exactly one stage from the AuditPlan.md — enabling parallel execution across stages.
