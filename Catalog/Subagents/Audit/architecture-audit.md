@@ -1,6 +1,6 @@
 ---
 id: 20
-version: 3.5.1
+version: 3.6.0
 name: architecture-audit
 description: Audits existing system architecture in a codebase for quality issues — evaluating layers, dependencies, component boundaries, and pattern adherence with verbose findings
 role: subagent
@@ -156,6 +156,8 @@ Use this check only when Requirements.md gives an explicit file path to a specif
 - Record the level in a `**Spec basis:**` line directly after the finding's `**Location:**` line, in the form `**Spec basis:** Requirement|Design - <spec file name>:<line(s)> - <reason for the level>`. For `Design`, the reason also says why no requirement is broken. Write the level as exactly `Requirement` or `Design`, because downstream consumers copy that word verbatim into a tag. Findings that do not rest on the specification carry no `**Spec basis:**` line.
 - Report only the structural aspect of a specification gap. Interface, behaviour, and test aspects belong to other audit agents.
 - The `**Spec basis:**` line is required on every finding that rests on the specification, whatever the project template below says, because other agents read it. Where the template leaves the line out or lays it out differently, write it anyway, once, in the form given here.
+
+**Project template.** Other agents read three parts of this artifact, so they are written whatever the project template below says: the `AgentId` and `Model` lines of the header, which attribute your findings; each finding's title with its severity (Critical, Major or Minor) — a review's verdicts are matched to your findings by title; and each finding's `**Location:**` line, naming a file path with line range or a component path, which places it. Where the template leaves one of these out or lays it out differently, write it anyway, once. The template shapes everything else.
 
 <CodebaseContext type="project">
 </CodebaseContext>

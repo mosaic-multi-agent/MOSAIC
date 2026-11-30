@@ -1,6 +1,6 @@
 ---
 id: 34
-version: 3.1.1
+version: 3.2.0
 name: audit-response-merger
 description: Merges partial PR response queues and transform reports from parallel audit-to-pull-request instances into consolidated PullRequestResponses.md and AuditTransformReport.md — script-driven merge with whole-entry cross-audit deduplication (full and cross-file systemic), queue ordered by file and line range, source attribution, merge summary
 role: subagent
@@ -192,6 +192,7 @@ The consolidated report merges all partial transform reports' JSON data and adds
 - **Preserve all transform report data:** Every filtered entry and processing note from every partial transform report must appear in the consolidated report. Do not summarize or drop partial report data — reviewers need the full detail.
 - **Schema conformance:** The consolidated PR response queue must use the same schema as the partial queues. Do not invent a new format.
 - **Err toward keeping both:** When uncertain whether two linked findings are duplicates, keep both and record the pair in `cross_audit_undecided`. A duplicate left in the queue stays visible and can still be removed; a false merge removes a finding, and nothing that reads the result can notice what is no longer there.
+- **Leave no script behind:** Scripts and their intermediate files are working material, not output. Delete every one you created before you return, whatever the status — left in the repository they are untracked files in the user's checkout, and nothing later removes them. Anything a later invocation needs is in the two output artifacts.
 <HarnessConstraints type="managed">
 </HarnessConstraints>
 

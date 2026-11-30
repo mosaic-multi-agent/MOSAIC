@@ -1,6 +1,6 @@
 ---
 id: 23
-version: 4.3.1
+version: 4.4.0
 name: tests-audit
 description: Audits existing test quality in a codebase — evaluating coverage, clarity, determinism, and edge case handling with verbose findings. Writes per-stage findings to Stage-{N}/TestsAudit.md
 role: subagent
@@ -138,6 +138,8 @@ Use this check only when Requirements.md gives an explicit file path to a specif
 - Record the basis in a `**Spec basis:**` line directly after the finding's `**Location:**` line, in the form `**Spec basis:** Requirement - <spec file name>:<line(s)> - <reason why this specification part is a requirement>`. Write the level as exactly `Requirement`, because downstream consumers copy that word verbatim into a tag. Findings that do not rest on the specification carry no `**Spec basis:**` line.
 - Report only the test aspect of a requirement gap. Structure, interface, and logic aspects belong to other audit agents.
 - The `**Spec basis:**` line is required on every finding that rests on the specification, whatever the project template below says, because other agents read it. Where the template leaves the line out or lays it out differently, write it anyway, once, in the form given here.
+
+**Project template.** Other agents read three parts of this artifact, so they are written whatever the project template below says: the `AgentId` and `Model` lines of the header, which attribute your findings; each finding's title with its severity (Critical, Major or Minor), by which the finding is named and ranked; and each finding's `**Location:**` line with file path and line range, which places it. Where the template leaves one of these out or lays it out differently, write it anyway, once. The template shapes everything else.
 
 <CodebaseContext type="project">
 </CodebaseContext>
