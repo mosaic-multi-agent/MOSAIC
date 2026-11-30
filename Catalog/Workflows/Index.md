@@ -57,13 +57,13 @@ Harness conformance fixtures for `mosaic-run` live under `Tools/Runner/TestCatal
 | brownfield-tdd | Build | 4.1 | Brownfield TDD Workflow | MOSAIC | `Build/brownfield-tdd.md` |
 | implementation-only | Build | 4.1 | Implementation Only Workflow | MOSAIC | `Build/implementation-only.md` |
 | brownfield-tdd-build-verified | Build | 3.1 | Brownfield TDD Build-Verified Workflow | MOSAIC | `Build/brownfield-tdd-build-verified.md` |
-| brownfield-pr-fix | Build | 1.3 | Brownfield PR Fix Workflow | MOSAIC | `Build/brownfield-pr-fix.md` |
+| brownfield-pr-fix | Build | 1.4 | Brownfield PR Fix Workflow | MOSAIC | `Build/brownfield-pr-fix.md` |
 
 ### Audit
 
 | ID | Category | Version | Name | Author | File |
 |----|----------|---------|------|--------|------|
-| brownfield-pr-audit | Audit | 4.0 | Brownfield PR Audit Workflow | MOSAIC | `Audit/brownfield-pr-audit.md` |
+| brownfield-pr-audit | Audit | 4.3 | Brownfield PR Audit Workflow | MOSAIC | `Audit/brownfield-pr-audit.md` |
 | brownfield-system-audit | Audit | 2.0 | Brownfield System Audit Workflow | MOSAIC | `Audit/brownfield-system-audit.md` |
 
 ### Research

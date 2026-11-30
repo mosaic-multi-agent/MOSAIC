@@ -1,6 +1,6 @@
 ---
 id: 18
-version: 2.3.0
+version: 2.3.1
 name: pull-request-comment-interface
 description: Bridges pull request comments with the multi-agent orchestration system - retrieves comment threads for subagent consumption, records fixed PR refs on request, and posts subagent responses/new comments to PRs with AI attribution
 role: subagent
@@ -56,7 +56,7 @@ Your behavior is determined by the `task_description` in your input. You manage 
 1. Read PullRequestResponses.md for pending responses
 2. **Validate required fields:** Each pending response MUST have `type`, `agent_id`, and `model` fields. The `type` field must be one of: `"reply"`, `"new_thread"`, `"pr_level"`. Reject items missing these fields or with invalid `type` values and report in status_message.
 3. **If pending array is empty:** Return SUCCESS with message indicating no pending responses
-4. For each item to process:
+4. Process the items one at a time, in the order they appear in the `pending` array. The queue's order is the intended order of the comments in the PR's comment history: items next to each other belong together, and posting in parallel or out of order scatters them. For each item:
    - **Append AI signature** to content before posting: `\n\n---\n\uD83E\uDD16 *AI-generated comment* | Agent: {agent_id} | Model: {model}` is its ASCII JSON representation. Decode the escape pair before the PR API call so the external comment displays the robot character; never post the literal backslash-u text
    - Determine entry type from the `type` field (required: `"reply"`, `"new_thread"`, or `"pr_level"`)
    - If `"reply"`: Post as reply to existing thread, optionally resolve thread

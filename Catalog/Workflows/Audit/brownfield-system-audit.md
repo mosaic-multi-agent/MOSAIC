@@ -2,7 +2,7 @@
 version: "2.0"
 name: "Brownfield System Audit Workflow"
 description: "High-level quality assessment of an existing codebase or major subsystem — architecture and contracts audit without file-level analysis."
-hint: "Theoretical, at most field-tested once — treat as unproven. Essentially the fixed architecture/contracts tracks trimmed out of brownfield-pr-audit, with the expensive staged per-file audits and PR comment integration removed. Use to scope out problem areas cheaply before committing to a deeper, per-file audit."
+hint: "Theoretical, at most field-tested once — treat as unproven. Essentially the whole-PR Architecture and Contracts audits of brownfield-pr-audit, run on a codebase or subsystem instead of a PR, without the per-file Tests and Implementation audits, the audit review and the PR comment integration. Use to scope out problem areas cheaply before committing to a deeper, per-file audit."
 author: MOSAIC
 id: brownfield-system-audit
 referenced_agents:
@@ -62,7 +62,7 @@ flowchart TD
 
 ## Design Rationale
 
-An essential trim of `brownfield-pr-audit`: keeps its fixed architecture and contracts audit tracks (the high-level, whole-codebase passes) but drops the staged per-file audit tracks (tests-audit, implementation-audit) and the entire PR comment integration layer (audit-to-pull-request, audit-response-merger, pull-request-comment-interface). What's left is a cheap, high-level pass meant to identify problem areas before paying for expensive per-file analysis — its output (ArchitectureAudit.md, ContractsAudit.md) can guide follow-up per-component PR audits.
+An essential trim of `brownfield-pr-audit`: keeps only its high-level architecture and contracts audits — there the whole-PR `Architecture` and `Contracts` stages that `planner-audit` always creates, here two fixed parallel tracks over the requested scope, run in full mode without a stage plan. It drops the per-file Tests and Implementation audits, the `audit-review` loop, and the entire PR comment integration layer (pull-request-comment-interface, audit-to-pull-request, audit-response-merger, pr-response-dedup). What's left is a cheap, high-level pass meant to identify problem areas before paying for expensive per-file analysis — its output (ArchitectureAudit.md, ContractsAudit.md) can guide follow-up per-component PR audits.
 
 Theoretical in practice — tested at most once. Treat any claims about its real-world output quality as unverified until it accumulates more actual use.
 
