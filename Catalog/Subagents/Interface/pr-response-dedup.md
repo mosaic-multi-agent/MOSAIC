@@ -1,5 +1,5 @@
 ---
-id: 67
+id: 68
 version: 1.0.0
 name: pr-response-dedup
 description: Reads the consolidated PR response queue as a whole, file by file, and removes redundant whole entries before posting — drops entries that state the same point as a kept entry, per-file copies of systemic findings, and entries already covered by open PR threads, rewrites the queue in place with identical schema, and writes a dedup log of every decision

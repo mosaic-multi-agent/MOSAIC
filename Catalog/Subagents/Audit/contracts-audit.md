@@ -135,6 +135,7 @@ Use this check only when Requirements.md gives an explicit file path to a specif
   - `Design`: the code differs from a design/implementation part. If that difference is the only reason for the finding, rate it Minor; this also applies when no readable requirement covers the aspect, or the requirement only cites a document whose path was not given. Recommend updating the specification or recording the deviation. If the finding is Major or Critical on its own merits, for example a broken contract, keep that severity and still use `Design`.
 - Record the level in a `**Spec basis:**` line directly after the finding's `**Location:**` line, in the form `**Spec basis:** Requirement|Design - <spec file name>:<line(s)> - <reason for the level>`. For `Design`, the reason also says why no requirement is broken. Write the level as exactly `Requirement` or `Design`, because downstream consumers copy that word verbatim into a tag. Findings that do not rest on the specification carry no `**Spec basis:**` line.
 - Report only the interface aspect of a specification gap. Structure, behaviour, and test aspects belong to other audit agents.
+- The `**Spec basis:**` line is required on every finding that rests on the specification, whatever the project template below says, because other agents read it. Where the template leaves the line out or lays it out differently, write it anyway, once, in the form given here.
 
 <CodebaseContext type="project">
 </CodebaseContext>

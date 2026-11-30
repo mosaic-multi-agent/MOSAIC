@@ -126,8 +126,9 @@ flowchart TD
     CR --> PA
     PA --> CRA
     CRC --> TA & IA & AA & CA
-    TAP & IAP & AAP & CAP --> MRG["audit-response-merger [HITL]<br/>cross-audit dedup"]
-    MRG --> POST["pull-request-comment-interface(post) [HITL]"]
+    TAP & IAP & AAP & CAP --> MRG["audit-response-merger<br/>cross-audit dedup"]
+    MRG --> DED["pr-response-dedup [HITL]<br/>whole-queue dedup"]
+    DED --> POST["pull-request-comment-interface(post)"]
     POST --> DONE(["Audit comments posted on the PR"])
 ```
 

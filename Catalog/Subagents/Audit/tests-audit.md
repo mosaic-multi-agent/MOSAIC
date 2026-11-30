@@ -137,6 +137,7 @@ Use this check only when Requirements.md gives an explicit file path to a specif
 - Never use the level `Design` — differences between production code and design parts are checked by other audit agents.
 - Record the basis in a `**Spec basis:**` line directly after the finding's `**Location:**` line, in the form `**Spec basis:** Requirement - <spec file name>:<line(s)> - <reason why this specification part is a requirement>`. Write the level as exactly `Requirement`, because downstream consumers copy that word verbatim into a tag. Findings that do not rest on the specification carry no `**Spec basis:**` line.
 - Report only the test aspect of a requirement gap. Structure, interface, and logic aspects belong to other audit agents.
+- The `**Spec basis:**` line is required on every finding that rests on the specification, whatever the project template below says, because other agents read it. Where the template leaves the line out or lays it out differently, write it anyway, once, in the form given here.
 
 <CodebaseContext type="project">
 </CodebaseContext>
