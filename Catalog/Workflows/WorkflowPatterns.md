@@ -173,7 +173,7 @@ dispatcher ─────┼─ track-B → ...  ──→ merger (Waits For: a
 ```
 
 **Where it appears:**
-- `brownfield-pr-audit` — 4 audit types fan out, each producing partial PR response artifacts; `audit-response-merger` consolidates all into `PullRequestResponses.md`, and `pr-response-dedup` then reads the whole consolidated queue in one window to drop the duplicates the merger's scripts could not link
+- `brownfield-pr-audit` — 4 audit types fan out, each producing partial PR response artifacts; `audit-response-merger` consolidates all into `PullRequestResponses.md`, and `pr-response-dedup` then reads the whole consolidated queue in one window to drop duplicates
 - `product-comparison` — per-product research fans out across 9 dimensions; `topic-analyst` synthesizes per-dimension; `comparison-analyst` synthesizes across all dimensions
 - `kb-generation` — per-tier KB generation stages fan out in parallel; `knowledge-base-flag-sorter` consolidates all flags
 
@@ -198,7 +198,7 @@ producer-N ─→ partial-N.md (schema-conformant JSON)       scripts the rest
 ```
 
 **Where it appears:**
-- `brownfield-pr-audit` — `audit-to-pull-request` instances produce schema-conformant partial response queues; `audit-response-merger` scripts the consolidation. Because scripts only link candidates they can detect, a follow-up `pr-response-dedup` pass reads the (now single, reduced) queue in full for the semantic judgments scripting misses
+- `brownfield-pr-audit` — `audit-to-pull-request` instances produce schema-conformant partial response queues; `audit-response-merger` scripts the consolidation and makes no semantic judgment; the semantic step (which comments repeat each other) is left to `pr-response-dedup`, which reads the single consolidated queue in full
 
 **Critical dependency:** Both producer and consumer must be aware of the artifact format up front. The schema lives in a template artifact both sides read, not implicit in whatever the producer writes. Skipping this — letting producers freelance their output shape — forces the consumer back into per-file manual reading, defeating the pattern.
 
@@ -396,3 +396,4 @@ Most workflows combine multiple patterns. This section maps which patterns each 
 | 0.2 | 2026-10-03 | MOSAIC | Documented the nearest-preceding On Findings rule, deploy-added `Row` column and version bump on table edits |
 | 0.3 | 2026-11-04 | MOSAIC | Aligned with `brownfield-pr-audit` 4.1: Interface Bookends no longer implies a separate poster gate; Patterns 5 and 6 mention the `pr-response-dedup` pass |
 | 0.4 | 2026-11-30 | MOSAIC | Corrected the `brownfield-pr-audit` entry of Variant A: since 4.0 each stage runs one audit type, not four |
+| 0.5 | 2026-12-05 | MOSAIC | Aligned Patterns 5 and 6 with `brownfield-pr-audit` 4.5: the merger only consolidates; `pr-response-dedup` makes every same-point judgment |

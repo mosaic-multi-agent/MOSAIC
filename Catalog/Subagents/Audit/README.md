@@ -10,11 +10,11 @@ Audit agents perform deep, evidence-based analysis of existing code — evaluati
 
 | ID | Agent | Version | Description |
 |----|-------|---------|-------------|
-| 20 | [architecture-audit](./architecture-audit.md) | 4.1.0 | Audits existing system architecture for quality issues — layers, dependencies, component boundaries, and pattern adherence; revises its audit after a review |
-| 21 | [contracts-audit](./contracts-audit.md) | 4.1.0 | Audits existing interfaces, contracts, and data structures for quality issues with verbose findings; revises its audit after a review |
-| 22 | [implementation-audit](./implementation-audit.md) | 4.6.0 | Audits existing code quality — readability, correctness, security, and maintainability with verbose findings |
-| 23 | [tests-audit](./tests-audit.md) | 4.6.0 | Audits existing test quality — coverage, clarity, determinism, and edge case handling with verbose findings |
-| 32 | [audit-review](./audit-review.md) | 3.8.0 | Reviews audit findings for quality — evidence accuracy, false positives, severity ratings, and actionable recommendations — with a verdict for each finding |
+| 20 | [architecture-audit](./architecture-audit.md) | 4.2.0 | Audits existing system architecture for quality issues — layers, dependencies, component boundaries, and pattern adherence; revises its audit after a review |
+| 21 | [contracts-audit](./contracts-audit.md) | 4.2.0 | Audits existing interfaces, contracts, and data structures for quality issues with verbose findings; revises its audit after a review |
+| 22 | [implementation-audit](./implementation-audit.md) | 4.7.0 | Audits existing code quality — readability, correctness, security, and maintainability with verbose findings |
+| 23 | [tests-audit](./tests-audit.md) | 4.7.0 | Audits existing test quality — coverage, clarity, determinism, and edge case handling with verbose findings |
+| 32 | [audit-review](./audit-review.md) | 3.9.0 | Reviews audit findings for quality — evidence accuracy, false positives, severity ratings, and actionable recommendations — with a verdict for each finding |
 
 ## Audit vs Validation Distinction
 
@@ -49,3 +49,7 @@ Audit agents are typically orchestrated by:
 3. **AuditReview** (optional) — reviews an audit artifact and writes a verdict for each finding to a separate review artifact
 
 In staged mode, each audit agent invocation handles exactly one stage — enabling parallel execution across stages. Where a workflow loops on the review, ArchitectureAudit and ContractsAudit revise their own audit artifact from its verdicts — removing, changing, or defending findings, never adding new ones — and the revised artifact is reviewed again.
+
+## Maintaining the Auditors
+
+The four auditors carry one word-identical `### Audit Artifact Contract` subsection: the audit artifact parts other agents read, and the rules every audit follows (specification paths, binding user guidance, no claims about changes, continuing a stopped audit). Edit it in all four together. ArchitectureAudit and ContractsAudit also share their `### Revising After a Review` subsection word for word. Differences between auditors, such as which `**Spec basis:**` levels each uses, belong outside these subsections.
