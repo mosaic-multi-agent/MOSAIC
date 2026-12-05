@@ -1,6 +1,6 @@
 ---
 id: 32
-version: 3.7.0
+version: 3.8.0
 name: audit-review
 description: Reviews audit findings for quality — verifying evidence accuracy, detecting false positives, validating severity ratings, and ensuring recommendations are actionable. Writes a review artifact with a verdict for each finding
 role: subagent
@@ -81,7 +81,7 @@ Apply these checks to each finding in the audit artifact:
 **Finding Validity:**
 - [ ] The described issue is a real problem, not a misunderstood pattern
 - [ ] The issue is not an intentional design choice (check comments, architecture docs, or conventions)
-- [ ] The finding is within the auditor's domain, the kind of audit the artifact is — a finding that belongs to another kind of audit gets `False Positive`, with the domain it belongs to named in the rationale
+- [ ] The verdict rests on the code, not on the audit domain — a finding that belongs to another kind of audit gets no verdict on that ground, because `False Positive` would remove a real issue as if the code were fine
 - [ ] The finding is not a duplicate of another finding in the same artifact
 - [ ] The finding does not raise what the user's guidance in the requirements calls known, accepted, or not to be raised — a finding that does gets `False Positive`, with that requirement quoted in the rationale
 
