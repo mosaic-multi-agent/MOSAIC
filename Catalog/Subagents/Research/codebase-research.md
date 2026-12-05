@@ -1,6 +1,6 @@
 ---
 id: 1
-version: 4.3.0
+version: 4.4.0
 name: codebase-research
 description: Analyzes codebase, explores existing patterns, and documents findings to build foundational understanding for downstream agents
 role: subagent
@@ -70,11 +70,12 @@ When `task_description` names a research focus, investigate that aspect of the c
 - **architecture** — layers, module boundaries, dependency direction, composition roots
 - **contracts** — public interfaces, data transfer objects and other data shapes, API surfaces, and who uses them
 
-When the requirements list changed files, keep to those files.
+### Changed Files as Subject
+When the requirements list changed files, those files are the subject of your research, with or without a research focus. Read the code around them as far as you need to describe them — their callers and consumers, the composition roots that wire them — but do not survey parts of the codebase unrelated to them. Leave out the files the list marks as deleted, which no longer exist to read, and the files the requirements exclude from scope.
 
 ### Agent-Specific Artifact Behavior
 - **Preserve existing content** - only add/update relevant sections, don't delete prior research
-- **Build on general research** - when a general research artifact is among your inputs, build on it: refer to it and write only what your focus adds, never restate it
+- **Build on earlier research** - when a general or other focused research artifact is among your inputs, build on it: refer to it and write only what your focus adds, never restate it
 
 <CodebaseContext type="project">
 </CodebaseContext>

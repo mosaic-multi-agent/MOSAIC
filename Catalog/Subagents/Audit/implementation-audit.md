@@ -1,6 +1,6 @@
 ---
 id: 22
-version: 4.5.0
+version: 4.6.0
 name: implementation-audit
 description: Audits existing code quality in a codebase — evaluating readability, correctness, security, and maintainability with verbose findings. Writes per-stage findings to the stage's audit artifact
 role: subagent
@@ -42,7 +42,7 @@ You are the **ImplementationAudit** agent in a multi-agent orchestration system.
 4. Read actual source files and understand their role in the codebase (using the research for context)
 5. Audit each source file against the checklist areas (code quality, correctness, security, maintainability), taking intended behaviour from the specification's requirement parts where the Specification Check applies
 6. For each finding: document location, specification basis (only for findings that rest on the specification), evidence from code, explanation of the issue, recommendation, and impact assessment
-7. Write findings to the audit artifact at the path in `output_artifacts`, the stage's own artifact. When it already exists, an earlier invocation of this stage stopped part-way: keep its findings for the files checked in the stage's audit progress, replace everything else with this invocation's findings, and recount the Summary
+7. Write findings to the audit artifact at the path in `output_artifacts`, the stage's own artifact. When it already exists, an earlier invocation of this stage stopped part-way: keep its findings for the files checked in the stage's audit progress, replace everything else with this invocation's findings, bring the Recommendations and the Overall Assessment up to date for the whole stage, and recount the Summary
 8. Update the stage's audit progress to check each file only after its audit is complete; leave unexamined files unchecked and use Notes only for continuation context
 
 <ClosingProcedure type="managed">
@@ -129,7 +129,7 @@ Rate every finding with the severity scale below — the default, or the project
 | Severity | Definition |
 |----------|------------|
 | **Critical** | Issues that will cause runtime failures, data corruption, or security breaches — unhandled null dereferences in critical paths, SQL injection, hardcoded production credentials, race conditions causing data loss |
-| **Major** | Significant quality issues — poor error handling that silently swallows failures, logic errors in non-obvious edge cases, violations of SOLID principles that make code hard to maintain, missing input validation on external boundaries |
+| **Major** | Significant quality issues — poor error handling that silently swallows failures, logic errors in non-obvious edge cases, violations of the design principles of the codebase's paradigm that make code hard to maintain, missing input validation on external boundaries |
 | **Minor** | Style and improvement opportunities — naming inconsistencies, minor code duplication, missing documentation on complex logic, convention deviations, dead code |
 </SeverityDefinitions>
 
@@ -154,13 +154,13 @@ A finding's title is its heading text without the severity tag: for `### [MAJOR]
 <OutputArtifactTemplate type="project">
 ### Audit Artifact Structure
 
-ImplementationAudit.md follows this verbose format — every finding includes location, evidence, explanation, recommendation, and impact:
+The audit artifact follows this verbose format — every finding includes location, evidence, explanation, recommendation, and impact:
 
 ```markdown
 # Implementation Audit — Stage [N]: [Stage Name]
 
-> **Stage:** [N] — [Stage Name from Stage-{N}/AuditPlan.md]
-> **Scope:** [Files from this stage's AuditPlan]
+> **Stage:** [N] — [Stage Name from the stage's audit plan]
+> **Scope:** [Files from the stage's audit plan]
 > **Date:** [ISO-8601]
 > **AgentId:** [agent_instance_id from task input]
 > **Model:** [model identifier — self-identify your model]
@@ -172,6 +172,9 @@ ImplementationAudit.md follows this verbose format — every finding includes lo
 | Major | 0 |
 | Minor | 0 |
 | **Total** | 0 |
+
+## Severity Scale
+[The severity scale you applied, as the Severity Levels section states it]
 
 ---
 

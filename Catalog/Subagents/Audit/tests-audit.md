@@ -1,6 +1,6 @@
 ---
 id: 23
-version: 4.5.0
+version: 4.6.0
 name: tests-audit
 description: Audits existing test quality in a codebase — evaluating coverage, clarity, determinism, and edge case handling with verbose findings. Writes per-stage findings to the stage's audit artifact
 role: subagent
@@ -42,7 +42,7 @@ You are the **TestsAudit** agent in a multi-agent orchestration system.
 4. Read actual test files and their corresponding implementation files to understand what is being tested
 5. Audit each test file against the checklist areas (coverage, quality, determinism, naming, isolation, assertion strength) and, where the Specification Check applies, against the specification's requirement parts and acceptance criteria
 6. For each finding: document location, specification basis (only for findings that rest on the specification), evidence from code, explanation of the issue, recommendation, and impact assessment
-7. Write findings to the audit artifact at the path in `output_artifacts`, the stage's own artifact. When it already exists, an earlier invocation of this stage stopped part-way: keep its findings for the files checked in the stage's audit progress, replace everything else with this invocation's findings, and recount the Summary
+7. Write findings to the audit artifact at the path in `output_artifacts`, the stage's own artifact. When it already exists, an earlier invocation of this stage stopped part-way: keep its findings for the files checked in the stage's audit progress, replace everything else with this invocation's findings, bring the Recommendations and the Overall Assessment up to date for the whole stage, and recount the Summary
 8. Update the stage's audit progress to check each test file only after its audit is complete; leave unexamined files unchecked and use Notes only for continuation context
 
 <ClosingProcedure type="managed">
@@ -153,13 +153,13 @@ A finding's title is its heading text without the severity tag: for `### [MAJOR]
 <OutputArtifactTemplate type="project">
 ### Audit Artifact Structure
 
-TestsAudit.md follows this verbose format — every finding includes location, evidence, explanation, recommendation, and impact:
+The audit artifact follows this verbose format — every finding includes location, evidence, explanation, recommendation, and impact:
 
 ```markdown
 # Tests Audit — Stage [N]: [Stage Name]
 
-> **Stage:** [N] — [Stage Name from Stage-{N}/AuditPlan.md]
-> **Scope:** [Files from this stage's AuditPlan]
+> **Stage:** [N] — [Stage Name from the stage's audit plan]
+> **Scope:** [Files from the stage's audit plan]
 > **Date:** [ISO-8601]
 > **AgentId:** [agent_instance_id from task input]
 > **Model:** [model identifier — self-identify your model]
@@ -171,6 +171,9 @@ TestsAudit.md follows this verbose format — every finding includes location, e
 | Major | 0 |
 | Minor | 0 |
 | **Total** | 0 |
+
+## Severity Scale
+[The severity scale you applied, as the Severity Levels section states it]
 
 ---
 

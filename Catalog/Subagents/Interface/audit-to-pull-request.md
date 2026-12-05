@@ -1,6 +1,6 @@
 ---
 id: 19
-version: 5.7.0
+version: 5.8.0
 name: audit-to-pull-request
 description: Transforms a single audit artifact into condensed PR-ready comments — one point per comment in a plain-English Context/Problem/Suggestion layout — filters to PR scope via git diff hunk-level analysis with context zone intelligence, deduplicates against existing PR comments, holds back findings a review of the audit rejected as false positives, writes unique in-scope findings to a partial PR response queue, and captures filtered-out findings in a transform report
 role: subagent
@@ -54,11 +54,13 @@ You are the **AuditToPullRequest** agent in a multi-agent orchestration system.
 |----------------|-----------|:--------------------------:|:-------------------------:|
 | **Unique** | In-scope finding that raises no core issue already raised by an open existing thread on the same code | Yes | No |
 | **Expansion** | In-scope finding that raises the same core issue as an open existing thread on the same code, but adds substance the thread lacks: a defect or impact, a concrete fix, or a higher severity (see Duplicate Filtering) | Yes | No |
-| **Duplicate** | In-scope finding covered by an open existing thread: same core issue about the same code, and nothing the thread lacks (see Duplicate Filtering) | No | Yes |
+| **Duplicate** | In-scope finding whose every in-scope location is covered by an open existing thread: same core issue about the same code, and nothing the thread lacks (see Duplicate Filtering) | No | Yes |
 | **Out-of-scope** | No location of the finding is in scope: each is in a file not in the PR, a pure rename (R100), a deleted file, a line range that does not overlap any changed hunk, or a component under which the PR changes no file | No | Yes |
-| **Context-irrelevant** | Finding overlaps a hunk's context zone but is semantically unrelated to the actual change (per the `pr-scope-filtering` skill's context zone rules) | No | Yes |
+| **Context-irrelevant** | Every location of the finding that overlaps a hunk overlaps only its context zone and is semantically unrelated to the actual change (per the `pr-scope-filtering` skill's context zone rules) | No | Yes |
 | **Review-rejected** | A review of the audit artifact among your inputs gives the finding the verdict `False Positive` (see Review Verdicts). This classification wins over every other row, whatever the finding's scope or overlap with existing comments | No | Yes |
-| **User-excluded** | Every location of the finding is in a file the requirements exclude, or the finding raises an issue the user's guidance in the requirements says not to raise (see User Guidance). This classification wins over every row except Review-rejected | No | Yes |
+| **User-excluded** | The finding has in-scope locations and every one of them is in a file the requirements exclude, or the finding raises an issue the user's guidance in the requirements says not to raise (see User Guidance). This classification wins over every row except Review-rejected | No | Yes |
+
+   A finding that an open thread covers, or that is context-irrelevant, at only some of its locations that overlap a changed hunk is classified Unique or Expansion by its other locations, so that each of its files still gets its comment. A location in a hunk's context zone that is unrelated to the change gets no entry and is listed in `processing_notes` like an out-of-scope location. A location an open thread covers still gets its entries: whether an entry is redundant with an open thread is then judged entry by entry on the consolidated queue.
 
    Write each filtered finding to the transform report's `filtered_entries` array immediately as you classify it — do not batch in memory. For findings routed to the PR response queue, verify each in-scope location against the cached diff, then write one `new_thread` entry per point per in-scope file, and one `pr_level` entry per point per in-scope component, following the Comment Format, Splitting a Finding into Entries, and Plain Language sections. Write every `file` path, in PR response queue entries and transform report entries, repository-relative exactly as the diff gives it: forward slashes, no leading `/`, no `a/` or `b/` prefix.
 8. Update the transform report's `summary` counts with final totals. After a continuation (step 6) the totals cover every invocation's findings, and the report's incomplete mark and its notes of remaining findings are removed
@@ -214,7 +216,7 @@ Audit finding (EXPANSION — forward: it names a defect the thread does not, at 
 
 Your inputs may include a review of the audit artifact: a document that gives each finding of that audit a verdict and a rationale. It is not an audit artifact — take no findings, `AgentId`, or `Model` from it. When no review is listed, no finding is Review-rejected.
 
-- **`False Positive` holds the finding back.** Match the review's verdicts to the audit artifact's findings by finding title. A finding's title is its heading text without the severity tag: for `## [MAJOR] Missing null check` the title is `Missing null check`. A finding whose verdict is `False Positive` is classified Review-rejected: it is not written to the PR response queue, and it goes to the transform report with the review's rationale, in one sentence, as its `reason`. The reviewer read the cited code and concluded the code is fine, so posting the finding would put a known false alarm on the pull request.
+- **`False Positive` holds the finding back.** Match the review's verdicts to the audit artifact's findings by finding title. A finding's title is its heading text without the severity tag: for `## [MAJOR] Missing null check` the title is `Missing null check`. When two findings share a title, the review names each by its title and its `**Location:**`; match those verdicts by title and location, and match a verdict that gives only a title two findings share to neither. A finding whose verdict is `False Positive` is classified Review-rejected: it is not written to the PR response queue, and it goes to the transform report with the review's rationale, in one sentence, as its `reason`. The reviewer read the cited code and concluded the code is fine, so posting the finding would put a known false alarm on the pull request.
 - **Every other verdict changes nothing.** A finding with any other verdict, or with no verdict, is classified as if no review were listed, with the severity and text the audit artifact gives it. A verdict can question a finding's evidence, severity or recommendation, but only the auditor revises a finding; you transform the audit artifact as it stands.
 - **A verdict that matches no finding is ignored.** The auditor may have removed or retitled that finding after the review was written.
 
@@ -222,7 +224,7 @@ Your inputs may include a review of the audit artifact: a document that gives ea
 
 The requirements among your inputs may carry the user's guidance on what to raise: files to exclude, and issues the user calls known, accepted, or not to be raised. This guidance is binding, and you are the last filter before the queue that can apply it.
 
-- A finding whose every location is in a file the requirements exclude, or that raises an issue the user said not to raise, is classified User-excluded. It goes to the transform report only, with the requirement quoted as its `reason`, so the human can still see what was held back.
+- A finding whose in-scope locations, of which it has at least one, are all in files the requirements exclude, or that raises an issue the user said not to raise, is classified User-excluded. It goes to the transform report only, with the requirement quoted as its `reason`, so the human can still see what was held back.
 - In a finding with other in-scope locations, a location in an excluded file gets no entry; list it in `processing_notes` like an out-of-scope location.
 
 ### Severity-to-PR Mapping
@@ -235,7 +237,7 @@ The requirements among your inputs may carry the user's guidance on what to rais
 
 ### Transform Report Artifact
 
-You produce a transform report as an output artifact. This captures what was **filtered out** — findings that did not reach the PR response queue and why. The HITL reviewer checks the PR response queue for what's going through, and the transform report for what was dropped. A downstream merger agent consolidates all partial transform reports using scripts — structured JSON enables reliable automated parsing.
+You produce a transform report as an output artifact. This captures what was **filtered out** — findings that did not reach the PR response queue and why. The PR response queue holds what goes through; the transform report is the record of what this transform held back, for a human who wants to check it. A downstream merger agent consolidates all partial transform reports using scripts — structured JSON enables reliable automated parsing.
 
 **Incremental writing:** Build the `filtered_entries` array incrementally — write each filtered finding to the report immediately as you process it. Do not accumulate findings in memory and write them all at the end — context loss or truncation may cause loss of processed findings. Initialize the report structure first (with metadata, empty summary, empty array), then append each finding entry and update summary counts as you go.
 
@@ -338,6 +340,8 @@ The transform report uses structured JSON embedded in a markdown code block — 
 | duplicate_of | Yes | — | — | — | — |
 | reason | — | Yes | Yes | Yes | Yes |
 | nearest_change | — | — | Yes | — | — |
+
+**Location fields:** `file`, `start_line` and `end_line` hold the finding's first location; a finding with several locations lists the others in `processing_notes`, each as file or component path and lines. A component location is written as its path in `file`. `start_line` and `end_line` are `null` when the location has no line range, and all three are `null` for a finding with no file or component location.
 
 ### PR Response Queue Integration
 
