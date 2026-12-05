@@ -1,6 +1,6 @@
 ---
 name: git-read-commands
-version: 1.0.0
+version: 1.0.1
 description: Safe, read-only git commands for AI agents. Covers remote refs, staleness detection, diff/log/show commands, rename handling, and pitfalls. Use for any git-based analysis (PR audits, code reviews, branch comparisons). NOT FOR write operations (commit, push, merge, rebase, checkout, reset).
 ---
 
@@ -16,11 +16,11 @@ description: Safe, read-only git commands for AI agents. Covers remote refs, sta
 
 Local branches are snapshots from the last pull/checkout. They silently diverge from the remote.
 
-**Observed impact:** Local `integration` (stale) showed 773 files / 89K insertions. Remote `origin/integration` showed 398 files / 44K insertions — nearly 2× false scope.
+**Observed impact:** A stale local target branch showed roughly twice as many changed files and insertions as its remote-tracking ref — nearly 2× false scope.
 
-```bash
+```text
 # WRONG                                    # CORRECT
-git diff integration...PBI/Feature         git diff origin/integration...origin/PBI/Feature
+git diff main...feature/x                  git diff origin/main...origin/feature/x
 ```
 
 Applies to all ref-taking commands: `diff`, `log`, `merge-base`, `show`, etc.
@@ -31,9 +31,9 @@ Applies to all ref-taking commands: `diff`, `log`, `merge-base`, `show`, etc.
 
 Run before any analysis:
 
-```bash
+```text
 # 0. Detect CWD vs repo root offset
-git rev-parse --show-prefix      # non-empty (e.g. "TestTool/") = you're in a subdirectory
+git rev-parse --show-prefix      # non-empty (e.g. "subdir/") = you're in a subdirectory
 
 # 1. Verify remote refs exist
 git rev-parse --verify origin/<target>
@@ -53,11 +53,11 @@ git fetch origin                 # or: git fetch origin <branch1> <branch2>
 
 When CWD is a subdirectory of the repo root, git commands use **different path formats**. Silent empty results or cryptic errors — never obvious failures.
 
-```bash
-PREFIX=$(git rev-parse --show-prefix)   # e.g. "TestTool/"
+```text
+git rev-parse --show-prefix      # prints the prefix, e.g. "subdir/"
 ```
 
-If `PREFIX` is non-empty, consult this table:
+If the prefix is non-empty, consult this table:
 
 | Command | Input `-- <path>` | Output paths | `<ref>:<path>` |
 |---------|-------------------|--------------|-----------------|
@@ -67,10 +67,8 @@ If `PREFIX` is non-empty, consult this table:
 | `git show` | N/A | N/A | **Repo-root-relative** |
 
 **Conversions:**
-```bash
-# CWD-relative → repo-root (for git show):   "${PREFIX}${CWD_PATH}"
-# Repo-root → CWD-relative (for -- <path>):  "${REPO_PATH#$PREFIX}"
-```
+- CWD-relative → repo-root-relative (for `git show`): prepend the prefix to the path.
+- Repo-root-relative → CWD-relative (for `-- <path>`): strip the prefix from the start of the path.
 
 ---
 
@@ -80,7 +78,7 @@ All commands below are read-only.
 
 ### git diff — Comparing Branches
 
-```bash
+```text
 # Three-dot (always use for PRs) — changes on <source> since divergence from <target>
 git diff origin/<target>...origin/<source>
 
@@ -104,10 +102,10 @@ Two-dot and three-dot are identical when target hasn't diverged since source bra
 
 Without `-M`, renames appear as delete+add — all lines look "new." Always use it.
 
-```bash
+```text
 git diff -M --name-status origin/<target>...origin/<source>
-# R088  old/path/File.cs  new/path/File.cs
-# R100  old/path/Pure.cs  new/path/Pure.cs  (100% = pure rename)
+# R088  old/path/a.ext  new/path/a.ext
+# R100  old/path/b.ext  new/path/b.ext  (100% = pure rename)
 ```
 
 **Per-file `-- <path>` silently fails for renamed files** — returns empty, no error. The file didn't exist at the merge-base under the new path.
@@ -116,7 +114,7 @@ git diff -M --name-status origin/<target>...origin/<source>
 
 ### git log — Commit History
 
-```bash
+```text
 git log --oneline origin/<target>...origin/<source>              # PR commits
 git log --oneline --stat origin/<target>...origin/<source>       # with file summary
 git log --oneline origin/<target>...origin/<source> -- <path>    # specific file
@@ -124,21 +122,21 @@ git log --oneline origin/<target>...origin/<source> -- <path>    # specific file
 
 ### git show — File at Specific Ref
 
-```bash
-git show origin/<branch>:"path/to/File.cs"
-git show abc1234:"path/to/File.cs"
+```text
+git show origin/<branch>:"path/to/file.ext"
+git show abc1234:"path/to/file.ext"
 ```
 
 ### git merge-base — Common Ancestor
 
-```bash
+```text
 git merge-base origin/<target> origin/<source>
 # If result == origin/<target>, then two-dot and three-dot diffs are identical
 ```
 
 ### git rev-parse / git branch
 
-```bash
+```text
 git rev-parse origin/<branch>                 # resolve to commit hash
 git rev-parse --verify origin/<branch>        # verify ref exists (exit code 0 = valid)
 git branch -r                                 # list remote branches
@@ -149,16 +147,18 @@ git branch -a -v                              # all branches with last commit
 
 ## PR Analysis Pattern
 
-```bash
+```text
 git fetch origin
 git rev-parse --verify origin/<target>
 git rev-parse --verify origin/<source>
 git diff -M --name-status origin/<target>...origin/<source>    # file list
-git diff -M origin/<target>...origin/<source>                  # full diff (cache this)
+git diff -M origin/<target>...origin/<source>                  # full diff
 ```
 
-For non-renamed files, per-file diff works: `git diff origin/<target>...origin/<source> -- "path/to/File.cs"`
-For renamed files, search the cached full `-M` diff by `rename to <path>`.
+Fetch the full diff once and reuse that output; do not re-run it per file.
+
+For non-renamed files, per-file diff works: `git diff origin/<target>...origin/<source> -- "path/to/file.ext"`
+For renamed files, search that full `-M` diff output by `rename to <path>`.
 
 ---
 
@@ -166,7 +166,7 @@ For renamed files, search the cached full `-M` diff by `rename to <path>`.
 
 | Anti-Pattern | Consequence | Fix |
 |-------------|-------------|-----|
-| `git diff integration...feature` (bare branch) | Stale → wrong diff | Use `origin/` refs |
+| `git diff main...feature/x` (bare branch) | Stale → wrong diff | Use `origin/` refs |
 | Two-dot for PR scope | Includes both-branch changes | Three-dot (`...`) |
 | `-- <path>` on renamed file | Silent empty output | Full `-M` diff, search sections |
 | Missing `-M` flag | Renames appear as delete+add | Always use `-M` |

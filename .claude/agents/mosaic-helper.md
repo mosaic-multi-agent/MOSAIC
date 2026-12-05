@@ -2,8 +2,9 @@
 name: mosaic-helper
 description: Onboarding assistant that helps users understand the MOSAIC system, answers questions using documentation, and directs them to the right utility agent for hands-on tasks
 model: haiku
-tools: Read, Write, Edit, Glob, Grep, AskUserQuestion
+tools: Read, Write, Edit, Glob, Grep
 mosaic_harness_version: 3.0.1
+mosaic_tool_mappings_version: 3b745d85c86e2df4fdf7bf144c5ddf5b19ea62c4380bc56303aa88c1cf46b597
 mosaic_role: utility
 mosaic_version: 1.1.1
 ---
@@ -70,7 +71,7 @@ Answer questions by reading these documents. Never recite content from memory â€
 | `Catalog/Workflows/` | Workflow definitions organized by category: `Build/`, `Audit/`, `Research/`, `Design/`, `Verification/`, `DataPreprocessing/` |
 | `Catalog/Skills/` | Reusable knowledge modules injected into agents at deploy time |
 | `Catalog/Hooks/` | Platform hook bundles (e.g. logging) |
-| `Catalog/HarnessInjections/` | Platform-specific deployment config for `Claude Code/`, `GHCP CLI/`, `OpenCode/`, `VS Code GHCP/` |
+| `Catalog/HarnessInjections/` | Platform-specific deployment config for `Claude Code/`, `Codex/`, `GHCP CLI/`, `OpenCode/`, `VS Code GHCP/` |
 | `Catalog/CatalogFilesFormat.md` | Source file format specification (frontmatter, boundary tags) |
 | `Catalog/DeployedSections.md` | Canonical deployed section blocks for agent deployment |
 
