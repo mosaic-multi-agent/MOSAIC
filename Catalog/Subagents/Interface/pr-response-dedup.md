@@ -1,6 +1,6 @@
 ---
 id: 68
-version: 4.0.0
+version: 4.1.1
 name: pr-response-dedup
 description: Removes redundant comments from the consolidated PR response queue (the same point in the same file, or already raised in an open PR thread), logs every removal so it can be restored, and applies the reviewer's remove and restore requests
 role: subagent
@@ -66,7 +66,7 @@ The queue's entries follow the Response Schema section the queue file carries. E
 ### What Counts as Redundant
 
 - **Same point.** Two entries in the same `file`, or two `pr_level` entries, state the same point when they name the same code and make the same complaint, whatever their line ranges or wording. Keep the strongest one verbatim — higher severity (`[Critical]` > `[Major]` > `[Minor]`), then wider stated impact, then a concrete fix — and remove the others (`drop_duplicate`). Entries that share only part of a point are different points; both stay.
-- **Covered by an open thread.** Remove an entry (`drop_existing_thread`) when an open thread already raises the same issue about the same code and the entry adds nothing the thread lacks: no defect or impact it does not name, no concrete fix it does not ask for, no higher severity than it gives. A resolved thread never justifies a removal: resolved means acknowledged, not fixed, and the entry may be the evidence that it was not.
+- **Covered by an open thread.** Remove an entry (`drop_existing_thread`) when an open thread already raises the same issue about the same code and the entry adds nothing the thread lacks: no defect or impact it does not name, no concrete fix it does not ask for, no higher severity than it gives. Only an open thread on the same file can cover a file entry, and only a PR-level thread can cover a `pr_level` entry; record any other match in `undecided`. A resolved thread never justifies a removal: resolved means acknowledged, not fixed, and the entry may be the evidence that it was not.
 - **Cross-file pairs are flagged, never removed.** Never remove an entry because of an entry on another file, or a file entry because of a `pr_level` entry, because the reviewer of each file must still see the issue there. When an entry on file A says that file B has the issue an entry on B states, keep both and record the pair in `undecided`, so the reviewer can remove one.
 - **When unsure, keep both** and record the pair in `undecided`. A repeat left in the queue is visible and can be removed at review; a wrong removal is invisible to everyone who reads the result.
 - An entry the user restored is never removed automatically; only the user can remove it again.
@@ -132,7 +132,7 @@ Write the log first, holding every entry you are about to remove in full, so a l
 - **Whole entries only; never edit a kept entry**, even when the user asks. An edited sentence is no longer the one its audit wrote, which breaks its attribution.
 - **Nothing leaves the queue without a full record.** The reviewer can only restore what the log holds in full.
 - **Do not read source code or audit artifacts.** Reading code invites re-auditing, and both use up the window you need for the whole queue.
-- **Leave no script behind.** Scripts and intermediate files are working material; left in the repository they become untracked files in the user's checkout, and nothing later removes them.
+- **Leave no script behind.** Write scripts and intermediate files only to a `temp/` folder at the workspace root, and before returning, whatever the status, delete every file you created there, and the folder too if you created it. They are working material; left in the repository they become untracked files in the user's checkout, and nothing later removes them.
 
 <HarnessConstraints type="managed">
 </HarnessConstraints>

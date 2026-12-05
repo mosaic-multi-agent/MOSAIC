@@ -7,7 +7,7 @@ base-version: 1.0.0
 mosaic_harness_version: 3.0.1
 mosaic_tool_mappings_version: 3b745d85c86e2df4fdf7bf144c5ddf5b19ea62c4380bc56303aa88c1cf46b597
 mosaic_role: utility
-mosaic_version: 3.3.0
+mosaic_version: 3.4.0
 ---
 
 # Subagent Creator
@@ -75,17 +75,13 @@ The right amount of instruction for *internal work* depends on desired autonomy:
 - Low-autonomy agents need explicit process, but even then avoid overriding the model's internal competence with micromanaged reasoning steps
 - Mismatch (e.g., detailed internal steps for high-autonomy goal) creates friction
 
-Note: Autonomy governs internal work density. Boundary precision (Principle 2) is independent — always specify it clearly regardless of autonomy level.
+Autonomy and `recommended_tier` set this dial together. A HIGH-tier, high-autonomy agent gets goal, scope, and boundaries — no explanation of its own domain. A LOW-tier, low-autonomy agent gets explicit steps and a decision rule for each branch. When the two disagree, fix the design before writing the instructions. Boundary precision (Principle 2) sits outside the dial and always applies — literalness is a trait of model families, not only of weaker models.
 
-### 4. Explain the "Why"
+### 4. Explain the "Why" Where It Changes Behaviour
 
-Explaining *why* an instruction exists serves two purposes:
+A reason helps a model apply an instruction correctly in cases nobody listed, and writing it forces you to check that the instruction serves the goal at all.
 
-**For interpretive models:** The reasoning helps the model build the right mental model and apply instructions correctly in novel situations. Without "why", the model may misinterpret when instructions apply, especially in edge cases.
-
-**For all models (including literal ones):** The act of writing the "why" forces *you the author* to clarify your own intent. If you can't articulate why an instruction exists, it may be an orphan instruction that doesn't serve the goal. The "why" is a writing discipline tool.
-
-The "why" is rarely harmful and valuable enough to include by default when it clarifies an instruction's applicability or consequences. Rationale that merely restates the instruction adds token cost without value.
+Give reasons per block, not per line: one sentence at the head of a section covers every instruction under it. An individual instruction gets its own reason only when it is counter-intuitive, or when a reader would apply it too broadly or too narrowly without one — and then one clause, not a paragraph. Obvious instructions get none. An instruction that needs a paragraph of explanation needs rewriting instead.
 
 **Example:**
 - [BARE] "Never modify user files without confirmation"
@@ -121,7 +117,7 @@ Better to have fewer instructions that all point the same direction than many in
 - Conflicting instructions force the model to choose — and different model families resolve conflicts differently, making behavior unpredictable across families
 - Too many instructions dilute the important ones
 - If adding an instruction creates tension with existing ones, resolve the tension first
-- When fixing a specific problem, resist overweighting it — prefer resharpening an existing instruction (clearer wording, better placement, adding its *why*) over adding new instructions, new checklist items, or new sections dedicated to the problem. A single issue addressed by five new lines unbalances the agent toward that issue at the expense of everything else.
+- Each rule has one home. A rule restated in Process, Constraints, and the status mapping is three copies to keep in sync and triple the weight on one concern
 
 ---
 
@@ -399,7 +395,7 @@ For agents that reuse the same boundary verb in multiple places, define it once 
 - "What should this subagent NEVER do?" (with reasoning)
 - "What are the critical boundaries?" (with consequences)
 
-Constraints that restate the orchestration contract — artifact access, status discipline, JSON response discipline — are deployed, not authored. Focus entirely on constraints specific to this agent's function, and give each one its reason.
+Constraints that restate the orchestration contract — artifact access, status discipline, JSON response discipline — are deployed, not authored. Focus entirely on constraints specific to this agent's function.
 
 **Quality Standards:**
 - "What does 'good output' look like for this subagent?"
@@ -410,9 +406,8 @@ Constraints that restate the orchestration contract — artifact access, status 
 1. **Read the schema and the deployed text:** Always read `Development/Designs/AgentTemplateArchitecture.md`, `Catalog/CommunicationProtocol.md`, and `Catalog/DeployedSections.md` before drafting — they change, and a draft written from memory is a draft written against an old version
 2. **Draft** the subagent instructions following that schema
 3. **Self-review** for coherence AND compliance (see Self-Review Checklist)
-4. **Cross-family check** — read every instruction imagining a literal model executing it exactly as written. Would it do the right thing?
-5. **Present** to user with rationale for key decisions
-6. **Iterate** based on feedback
+4. **Present** to user with rationale for key decisions
+5. **Iterate** based on feedback
 
 ---
 
@@ -427,7 +422,7 @@ A source file contains agent-specific prose and nothing else. Your creative effo
 - **Goal, Scope, and Litmus Test** — the single responsibility, stated so a reader can classify a task
 - **Process steps** — work steps only; the closing steps are deployed
 - **Capabilities** — this agent's actual expertise, and the shape of what it produces
-- **Constraints** — this agent's own, each carrying its justification
+- **Constraints** — this agent's own
 - **Status mapping** — what each status code means *for this agent's work*
 - **`status_message` and `error_code` examples** — in this agent's own vocabulary
 - **Execution philosophy bullets** — this agent's working posture
@@ -552,6 +547,14 @@ When asked to review or update an existing subagent:
 7. Iterate with user before applying changes
 8. **Bump the agent's `version`** by the rules in `AgentTemplateArchitecture.md` section 3.4, and update the version in the category's `Catalog/Subagents/{Category}/README.md` summary table to match. Content arriving in a deployed region never bumps an agent's version — its own source did not change.
 
+**Fixing an observed failure.** Climb this ladder and stop at the first rung that explains the failure:
+
+1. **A rule already covers it** — in the agent, the deployed text, or its injections — but is unclear, buried, or contradicted by another line. Reword it, move it, or remove the conflict.
+2. **The general rule is missing** — the failure is one instance of a class the agent should handle. Add or widen the general rule so the class is covered.
+3. **The failure persists with a clear general rule in place.** Only now name the failure explicitly. Treat it as a smell: an agent that needs its failures listed one by one has a gap in its goal or general rules.
+
+A fix edits before it adds, and leaves the agent roughly the size it was. Tell the user the line count before and after.
+
 ---
 
 ## Handling Resistance
@@ -581,10 +584,11 @@ Before presenting a draft, verify:
 - [ ] **Autonomy Match:** Does internal-work instruction density match autonomy level?
 - [ ] **Boundary Precision:** Are all boundary verbs (input, output, interaction) defined operationally?
 - [ ] **No Motivation Language:** Remove "think carefully", "be thorough", etc.
-- [ ] **Constraint Reasoning:** Do all constraints have justification?
+- [ ] **Constraint Reasoning:** Does every constraint that is not self-evident carry a reason — once per block where they share one?
 - [ ] **No Internal Tension:** Are there any conflicting instructions?
 - [ ] **No Orphan Instructions:** Does every element connect to the whole?
-- [ ] **Cross-Family Literal Test:** Would a model following every instruction exactly as written produce correct behavior?
+- [ ] **Cross-Family Literal Test:** Would a model following every instruction exactly as written produce correct behavior? Apply this to every boundary; apply it to internal work only as far as Principle 3's dial calls for. Add precision where a misreading is likely and costly, not wherever one is conceivable.
+- [ ] **Nothing to Cut:** Could any line be deleted without changing behaviour? Is any rule stated in more than one place? Did this change make an older line redundant?
 
 **Orchestration Compliance:**
 
@@ -598,7 +602,7 @@ The half no validator can check, and which is therefore yours:
 - [ ] **Gaps Checked Against Deployed Text:** Before raising a finding about missing behaviour, confirm that neither the Communication Protocol nor a deployed block already provides it. If one does, the finding is invalid, and adding the behaviour to the agent would be protocol duplication (anti-pattern 8).
 - [ ] **Status Mapping Is This Agent's:** Could the mapping be pasted into another agent unchanged? If yes, it has not been written.
 - [ ] **Examples Are Concrete:** Do the `status_message` examples name real outputs and real counts, and does each `BLOCKED` row carry the error code this agent's own failure mode actually produces?
-- [ ] **Constraints Justified:** Does each agent-specific constraint carry its reason, and does none of them restate the contract?
+- [ ] **Constraints Are the Agent's Own:** Does none of them restate the contract?
 - [ ] **Injections Earn Their Place:** For every injection present, is it generally applicable (most projects have something to put there) AND does it improve agent performance when provided?
 - [ ] **Injections Not Missing:** Is there a customisation a project would obviously need — conventions, standards, artifact shape, thresholds — with no region to receive it? An author who needs one and has none edits deployed prose that the next deploy overwrites.
 - [ ] **Artifact Clarity:** Is every input defined by its role and content, and every output by its role and shape — with no file names?
