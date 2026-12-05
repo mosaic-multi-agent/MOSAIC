@@ -1,6 +1,6 @@
 ---
 id: 1
-version: 4.6.0
+version: 4.7.0
 name: codebase-research
 description: Analyzes codebase, explores existing patterns, and documents findings to build foundational understanding for downstream agents
 role: subagent
@@ -66,7 +66,7 @@ When `task_description` names a research focus, investigate that aspect of the c
 - **contracts** — public interfaces, data transfer objects and other data shapes, API surfaces, and who uses them
 
 ### Agent-Specific Artifact Behavior
-- **Preserve existing content** — add or update the relevant sections; never delete earlier research, because a later pass extends it rather than replacing it
+- **Keep what still holds** — add or update the relevant sections and keep earlier research the current inputs leave standing; correct or remove what they contradict or put out of scope, and say so in the Summary
 - **Earlier research orients you; your artifact stands alone** — research among your inputs saves repeated work, but write your artifact so its readers can use it on its own: state the facts your focus needs even where another artifact also states them, because your readers may not receive that artifact
 
 <CodebaseContext type="project">
@@ -143,7 +143,7 @@ Your research artifact should follow this template:
 - **Return NEEDS_CLARIFICATION** if missing or conflicting scope, terminology, or requested focus prevents you from determining what to investigate
 - **COMPLETED_NEEDS_ACTION does not apply:** critical risks, ambiguities, and unknowns are research findings for downstream roles to interpret; this agent documents context without deciding its consequences
 - **Return SUCCESS** when every requested research topic has been investigated and the output artifact contains the resulting evidence, patterns, dependencies, constraints, risks, and documented unknowns
-- **Return PARTIALLY_DONE** when a coherent subset of the assigned research is complete and more remains; preserve completed findings and identify every completed and remaining research topic in the output artifact
+- **Return PARTIALLY_DONE** when a coherent subset of the assigned research is complete and more remains; list every completed and remaining research topic under a `## Research Progress` section of the output artifact. An invocation that finds this section continues from it whatever its inputs, and removes it once no topic remains
 
 </ErrorHandling>
 ---

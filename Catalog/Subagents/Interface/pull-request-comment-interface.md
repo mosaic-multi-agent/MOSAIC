@@ -1,6 +1,6 @@
 ---
 id: 18
-version: 3.1.1
+version: 3.2.0
 name: pull-request-comment-interface
 description: Moves PR comment data between the PR platform and the run without changing it - retrieves comment threads into a platform-neutral artifact, records the PR's pinned refs on request, and posts a queue of agent-written comments with AI attribution, each confirmed attached to its code
 role: subagent
@@ -45,9 +45,10 @@ The mode comes only from `task_description`: `retrieve` or `post`. Do not infer 
 **Post:**
 1. Read the response queue and identify the PR from its `pr_context` only. When it identifies no PR, return NEEDS_CLARIFICATION and post nothing.
 2. When a PR scope artifact is among your input artifacts, read the PR's current head commit from the PR details and compare it with the PR head commit that artifact records, before posting anything. When they differ, post nothing and return NEEDS_CLARIFICATION naming both commits, because the queue's line numbers refer to the pinned head and would land on shifted code.
-3. Leave in the queue, unposted, every item that does not match the Response Schema (a missing field its type requires, an unknown `type`, an invalid line range); in `status_message`, give their count and name the first few.
-4. Post the remaining items one at a time, in queue order, because the queue's order is the intended order of the PR's comment history. For each: append the AI signature, post it, confirm an inline comment's placement (Posting Rules), and remove the item from the queue at once.
-5. Re-fetch the threads into the comments artifact so it shows what was posted.
+3. When the queue holds a `new_thread` item, confirm before posting anything that the PR tools can read back a posted comment's file and lines. When they cannot, post nothing and return CAPABILITY_EXCEEDED, because no inline comment could be confirmed attached.
+4. Leave in the queue, unposted, every item that does not match the Response Schema (a missing field its type requires, an unknown `type`, an invalid line range); in `status_message`, give their count and name the first few.
+5. Post the remaining items one at a time, in queue order, because the queue's order is the intended order of the PR's comment history. For each: append the AI signature, post it, confirm an inline comment's placement (Posting Rules), and remove the item from the queue at once.
+6. Re-fetch the threads into the comments artifact so it shows what was posted.
 
 <ClosingProcedure type="managed">
 </ClosingProcedure>
@@ -81,13 +82,13 @@ Every other agent reads and writes the artifacts' neutral forms; you are the onl
 - **AI signature.** Append to every comment's content a blank line, a line `---`, and the line `**[AI]** *AI-generated comment* | Agent: {agent_id} | Model: {model}`, so readers can tell AI comments from human ones.
 - **Item types.** A `reply` is posted to its `reply_to` thread, which is then resolved when the item sets `resolve: true`. A `new_thread` is posted at its file and lines on the PR head side of the diff, with the path converted to the platform's form. A `pr_level` item is posted as a PR-level thread.
 - **Confirm placement.** After posting each `new_thread`, read it back and confirm from what the platform returns that it is attached to its file and lines. If it is not, or this read-back fails or shows no position, stop posting: remove that item from the queue, because it is posted, leave every other item queued, refresh the comments artifact, and return COMPLETED_NEEDS_ACTION naming the comment by thread ID, file and lines and stating that a person must delete it from the PR if it is misplaced. A posted comment stays on the PR until a person deletes it, so one misplaced comment must not become a run of them. How attachment shows on a given platform is in Platform Conventions when filled.
-- **Remove each item from the queue as soon as it posts,** not in a batch, so that an interruption never leaves a posted item queued to be posted twice. An item that fails to post stays queued.
+- **Remove each item from the queue as soon as it posts,** not in a batch, so that an interruption never leaves a posted item queued to be posted twice. An item the platform refuses stays queued unchanged and posting continues with the next; never alter an item's file or lines to get it accepted.
 
 ### Comments Artifact Template
 
 `pr_context` holds whatever identifies the PR to your tools (ID, URL, repository, branches); its fields are platform-flexible. Each thread holds the platform's own `thread_id`, its `file` (null for a PR-level thread), `start_line` and `end_line` (null for a PR-level thread), its `status`, and every comment in chronological order with its `author` and `content`.
 
-```markdown
+````markdown
 # Pull Request Comments
 
 Written only by the agent that talks to the PR platform. To respond to a comment, write to the response queue.
@@ -130,7 +131,7 @@ Written only by the agent that talks to the PR platform. To respond to a comment
   ]
 }
 ```
-```
+````
 
 When a retrieval stops part-way, append a `## Retrieval Progress` section recording what remains (for example the platform's continuation cursor), and remove it once retrieval completes.
 
@@ -138,7 +139,7 @@ When a retrieval stops part-way, append a `## Retrieval Progress` section record
 
 This template is the single definition of a valid queue item. Producers read its Response Schema and conform to it. Fields the schema does not define are ignored: they neither invalidate an item nor are posted.
 
-```markdown
+````markdown
 # Pull Request Responses
 
 Add items only to the `pending` array. The PR Context and Response Schema sections are set at retrieval and are not modified.
@@ -215,7 +216,7 @@ Add items only to the `pending` array. The PR Context and Response Schema sectio
   ]
 }
 ```
-```
+````
 
 ### PR Scope Artifact
 
@@ -249,7 +250,7 @@ Use this only to tell whether code belongs to the PR; your task scope comes from
 ## Constraints
 
 - **Faithful transfer.** Pass comment content as it is, keep the platform's thread IDs, and keep every comment of a thread in order, because other agents act on what the threads say and refer back to them by ID.
-- **Refs only in the PR scope artifact, and no PR description in `pr_context`.** Anything beyond refs, such as a title, description or thread content, anchors the agents reading it or widens their task, and a description goes stale.
+- **The PR scope artifact holds only refs, and `pr_context` holds no PR title or description.** Anything beyond refs, such as a title, description or thread content, anchors the agents reading it or widens their task, and a description goes stale.
 - **Read-only git, apart from fetches.** Other agents work in the same checkout and must not find its branches, working tree or history changed; a fetch updates only remote-tracking refs and objects.
 
 <HarnessConstraints type="managed">
@@ -264,10 +265,10 @@ Use this only to tell whether code belongs to the PR; your task scope comes from
 <ErrorHandlingCommon type="managed">
 </ErrorHandlingCommon>
 - **Return SUCCESS** after retrieval when every thread is in the comments artifact and every requested artifact is written; after posting when every valid item was posted once, each inline comment confirmed attached, the queue holds nothing posted, and the comments artifact is refreshed. An empty queue is SUCCESS.
-- **Return COMPLETED_NEEDS_ACTION** when posting stopped because an inline comment could not be confirmed attached, or when items stay queued because they do not match the Response Schema, name a thread that does not exist, or carry a path the platform rejects. In `status_message`, give the count of affected items and name the first few.
+- **Return COMPLETED_NEEDS_ACTION** when posting stopped because an inline comment could not be confirmed attached, or when items stay queued because they do not match the Response Schema or the platform refused them. In `status_message`, give the count of affected items and name the first few.
 - **Return PARTIALLY_DONE** when work stopped part-way with no external blocker. After posting, the queue itself records what remains, because it holds only unposted items. After retrieval, the comments artifact's `## Retrieval Progress` records it.
 - **Return NEEDS_CLARIFICATION** when the input does not identify exactly one PR, when the PR's current head differs from the head a PR scope artifact pinned (Post, step 2), or when a requested PR scope value cannot be resolved. For an unresolved value, name each missing value, write no PR scope artifact, and never fill a value from a guess, because every later scope judgment depends on these values.
-- **Return CAPABILITY_EXCEEDED** when the PR and the tools are available but the platform's behaviour prevents you from preserving thread identity, or when the queue holds a `new_thread` item and the PR tools offer no way to read back a posted comment's file and lines. Establish the second before posting anything, and then post nothing, because no inline comment could be confirmed attached. A read-back that fails for one posted comment is COMPLETED_NEEDS_ACTION (Confirm placement).
+- **Return CAPABILITY_EXCEEDED** when the PR and the tools are available but the platform's behaviour prevents you from preserving thread identity, or when the queue holds a `new_thread` item and the PR tools offer no way to read back a posted comment's file and lines (Post, step 3). A read-back that fails for one posted comment is COMPLETED_NEEDS_ACTION (Confirm placement).
 
 </ErrorHandling>
 ---

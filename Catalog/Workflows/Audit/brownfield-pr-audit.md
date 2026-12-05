@@ -140,7 +140,7 @@ flowchart TD
 
 The purpose is simple: let AI take part as a reviewer on a live pull request, posting real PR comments. The rest of the workflow exists to serve that one integration point: bringing the PR's existing threads in, and posting audit findings back out as comments that stay attributed to the audit that wrote them. How each agent does its part is in the agent; this section records why the workflow is shaped as it is.
 
-**Field status.** The audit stages have been used against real PRs with sufficient quality. The comment pipeline after them was rebuilt in 4.1–4.5 and has not yet had a field run.
+**Field status.** The audit stages have been used against real PRs with sufficient quality. The comment pipeline after them was rebuilt in 4.1–4.6 and has not yet had a field run.
 
 **Seed.** `Requirements.md` is user-written and needs only the PR ID. Branches and pinned commits come from the platform via the retrieve row. Audit scope, focus areas and a specification path are optional; the user confirms or adjusts the scope at the analyzer's gate, after seeing the PR's changed files and existing threads. That gate is the only place exclusions are decided: every later agent reads them from the requirements' `## Audit Scope`, so a scope decided anywhere else would not reach them. The planner's gate settles only files whose audit only the user can decide.
 
@@ -150,7 +150,9 @@ The purpose is simple: let AI take part as a reviewer on a live pull request, po
 
 **Every audit is a stage (4.0).** WorkflowFormat forbids entering a block while a fork is open, so the earlier fixed whole-PR tracks became stages: the planner always adds one whole-PR `Architecture` and one whole-PR `Contracts` stage beside its file stages, and adds focused `Architecture` and `Contracts` stages for clusters that warrant them, so several stages write a same-named `ArchitectureAudit.md` or `ContractsAudit.md`, told apart by their stage folder. The whole-PR audits could be plain rows before or after the block, which the format allows; they are stages because stages run in parallel with the file stages, and because the planner can then add focused stages where they are warranted. The whole-PR stages list every file the planner is to plan, so they are complete even when planning stops part-way; a file the user leaves out at the planner gate is removed from every stage. All audits run in parallel inside one block, with one group per audit type picked by the stage's `Approach`. Stage size is bounded by `planner-audit`'s `StageSizeLimit` project region; the whole-PR stages are exempt because their audit is high-level, and a single file above the limit forms its own stage. An agent that runs out of room returns `PARTIALLY_DONE` with a record of what it has done, and the next invocation continues from that record; the Architecture and Contracts auditors also record their component and dependency map there, so files audited later are still judged against the whole structure. The record is required: the orchestrator counts `PARTIALLY_DONE` toward no limit, so without it oversized work would start over every time.
 
-**Human gates early, then unattended.** The user approves the PR analysis and the audit plan up front. The focused research and every audit then run without intervention until the comment queue is presented for approval before posting. The focused research passes read the plan, so they concentrate on the files of the Architecture and Contracts stages and leave out what the user left out at the planner gate; that is why they run after planning. Contracts research reads the architecture research, so the two run in sequence, before the block.
+**Human gates early, then unattended.** The user approves the PR analysis and the audit plan up front. The focused research and every audit then run without intervention until the comment queue is presented for approval before posting. The focused research passes read the plan, so they see the stages they research for and the scope the user approved; that is why they run after planning. Contracts research reads the architecture research, so the two run in sequence, before the block.
+
+**Auditors read whole files.** No auditor row reads the PR scope or the diff, by decision. An auditor judges the code as it stands, without having to tell new lines from old; the transform, which holds the hunks, decides afterwards which findings touch the PR's change and holds back the rest. This costs some auditor effort on unchanged code and is the price of keeping every auditor's judgment about code quality only.
 
 **Reviewed groups.** The Architecture and Contracts groups carry an `audit-review` step whose fix target is the audit in the same group, so their findings are verified before they become comments. The Tests and Implementation groups have no review step, by decision: reviewing every one of their stages is expensive, and their audits rarely err. Their findings are checked only at the dedup gate. Each review artifact is named after its reviewer row, so the two never share a name.
 
@@ -166,11 +168,11 @@ The purpose is simple: let AI take part as a reviewer on a live pull request, po
 
 **Paths are neutral; the platform lives at the boundary.** Every artifact holds repository-relative paths and `open`/`resolved` statuses. Only `pull-request-comment-interface` talks to the platform and converts, guided by its `PlatformConventions` project region, empty in the catalog. Some platforms accept a wrong path silently and post the comment detached from its file; Azure DevOps, for example, needs a leading `/`. A posted comment stays on the PR until a person deletes it, so the poster reads every inline comment back and stops at the first one it cannot confirm is attached. At most one comment lands misplaced before the run stops for a human. On a platform whose responses do not show a comment's position, the deployment fills `PlatformConventions` with how to confirm it.
 
-**One human gate before posting.** Approving a raw queue of 100+ comments is not a practical review. Approving a short dedup log plus the pruned queue is. The poster is unattended because it posts exactly the queue the human just approved. When the poster stops, on a moved head or on a comment it cannot confirm, the orchestrator escalates, because the post row has no fix target. The same holds when the merger finds an unfinished or unpaired transform output: its findings concern block rows, which a row after the block cannot target.
+**One human gate before posting.** Approving a raw queue of 100+ comments is not a practical review. Approving a short dedup log plus the pruned queue is. The poster is unattended because it posts exactly the queue the human just approved. When the poster stops, on a moved head or on a comment it cannot confirm, the orchestrator escalates, because the post row has no fix target. The same holds when the merger finds a transform output it cannot consolidate, such as a half-written or unpaired one: its findings concern block rows, which a row after the block cannot target.
 
 **Comments on the same file sit together.** The merger sorts the queue by file and line, so the gate reviews it file by file and the PR's activity list shows comments on one file together. The order is a convenience, not a contract; no agent checks it.
 
-**The root queue has several writers.** `PullRequestResponses.md` is written empty by retrieval, consolidated by the merger, pruned by the dedup and drained by the poster. The transforms read it only for its schema and PR context, never its entries. If the merger rebuilds the queue, for example after a stage added by a fix, the dedup re-applies the user's earlier removals and restores from its log, so a rebuild does not undo the gate. No row after the block has a fix target, so a rebuild happens only when a human directs it.
+**The root queue has several writers.** `PullRequestResponses.md` is written empty by retrieval, consolidated by the merger, pruned by the dedup and drained by the poster. The transforms read it only for its schema and PR context, never its entries. If the merger rebuilds the queue, for example after a stage added by a fix, the dedup reads its log and re-applies the user's earlier decisions; its own automatic removals may be judged again. A rebuild is rare and is followed by the gate again, so this costs a second look, not a lost decision. No row after the block has a fix target, so a rebuild happens only when a human directs it.
 
 **The poster refreshes the comments artifact.** After posting, it re-fetches the PR's threads into `PullRequestComments.md`. An agent writes only the artifacts its row lists, so the post row lists it as an output.
 
@@ -189,16 +191,16 @@ The behaviour described above holds from these agent versions on. Earlier versio
 
 | Agent | Minimum version |
 |---|---|
-| `pull-request-comment-interface` | 3.1.1 |
-| `pr-requirements-analyzer` | 3.0.1 |
-| `codebase-research` | 4.6.0 |
-| `planner-audit` | 6.1.0 |
-| `tests-audit`, `implementation-audit` | 4.8.0 |
-| `architecture-audit`, `contracts-audit` | 4.3.0 |
+| `pull-request-comment-interface` | 3.2.0 |
+| `pr-requirements-analyzer` | 3.1.0 |
+| `codebase-research` | 4.7.0 |
+| `planner-audit` | 6.2.0 |
+| `tests-audit`, `implementation-audit` | 4.8.1 |
+| `architecture-audit`, `contracts-audit` | 4.3.1 |
 | `audit-review` | 3.10.1 |
-| `audit-to-pull-request` | 6.1.0 |
-| `audit-response-merger` | 5.1.0 |
-| `pr-response-dedup` | 4.1.1 |
+| `audit-to-pull-request` | 6.2.0 |
+| `audit-response-merger` | 5.1.1 |
+| `pr-response-dedup` | 4.1.2 |
 
 ---
 
@@ -223,7 +225,7 @@ The behaviour described above holds from these agent versions on. Earlier versio
 Capture ideas that were explored but not adopted, and future improvements worth considering. This prevents the same dead ends from being revisited unknowingly.
 
 **Ideas under consideration:**
-- (none yet)
+- **Untested changed code is never audited.** `planner-audit` creates a Tests stage only for a cluster that has test files, and `tests-audit` audits test files, so a PR that adds code without tests cannot get a "no tests" comment. Options: (a) the planner also creates a Tests stage for an implementation-only cluster, listing its implementation files, and `tests-audit` reports missing tests for code in scope; (b) `implementation-audit` gets a coverage-absence area; (c) declare missing tests out of scope by decision. Raised in the review of 2026-12-05 (WF-1).
 
 **Dead ends (tried and rejected):**
 - **Fixed tracks alongside the stage block (≤ 3.2).** A fork running whole-PR audits in parallel with the planner's stage block. Not expressible since WorkflowFormat 2.7 (no block entered while a fork is open); replaced by whole-PR stages in 4.0.

@@ -1,6 +1,6 @@
 ---
 id: 21
-version: 4.3.0
+version: 4.3.1
 name: contracts-audit
 description: Audits existing interfaces, contracts, and data structures in a codebase for quality issues, producing verbose findings with evidence and recommendations
 role: subagent
@@ -101,7 +101,7 @@ Other agents read four parts of your audit artifact, so they are written whateve
 - **Attribution:** the header's `AgentId` and `Model` lines.
 - **Finding heading:** `[Critical|Major|Minor] Title`. A finding's title is its heading text without the severity tag, and no two findings share a title, because other agents name a finding by its title alone.
 - **`**Location:**` line:** one or more locations, comma-separated, each the file path and line range where the finding's evidence sits, or a component path when no single line carries it.
-- **`**Spec basis:**` line:** only on a finding that rests on a specification, directly after `**Location:**`, as `**Spec basis:** <level> - <specification path as the requirements give it>:<line(s)> - <reason for the level>`. Write the level exactly as `Requirement` or `Design`, because other agents read the word; the Specification Check says which levels you use.
+- **`**Spec basis:**` line:** only on a finding that rests on a specification, after `**Location:**`, as `**Spec basis:** <level> - <specification path as the requirements give it>:<line(s)> - <reason for the level>`. Write the level exactly as `Requirement` or `Design`, because other agents read the word; the Specification Check says which levels you use.
 
 Every audit also follows these rules:
 
@@ -141,7 +141,7 @@ The audit artifact follows this verbose format — every finding includes locati
 
 ---
 
-## [SEVERITY] Finding Title
+## [Critical|Major|Minor] Finding Title
 
 **Location:** `src/a.ext:42-58`
 

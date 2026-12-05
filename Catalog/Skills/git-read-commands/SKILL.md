@@ -1,18 +1,18 @@
 ---
 name: git-read-commands
-version: 1.0.1
-description: Safe, read-only git commands for AI agents. Covers remote refs, staleness detection, diff/log/show commands, rename handling, and pitfalls. Use for any git-based analysis (PR audits, code reviews, branch comparisons). NOT FOR write operations (commit, push, merge, rebase, checkout, reset).
+version: 1.1.0
+description: Safe, read-only git commands for AI agents. Covers remote refs and pinned commits, staleness detection, diff/log/show commands, rename handling, and pitfalls. Use for any git-based analysis (PR audits, code reviews, branch comparisons). NOT FOR write operations (commit, push, merge, rebase, checkout, reset).
 ---
 
 > **Read This Entire File** until you reach `END OF SKILL`.
 
 # Git Read Commands for AI Agents
 
-**Core insight: local branches go stale, remote refs are truth.** Always use `origin/<branch>`, never bare branch names.
+**Core insight: local branches go stale, remote refs are truth.** Compare the base and head the caller gives: remote branch refs (`origin/<branch>`, never bare branch names), or commit hashes when the caller has pinned them. Below, `<base>` and `<head>` stand for `origin/<target>` and `origin/<source>`, or for the pinned base and head commits.
 
 ---
 
-## Core Principle: Always Use Remote Refs
+## Core Principle: Remote Refs or Pinned Commits
 
 Local branches are snapshots from the last pull/checkout. They silently diverge from the remote.
 
@@ -21,9 +21,12 @@ Local branches are snapshots from the last pull/checkout. They silently diverge 
 ```text
 # WRONG                                    # CORRECT
 git diff main...feature/x                  git diff origin/main...origin/feature/x
+                                           git diff <base-commit>...<head-commit>   (pinned)
 ```
 
 Applies to all ref-taking commands: `diff`, `log`, `merge-base`, `show`, etc.
+
+A pinned commit cannot go stale, and it gives every agent the same PR state even if the branch moves during the run.
 
 ---
 
@@ -35,17 +38,23 @@ Run before any analysis:
 # 0. Detect CWD vs repo root offset
 git rev-parse --show-prefix      # non-empty (e.g. "subdir/") = you're in a subdirectory
 
-# 1. Verify remote refs exist
-git rev-parse --verify origin/<target>
-git rev-parse --verify origin/<source>
+# 1. Verify base and head exist
+git rev-parse --verify <base>
+git rev-parse --verify <head>
 
+# Branch refs only:
 # 2. Detect staleness (if local branch exists)
 git rev-parse <branch>           # local hash
 git rev-parse origin/<branch>    # remote hash — if different, local is stale
 
 # 3. Fetch if refs are missing or stale (safe — read-only for working tree)
 git fetch origin                 # or: git fetch origin <branch1> <branch2>
+
+# Pinned commits only — skip 2 and 3; fetch only if a commit is missing locally:
+git cat-file -e <commit>         # non-zero exit = not available → git fetch origin
 ```
+
+With pinned commits, do not fetch when both commits are present: nothing can be stale, and several agents may run in one checkout.
 
 ---
 
@@ -79,11 +88,11 @@ All commands below are read-only.
 ### git diff — Comparing Branches
 
 ```text
-# Three-dot (always use for PRs) — changes on <source> since divergence from <target>
-git diff origin/<target>...origin/<source>
+# Three-dot (always use for PRs) — changes on <head> since divergence from <base>
+git diff <base>...<head>
 
 # Two-dot — difference between two commits (includes changes on BOTH branches)
-git diff origin/<target> origin/<source>
+git diff <base> <head>
 ```
 
 Two-dot and three-dot are identical when target hasn't diverged since source branched off, but this isn't guaranteed — **always use three-dot for PRs.**
@@ -103,7 +112,7 @@ Two-dot and three-dot are identical when target hasn't diverged since source bra
 Without `-M`, renames appear as delete+add — all lines look "new." Always use it.
 
 ```text
-git diff -M --name-status origin/<target>...origin/<source>
+git diff -M --name-status <base>...<head>
 # R088  old/path/a.ext  new/path/a.ext
 # R100  old/path/b.ext  new/path/b.ext  (100% = pure rename)
 ```
@@ -115,23 +124,23 @@ git diff -M --name-status origin/<target>...origin/<source>
 ### git log — Commit History
 
 ```text
-git log --oneline origin/<target>...origin/<source>              # PR commits
-git log --oneline --stat origin/<target>...origin/<source>       # with file summary
-git log --oneline origin/<target>...origin/<source> -- <path>    # specific file
+git log --oneline <base>...<head>              # PR commits
+git log --oneline --stat <base>...<head>       # with file summary
+git log --oneline <base>...<head> -- <path>    # specific file
 ```
 
 ### git show — File at Specific Ref
 
 ```text
-git show origin/<branch>:"path/to/file.ext"
+git show <head>:"path/to/file.ext"
 git show abc1234:"path/to/file.ext"
 ```
 
 ### git merge-base — Common Ancestor
 
 ```text
-git merge-base origin/<target> origin/<source>
-# If result == origin/<target>, then two-dot and three-dot diffs are identical
+git merge-base <base> <head>
+# If result == <base> (resolved to its hash), then two-dot and three-dot diffs are identical
 ```
 
 ### git rev-parse / git branch
@@ -148,16 +157,16 @@ git branch -a -v                              # all branches with last commit
 ## PR Analysis Pattern
 
 ```text
-git fetch origin
-git rev-parse --verify origin/<target>
-git rev-parse --verify origin/<source>
-git diff -M --name-status origin/<target>...origin/<source>    # file list
-git diff -M origin/<target>...origin/<source>                  # full diff
+git fetch origin                                # branch refs; pinned commits: only if missing locally
+git rev-parse --verify <base>
+git rev-parse --verify <head>
+git diff -M --name-status <base>...<head>       # file list
+git diff -M <base>...<head>                     # full diff
 ```
 
 Fetch the full diff once and reuse that output; do not re-run it per file.
 
-For non-renamed files, per-file diff works: `git diff origin/<target>...origin/<source> -- "path/to/file.ext"`
+For non-renamed files, per-file diff works: `git diff <base>...<head> -- "path/to/file.ext"`
 For renamed files, search that full `-M` diff output by `rename to <path>`.
 
 ---
@@ -166,11 +175,11 @@ For renamed files, search that full `-M` diff output by `rename to <path>`.
 
 | Anti-Pattern | Consequence | Fix |
 |-------------|-------------|-----|
-| `git diff main...feature/x` (bare branch) | Stale → wrong diff | Use `origin/` refs |
+| `git diff main...feature/x` (bare branch) | Stale → wrong diff | Use `origin/` refs or pinned commits |
 | Two-dot for PR scope | Includes both-branch changes | Three-dot (`...`) |
 | `-- <path>` on renamed file | Silent empty output | Full `-M` diff, search sections |
 | Missing `-M` flag | Renames appear as delete+add | Always use `-M` |
-| No fetch before analysis | Outdated remote refs | `git fetch origin` first |
+| No fetch before analysis on branch refs | Outdated remote refs | `git fetch origin` first (pinned commits: only when missing locally) |
 | `git remote show origin` for validation | Slow network call | `git rev-parse` instead |
 | Mixing path formats when CWD ≠ repo root | Silent empty diffs or `git show` failures | `git rev-parse --show-prefix`; see CWD ≠ Repo Root section |
 

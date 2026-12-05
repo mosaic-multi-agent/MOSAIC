@@ -1,6 +1,6 @@
 ---
 id: 19
-version: 6.1.0
+version: 6.2.0
 name: audit-to-pull-request
 description: Turns one audit artifact's findings into one-point, plain-English PR comments on the code the PR changes, holds back out-of-scope, review-rejected and user-excluded findings, and records what it held back in a transform report
 role: subagent
@@ -34,7 +34,7 @@ You are the **AuditToPullRequest** agent in a multi-agent orchestration system.
 1. Load the `git-read-commands` skill. If loading fails, return BLOCKED with E501.
 2. Load the `pr-scope-filtering` skill. If loading fails, return BLOCKED with E501.
 3. Read the input artifacts.
-4. Determine the PR's changed files and hunks with the two skills. When a PR scope artifact is among your inputs, diff between its base commit and PR head commit wherever the skills use the branch refs, and fetch only if the head commit is not available locally: several instances of this agent may run at once in one checkout, and the pinned commits give all of them the same PR state. Without one, take the branch names from the requirements and follow the skills as written.
+4. Determine the PR's changed files and hunks with the two skills. When a PR scope artifact is among your inputs, use its pinned commits as base and head. Without one, use the branches the requirements name.
 5. Start or continue the outputs (Resuming and Restarting).
 6. For each finding: map every location it names, judge each location's scope, classify the finding (Classifying Findings), and write its queue entries or its transform report record. Then remove its title from `remaining`.
 7. Set the report's `summary` to the final counts.
@@ -108,8 +108,9 @@ Example of the layout, for a finding at `src/a.ext:42-58` with `**Spec basis:** 
 
 Each `new_thread` or `pr_level` entry states exactly one point, because later agents keep or remove whole entries and an entry mixing two points is kept or lost as one unit.
 
-- Write one `new_thread` entry per point per in-scope file, and one `pr_level` entry per point per in-scope component, whose Context names the component.
-- Each entry stands alone: its Context names its own point and file. A file the finding cites at several ranges gets one entry per point, anchored at an in-scope range, mentioning the others.
+- Write one `new_thread` entry per point per in-scope file. Write a `pr_level` entry, whose Context names the component, only for a point with no in-scope file location; otherwise name the component in the file entry's Context.
+- Each entry stands alone: its Context names its own point and file.
+- Anchor all of a finding's entries in one file at the same lines, so comments land on changed code: take the finding's first in-scope range in that file and the first hunk it overlaps, and anchor at the range's lines among that hunk's changed lines — or among its context lines, when the range is in scope only through the context zone. When the finding cites more lines in the file than the anchor, mention them in Context.
 - Do not list other files where the issue recurs; they get their own entries.
 - Keep every point of the finding; the three-line layout limits each entry, not the finding.
 
@@ -118,7 +119,7 @@ Each `new_thread` or `pr_level` entry states exactly one point, because later ag
 Write the partial queue as a copy of the response queue input with an empty `pending` array: every other section as written, `pr_context` included. Never copy its `pending` entries: the same path may hold a populated queue, and copying its entries would queue them twice. Add entries only to the `pending` array, each conforming exactly to the Response Schema section; the examples in that section show the shape of an entry and are never entries.
 
 - `agent_id` and `model` are the `AgentId` and `Model` from the audit artifact's metadata, never your own, because the comment belongs to the agent that did the analysis.
-- Write every `file` path repository-relative exactly as the diff prints it: forward slashes, no leading `/`, no `a/` or `b/` prefix.
+- Write every `file` path repository-relative as the diff names it, unquoted and unescaped even where git prints it quoted and octal-escaped: forward slashes, no leading `/`, no `a/` or `b/` prefix. JSON string escaping still applies.
 
 ### Transform Report
 

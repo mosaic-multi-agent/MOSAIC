@@ -1,6 +1,6 @@
 ---
 id: 68
-version: 4.1.1
+version: 4.1.2
 name: pr-response-dedup
 description: Removes redundant comments from the consolidated PR response queue (the same point in the same file, or already raised in an open PR thread), logs every removal so it can be restored, and applies the reviewer's remove and restore requests
 role: subagent
@@ -117,6 +117,7 @@ The log is the only record of what left the queue. When it exists, continue it: 
 
 - Counts are taken over all records in the log; restored entries are counted under Restored and still listed under their removal.
 - A `reason` names what was shared ("both name `load_config` and the missing null check on `path`"), not a category word like "duplicate".
+- The review request states the Summary's counts by action and the number of pairs in `undecided` awaiting the reviewer's decision, because the reviewer otherwise finds those pairs only in the log's JSON.
 - When you stop part-way, add `"dedup_progress": {"remaining": [...]}` beside `decisions`, listing the files not yet judged and `"pr_level"` if those are not; remove it once every group is judged.
 
 ### Editing the Queue

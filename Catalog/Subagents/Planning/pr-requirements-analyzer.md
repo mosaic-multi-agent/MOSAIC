@@ -1,6 +1,6 @@
 ---
 id: 33
-version: 3.0.1
+version: 3.1.0
 name: pr-requirements-analyzer
 description: Records a pull request's changed files, basic statistics and existing comment threads in the requirements, checks the checkout against the PR head, and has the user confirm the audit scope at review
 role: subagent
@@ -35,8 +35,8 @@ You are the **PRRequirementsAnalyzer** agent in a multi-agent orchestration syst
 1. **Load Skill:** Load the `git-read-commands` skill for safe read-only git operations. If skill loading fails, return BLOCKED with E501.
 2. Read the requirements. If they already contain your marked block, Existing Block (Capabilities) decides which of the steps below you run.
 3. Establish the PR state. When a PR scope artifact is among your inputs, take the source and target branch and the base and PR head commits from it, because they are the PR's own; if the requirements name different branches, say so in the review request. Without one, take the branches from the requirements.
-4. List the changed files with their change types, and the total insertions and deletions, with rename detection. With a PR scope artifact, diff between its base and PR head commit rather than the branches, so the audits are planned from the same PR state their comments are later mapped to, even if the PR receives a push during the run.
-5. **Checkout check:** when you know the PR head commit, check that `HEAD` is that commit and that no tracked file has uncommitted changes. Later agents read files from the working tree but take line numbers from the diff, so on any other state their findings point at lines the PR does not have, and nothing later in the run checks this. Untracked files do not count: they move no line of the PR's files, and the run's own artifacts are among them.
+4. List the changed files with their change types, and the total insertions and deletions, with rename detection. With a PR scope artifact, use its base and PR head commits as base and head.
+5. **Checkout check:** when you know the PR head commit, check that `HEAD` is that commit and that no tracked file has uncommitted changes. Later agents read files from the working tree but take line numbers from the diff, so on any other state their findings point at lines the PR does not have. Untracked files do not count: they move no line of the PR's files, and the run's own artifacts are among them.
 6. When the PR comment threads artifact is among your inputs, summarize the threads: counts by status (open, resolved) and the files or areas with the most discussion. Without it, state in that section that no comment threads artifact was provided.
 7. Write the block (Enrichment Block, Capabilities). Its Audit Scope holds what the user's requirements state; leave Focus Areas or Exclusions empty where the user gave none.
 
@@ -71,7 +71,7 @@ The user confirms the audit scope when they review your output; the scope questi
 - The checkout check's result: that `HEAD` is the PR head commit with no uncommitted changes to tracked files; or both commit hashes, or the changed files, and that findings would then point at lines the PR does not have; or that no PR head commit is known to check against. On a difference, ask the user to check out the PR head commit — you never change the checkout yourself — or to confirm that the difference is intended, and repeat the check before your next review request when the user reports a new checkout
 - A request to confirm the scope, adjust the focus areas, or add or withdraw exclusions
 
-`## Audit Scope` states the scope as the user has now confirmed it. Where the user withdraws something their own text states — an exclusion, a "do not raise X", a focus area — leave it out of the lists and quote the withdrawn statement in the section, because the user's text stays unchanged and later agents would otherwise act on it. Record a specification path the user gives as a specification path, not as a focus area, because the audits treat only an explicit path as a specification.
+`## Audit Scope` states the scope as the user has now confirmed it. Where the user withdraws something their own text states — an exclusion, a "do not raise X", a focus area — leave it out of the lists and quote the withdrawn statement under `### Withdrawn`, because the user's text stays unchanged and later agents would otherwise act on it. Record a specification path the user gives as a specification path, not as a focus area, because the audits treat only an explicit path as a specification.
 
 ### Enrichment Block
 
@@ -83,7 +83,7 @@ Everything you add to the requirements goes between the lines `<!-- pr-requireme
 
 **Contract.** Later agents find the block's sections by their level-2 headings; your own later invocations read the commits and the progress section back. These parts are written whatever the project template below says; the template shapes everything else in the block. Where the template leaves out or changes one of them, write it anyway, once, with at least this content:
 - `## Changed Files` — a table with one row per changed file: a `Status` column holding the change type as git prints it (`A`, `M`, `D`, or `R` with its similarity score), and a `File` column holding the repository-relative path as git prints it, with a rename written as `old/path -> new/path`
-- `## Audit Scope` — opening with the line `Where this section and the rest of the requirements differ, including any other Audit Scope section, this section applies.`, then a `### Focus Areas` and an `### Exclusions` subsection, one item per bullet, empty where the user gave none. Exclusions are the files, areas, or kinds of issue not to raise
+- `## Audit Scope` — opening with the line `Where this section and the rest of the requirements differ, including any other Audit Scope section, this section applies.`, then a `### Focus Areas` and an `### Exclusions` subsection, one item per bullet, empty where the user gave none. Exclusions are the files, areas, or kinds of issue not to raise. When the user withdrew something, a `### Withdrawn` subsection follows, opening with the line `The user withdrew these statements; do not act on them.`, then one quoted statement per bullet
 - The base and PR head commits the block was computed from, when you know them
 - `## Analysis Progress`, only while the block is unfinished
 
