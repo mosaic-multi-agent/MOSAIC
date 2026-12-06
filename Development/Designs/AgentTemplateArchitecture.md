@@ -1,7 +1,7 @@
 ---
 id: agent-template-architecture
 type: specification
-version: "2.5"
+version: "2.6"
 name: "Agent Template Architecture"
 description: "The structure of a MOSAIC agent file: frontmatter schema, the four region kinds and their ownership, canonical document order, the per-role region matrix, and what each section must contain."
 author: MOSAIC
@@ -67,6 +67,7 @@ Three things are different in the format specified here, and together they are w
 | 8 | **A check that flags legitimate work gets switched off** | Principle 5's counterweight. A validator that errors on an unusual but working agent teaches its user to ignore it, and an ignored validator enforces nothing. Severity is therefore part of every rule: a rule errors only when violating it breaks the tool, breaks interop, or destroys the user's own content. Everything else warns or advises (§9). |
 | 9 | **Not every rule is a tool's to enforce** | A specification states more than a regex can check, and that is not a defect. Each rule names its enforcement mechanism — tool, review, or guidance — so that advice is never mistaken for a broken check, and so that authors are not pushed into writing only what a validator can read (§9). |
 | 10 | **Structure comes from the source; the deployed file contributes content, never shape** | On update, the output structure is entirely the source file's — section order, nesting, which regions exist and where. The deployed file is read only for a flat map of injection/custom names to content bytes; no positional information is kept. This is what makes schema reordering safe: there is no second opinion about structure to reconcile against. |
+| 11 | **Core text assumes no environment** | Core prose holds for any model, harness, tool, external platform, OS or shell, project and workflow. Knowledge about one of them goes where the deployment or the project supplies it, not into core text. The one exception is an agent dedicated to a single platform by its name and description (§4.7). |
 
 ---
 
@@ -468,6 +469,28 @@ An agent may add a subsection where one distinction is repeatedly got wrong in p
 
 **Then the agent's own bullets** — the mindset specific to this work. "Investigation only: report observations, not assessments." "Escalate, don't fight: if tests seem wrong, return `NEEDS_CLARIFICATION` rather than working around them." These are the section's reason to exist, and they belong to the agent.
 
+### 4.7 Environment Independence
+
+This applies to every section. Core text is the same in every deployment (principle 1), so anything it says about one environment is wrong in all the others. A rule that holds only on one platform and ships in core text is a defect, however accurate it is on that platform.
+
+**Precision means precision about the contract.** Sections 4.3 and 4.4 ask for exact capabilities and justified constraints. That pressure pulls authors toward the most exact statement available, which is usually one vendor's real behaviour: "the API requires a leading slash on the file path", "post the reply as a thread comment". The exact statement an agnostic agent needs is about its contract instead: what it reads, what it must produce, what counts as success, and which status it returns when the platform refuses. How a particular platform satisfies that contract is environment knowledge.
+
+**Where environment knowledge goes:**
+
+| Axis | Examples | Home |
+|---|---|---|
+| Model | A model family's quirks or prompt conventions | None. Core text is written to hold for any family. |
+| Harness | Tool names, subagent mechanics, injected harness instructions | The generic `tools` vocabulary (§3.1); `HarnessConstraints`, which the harness modules own |
+| Tool | A specific CLI, MCP server or API client | The generic `tools` vocabulary; the project's own injections for project-chosen tools |
+| External platform | Azure DevOps, GitHub, GitLab, Jira — their APIs, path formats, comment models | An agent-specific project region the agent declares in source when it always needs that knowledge to do its job; otherwise a custom region the project adds (§6.1) |
+| OS and shell | Path separators, shell syntax, command availability | `HarnessConstraints` or project injections |
+| Project | Tech stack, repository layout, remote names, test commands | `CodebaseContext` or an agent-specific project region such as `TestCommands` |
+| Workflow | Agent names, sequence position, which agent consumes the output | None. Agents stay workflow-agnostic (`CommunicationProtocol.md` §8.2). |
+
+**Platform knowledge never gets a catalogued injection name.** An agent that always needs platform knowledge declares its own project region in its own source, as `test-runner` does with `TestCommands`. It is not added to the §6.2 catalogue, because a platform slot fails the first half of §6.5's test: most agents and most projects have nothing to put in it. Anything else a project needs to say about its platform goes into a custom region.
+
+**Platform-bound agents are dedicated by name.** An agent may be tied to one platform when the platform *is* the work, for example an agent whose whole job is git operations. Then the binding must be visible before anyone reads the body: the platform appears in the agent's `name`, as a suffix (`commit-manager-git`, `checkpoint-restore-git`), and its `description` states the platform. A second platform gets a second agent, not a branch inside the first. An agent whose name and description read as generic is held to the rest of this section in full. A platform-specific rule in its core text is a defect even if every current deployment uses that platform.
+
 ---
 
 ## 5. Orchestrator Deviations
@@ -524,6 +547,8 @@ Most are carried by MOSAIC's own sources, declared empty so a project can see th
 | `SeverityThresholds` | `Capabilities` | Which issue severities require rework (validation agents) |
 | `SeverityDefinitions` | `Capabilities` | What each severity means in this project (validation agents) |
 | `ContextLimits` | `ExecutionPhilosophy` | Context window thresholds and guidance |
+
+The catalogue is not the full set of project regions. An agent may declare its own project region in its own source for knowledge only that agent needs, as `test-runner` does with `TestCommands`. Such a region is not catalogued here. External-platform knowledge always takes this route or a custom region, never a catalogued name (§4.7).
 
 "Usual parent" is where the region belongs when the agent is otherwise conventional, and where MOSAIC's own agents put it. Placing one elsewhere, including inside a managed region, is an author's call rather than a validation failure; §6.5 defines preservation and guidance.
 
@@ -718,6 +743,7 @@ Rule 9b is the clearest case of a check to relax: it currently errors on a proje
 | 16r | The status mapping is specific to this agent, not paste-able into another (§4.5) | Advice | Review | — |
 | 17r | *(Removed in v2.0 — `OutputFormat` section deleted; status mapping lives in ErrorHandling §4.5)* | — | — | — |
 | 18r | The agent's scope does not overlap an existing agent's | Advice | Review | — |
+| 19r | Core text assumes no model, harness, tool, external platform, OS or shell, project or workflow; a platform-bound agent names its platform in `name` and `description` (§4.7) | Advice | Review | — |
 
 Rule 19 is an error despite sitting under Content: a skill an agent is told to load but does not declare is a skill the deployment does not ship, and the agent fails at step 1. That is a broken deployment, not a style lapse.
 
@@ -787,7 +813,7 @@ Changes this document makes to them:
 - **Canonical block wording.** Placed here, reasoned about in `DeploymentBlocks/`, and held only in the bundle.
 - **Utility and standalone agent formats or tool behavior.** They are catalog/deployment concerns specified by `CatalogFilesFormat.md`; §5A is only a scope boundary.
 - **Infrastructure agent declaration.** Class, triggers, and failure policy are declared at runtime in the orchestrator; agent frontmatter carries only the assembly defaults (§3.1, §3.5).
-- **Harness-specific content.** What goes into `HarnessConstraints` and how a harness maps generic tool names are the harness modules' business.
+- **Harness-specific content.** What goes into `HarnessConstraints` and how a harness maps generic tool names are the harness modules' business. Keeping such content out of core text is in scope (§4.7).
 - **Agent quality.** Whether an agent's scope is well-chosen, whether its constraints are justified, and whether it overlaps another agent are review questions. This document specifies the container.
 - **Skill and hook-bundle formats.** Different artefact kinds.
 - **Enforcing that deployed text is read.** Structure gets the right words in front of a model. Nothing here makes it follow them.
@@ -843,6 +869,7 @@ A change to this schema is never local. The table below lists what must be check
 
 | Version | Date | Summary |
 |---------|------|---------|
+| 2.6 | 2026-12-05 | **Environment independence.** New principle 11 and new §4.7. Core text assumes no model, harness, tool, external platform, OS or shell, project or workflow. Precision means precision about the contract, not about one vendor's behaviour. §4.7 has a table of where each kind of environment knowledge goes. External-platform knowledge goes in an agent-specific project region when the agent always needs it, otherwise in a custom region, and never under a catalogued name (§6.2 now says the catalogue is not the full set of project regions). A platform-bound agent names its platform in `name` and `description`, following the `-git` agents. Review rule 19r added. §11's harness non-goal now says that keeping harness content out of core text is in scope. |
 | 2.5 | 2026-11-22 | **Artifact contracts and project templates.** The §6.5 guidance no longer moves a whole artifact template into core when other agents depend on it. Core names the parts something depends on and states that they are written whatever the project template says. The template stays a project region and owns the rest. |
 | 2.4 | 2026-10-17 | **Protocol payload path.** The `CommunicationProtocol` region's content source is now `Catalog/CommunicationProtocol.md`; the design document `CommunicationProtocol.md` keeps the rationale (its §10.7). §2.5's table and contract-source note, §4.2 and §13 name the new source. No schema change. |
 | 2.3 | 2026-09-26 | **Agent-specific status mapping, managed-region preservation, and schema scope aligned with current behavior.** `PARTIALLY_DONE` now covers every incomplete but continuable assignment, including unresolved acceptance criteria, rather than only deliberate quality stops. `COMPLETED_NEEDS_ACTION` is defined by an agent-specific action condition on a completed assignment, and mappings must not infer status from workflow position or outside-scope future work. Project/custom regions nested inside managed regions are valid and preserved; conformance compares only the canonical projection after excising those user-owned regions. Active counts now reflect four conduct blocks and six canonical top-level boundaries after the 2026 removals. §8's first reason no longer claims there is one orchestrator — the role has two hand-maintained sources, and the standing authority-hierarchy obligation now covers all three hierarchies and requires a newly added agent of either role to be checked for carrying one. The schema's `role` vocabulary is narrowed to the orchestration roles it governs (`subagent`, `orchestrator`); utility and standalone catalog/deployment formats remain valid under `CatalogFilesFormat.md` but no longer create a contradiction with conformance rule 2. §8's standing review obligation now also covers the orchestrators' shared Routing Policy, whose two copies must stay byte-identical. §3.1 lists the infrastructure agents' `infrastructure`, `triggers`, and `on_failure` fields as assembly defaults owned by `InfrastructureAgentConcept.md` §3.2; §3.2 and §3.5 no longer read as forbidding them — the runtime authority remains the orchestrator's declaration region. They are source only, stripped by every harness `drop` list (implementation follow-up). Stale references corrected: §2.1 counts three consequences, §2.2 cites §5.3 for nested template sections, and §7's hand-authored list no longer names the removed `status_message`/`error_code` table. §6.2.1 now precedes §6.2.2, rule 22 cites `DeployedSectionsBundle.md` §9 instead of itself, and §1.1 counts four block documents plus the retired `ProtocolConstraints` record. |

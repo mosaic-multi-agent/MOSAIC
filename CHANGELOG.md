@@ -1,5 +1,16 @@
 # Unreleased
 
+## Tools
+
+### Deploy v1.14.1
+#### Bugfixes
+- **An edit inside a workflow kept as deployed is no longer reported as "Deploy-owned content was edited locally"** with a backup-and-replace message, in `Update workspace` and `Change workflows`. The workflow is no longer in the catalog stack, so the edit is yours to keep. Workspaces deployed with Deploy 1.14.0 or earlier may see this message once on the first update after upgrading
+- **An "edited locally" reason now names the innermost changed region** (for a workflow, `Workflow:<id>`) instead of only the enclosing top-level region
+
+### LogAnalyzer v1.7.1
+#### Bugfixes
+- **`missing_model` and `missing_token_usage` findings are no longer raised when the agent instance's model and token usage are logged in its `usage_record` events** (e.g. OpenCode runs driven by the Runner). Real gaps are still reported, and costs and totals are unchanged
+
 ## Catalog
 - **brownfield-pr-audit** (v4.6): a new **pr-response-dedup** step reads the consolidated PR comment queue as a whole before the single human gate, and is now the only agent that removes a comment because another comment or an open PR thread already makes its point; `audit-response-merger` only consolidates and sorts, and the merger and the poster run without a gate. PR scope is pinned: the retrieve step records the PR's base and head commit in `PullRequestContext.md`, and later steps diff between those commits, so a push during the run no longer gives them different diffs. The two review artifacts are named after the reviewer that writes them. The comment transforms no longer read `PullRequestComments.md`, and the dedup row no longer reads `AuditTransformReport.md`. All twelve agents were rewritten around their goals, their contracts and the invariants that protect the user, at about half their former length. The poster reads `PullRequestContext.md` and posts nothing when the PR head has moved since the run started. The focused architecture and contracts research reads the audit plan. Inline comments are anchored on the lines the PR changed
 - **Release note — new project regions:** `planner-audit` gains `StageSizeLimit` (default about 4,000 lines per stage) and `audit-to-pull-request` gains `CommentStyle` (comment tone, language and audience; default is the previous wording). A deployment that already has a custom region of either name in that agent must rename it before updating

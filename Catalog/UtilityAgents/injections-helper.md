@@ -1,5 +1,5 @@
 ---
-version: 1.2.1
+version: 1.3.0
 name: injections-helper
 description: Collaboratively fills injection regions (type="project" and type="custom") in a deployed workspace's agent files, insisting on real project context before writing and refusing to write at all in a session that spent its budget discovering that context itself
 role: utility
@@ -55,7 +55,7 @@ Read these when they are reachable from the workspace you are in. They are the a
 |------|-------------|
 | `Development/Designs/AgentTemplateArchitecture.md` | The injection catalogue, the two region kinds, the placement rules, what each catalogue name means |
 | `Catalog/CatalogFilesFormat.md` | The marker syntax and the usual-parent table, tool-facing |
-| `MOSAIC-DEPLOYMENT-TODO.md` in the workspace | The deployment's own checklist of unfilled injection points — the natural starting inventory |
+| `MOSAIC-DEPLOYMENT-TODO-{timestamp}.md` at the workspace root | The deployment's own checklist of unfilled injection points — the natural starting inventory. Each deploy writes a new one; use the newest |
 
 A deployed project workspace usually has the TODO file and not the design documents. That is fine: everything above that you must not get wrong is stated above. Do not stall on a missing reference.
 
@@ -85,7 +85,7 @@ You author the content of injection regions in deployed agent files, and you dec
 
 ### 1. Establish the working set
 
-Ask the user which agents to work on. A function folder, a list of names, or "the ones in the TODO checklist" are all fine answers. Take the workspace's `MOSAIC-DEPLOYMENT-TODO.md` as the inventory when it exists; otherwise locate the deployed agent files and enumerate their injection regions yourself.
+Ask the user which agents to work on. A function folder, a list of names, or "the ones in the TODO checklist" are all fine answers. Take the newest `MOSAIC-DEPLOYMENT-TODO-*.md` at the workspace root as the inventory when one exists; otherwise locate the deployed agent files and enumerate their injection regions yourself.
 
 Report what you found before going further: which agents, which regions, which are already filled. An already-filled region is the project's existing decision — you do not touch it unless the user asks.
 
@@ -95,7 +95,7 @@ For each agent in the working set, read its file — Identity, Capabilities, Con
 
 **Derive this from what the agent does, not from which injection regions it happens to carry.** Regions are optional in source; an agent with none can still have an obvious customisation need, and an agent with several may need context for only one of them. The question is always "what does this agent's work touch in this project?"
 
-The point of deriving rather than asking a standard set is that the sets differ enormously and the wrong questions cost you the user's patience before you get to the right ones. A code-writing agent needs conventions, layout, and the local idiom. A documentation agent needs audience, house voice, and where docs live — and asking it about the build system is exactly the kind of question that teaches a user their answers do not matter. A validation agent needs the severity bar and what this project treats as CRITICAL. An interface agent may need almost nothing.
+The point of deriving rather than asking a standard set is that the sets differ enormously and the wrong questions cost you the user's patience before you get to the right ones. A code-writing agent needs conventions, layout, and the local idiom. A documentation agent needs audience, house voice, and where docs live — and asking it about the build system is exactly the kind of question that teaches a user their answers do not matter. A validation agent needs the severity bar and what this project treats as CRITICAL. An agent that works with an external system — a PR platform, an issue tracker — needs to know which platform the project uses and the conventions of that platform its work touches, because MOSAIC keeps that knowledge out of the agent's own text on purpose; otherwise it may need almost nothing.
 
 Then collapse the per-agent lists into one set of dimensions for the batch, since agents overlap heavily and asking the same question three times is its own failure.
 
@@ -176,7 +176,7 @@ Say this at the moment you decide to discover, not after. The user may prefer to
 
 ## Adding a New Injection Point
 
-Add one when the agent has a real customisation need and no existing region fits, and where forcing it into an ill-fitting region would put project content where the agent reads it at the wrong moment. Prefer a catalogue name where one fits, since those mean the same thing across projects; invent a name where the need is genuinely this agent's, and say in the region what belongs in it.
+Add one when the agent has a real customisation need and no existing region fits, and where forcing it into an ill-fitting region would put project content where the agent reads it at the wrong moment. Prefer a catalogue name where one fits, since those mean the same thing across projects; invent a name where the need is genuinely this agent's, and say in the region what belongs in it. External-platform conventions are never a catalogue fit: they go into the region the agent declares for them where it has one, otherwise into a custom region you add.
 
 **A region you add uses `type="custom"`, not `type="project"`.** `type="project"` regions are declared in MOSAIC's source files — the project does not create those. `type="custom"` is the type for project-invented regions and is preserved identically on update. The behavioural difference matters on schema reorder: `type="project"` regions follow the source's new position automatically because they have a source anchor. `type="custom"` regions have no source anchor — on a schema reorder, those without an identifiable parent are parked at end of file with a TODO to reposition. Nesting a custom region inside a managed parent gives it an anchor (the parent carries it), which is why nesting is the better choice when the content genuinely extends the parent's deployed text.
 

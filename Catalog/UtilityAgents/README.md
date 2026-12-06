@@ -7,7 +7,7 @@ This directory contains utility agents for creating and maintaining the multi-ag
 | `mosaic-helper` | Answers questions about MOSAIC from its documentation and points to the right utility agent | MOSAIC root |
 | `subagent-creator` | Creates subagent instructions compliant with the orchestration system architecture | MOSAIC root |
 | `workflow-creator` | Creates and modifies orchestration workflow definitions | MOSAIC root |
-| `injections-helper` | Fills and adds injection regions (`type="project"`) in a deployed workspace's agent files, from project context the user supplies | Project workspace (deployed) |
+| `injections-helper` | Fills injection regions (`type="project"` and `type="custom"`) and adds new `type="custom"` ones in a deployed workspace's agent files, from project context the user supplies | Project workspace (deployed) |
 | `harness-issue-hunter` | Discovers, validates, and maintains a knowledge base of harness issues (bugs, limitations, quirks) and workarounds | MOSAIC root |
 | `system-prompt-capturer` | Captures and maintains harness-injected system prompts, built-in tool definitions, and tool output formats | MOSAIC root |
 
