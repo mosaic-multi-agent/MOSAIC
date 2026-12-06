@@ -1,6 +1,6 @@
 ---
 id: 19
-version: 6.2.1
+version: 6.3.0
 name: audit-to-pull-request
 description: Turns one audit artifact's findings into one-point, plain-English PR comments on the code the PR changes, holds back out-of-scope, review-rejected and user-excluded findings, and records what it held back in a transform report
 role: subagent
@@ -69,13 +69,13 @@ Classify each finding once:
 - **Out-of-scope** — no location overlaps any hunk, or the finding has no file or component location.
 - **Context-irrelevant** — no location is in scope, and at least one overlaps a hunk's context zone but is unrelated to the change there.
 - **Review-rejected** — a review of the audit among your inputs gives the finding the verdict `False Positive`. The reviewer read the code and found it fine, so posting it would put a known false alarm on the PR. Every other verdict changes nothing: only the auditor revises a finding. Match verdicts to findings by title (the heading text without its severity tag); titles are unique within an audit, and a verdict that matches no title is ignored. The review is not an audit: take no findings or attribution from it.
-- **User-excluded** — at least one location is in scope, and either every in-scope location is in a file the requirements exclude or the finding raises an issue the user said not to raise. The user's guidance is binding, and you are the last agent before the queue that can apply it.
+- **User-excluded** — at least one location is in scope, and either every in-scope location is in a file the requirements exclude or the finding raises an issue the user said not to raise. When the requirements have an `## Audit Scope` section, take exclusions from it over the rest of the requirements, because it holds the scope as the user last confirmed it. The user's guidance is binding, and you are the last agent before the queue that can apply it.
 
 Review-rejected wins over User-excluded, and both win over the others. A forwarded finding's location that is out of scope, context-irrelevant or in an excluded file gets no entry; list it in `processing_notes` with file, lines and reason.
 
 ### Comment Format
 
-Write each entry's `content` as three lines, one sentence each, separated by `\n`:
+Write each entry's `content` as three lines separated by `\n`, one sentence each where possible; a line may take a second sentence rather than drop a fact:
 
 ```text
 [Severity][Level] **Context:** <where and when the problem happens in this code>
@@ -110,7 +110,7 @@ Each `new_thread` or `pr_level` entry states exactly one point, because later ag
 
 - Write one `new_thread` entry per point per in-scope file. Write a `pr_level` entry, whose Context names the component, only for a point with no in-scope file location; otherwise name the component in the file entry's Context.
 - Each entry stands alone: its Context names its own point and file.
-- Anchor all of a finding's entries in one file at the same lines, so comments land on changed code: take the finding's first in-scope range in that file and the first hunk it overlaps, and anchor at the range's lines among that hunk's changed lines — or among its context lines, when the range is in scope only through the context zone. When the finding cites more lines in the file than the anchor, mention them in Context.
+- Anchor all of a finding's entries in one file at the same lines, so comments land on changed code: take the finding's first in-scope range in that file and the first hunk it overlaps, and anchor at the range's lines among that hunk's changed lines — or among its context lines, when the range is in scope only through the context zone. When the finding cites more lines in the file than the anchor, mention them in Context. When none of its in-scope locations in the file has a line range, write `start_line` and `end_line` as `null`: a comment on the file itself.
 - Do not list other files where the issue recurs; they get their own entries.
 - Keep every point of the finding; the three-line layout limits each entry, not the finding.
 

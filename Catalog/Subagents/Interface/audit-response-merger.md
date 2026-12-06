@@ -1,6 +1,6 @@
 ---
 id: 34
-version: 5.1.1
+version: 5.1.2
 name: audit-response-merger
 description: Consolidates the partial PR response queues and partial transform reports of parallel audit-transform instances into one sorted response queue and one transform report, using scripts
 role: subagent
@@ -31,7 +31,7 @@ You are the **AuditResponseMerger** agent in a multi-agent orchestration system.
 1. From the task description and the artifact lists, identify the partial response queues, the partial transform reports, the consolidated queue (both input and output) and the consolidated report output. A partial queue and a partial report in the same directory come from the same transform instance.
 2. Read one partial queue and one partial report to learn their formats. A partial report holds one JSON code block. A partial queue holds several JSON code blocks; its entries are only those in the block whose top-level key is `pending`, and the other blocks, including the examples in its Response Schema section, are never entries. Pick the largest file of each type, found by file size, because a partial from an audit with nothing in scope holds an empty array that shows no entry fields.
 3. Write and run a script that reads every partial queue, collects the entries of its `pending` block with their source, and counts the entries of each partial.
-4. Write and run a script that writes the consolidated queue: every entry exactly as it appears in its partial, ordered `pr_level` entries first, then `new_thread` entries by `file`, `start_line` and `end_line`, then any other type in arrival order, so comments on the same code are posted next to each other.
+4. Write and run a script that writes the consolidated queue: every entry exactly as it appears in its partial, ordered `pr_level` entries first, then `new_thread` entries by `file`, `start_line` and `end_line` with a file's null-line entries first, then any other type in arrival order, so comments on the same code are posted next to each other.
 5. Write and run a script that merges every partial report into the consolidated report (Consolidated Transform Report) and runs the Integrity Checks.
    Then re-read both written files with a script and confirm that they parse and that the consolidated queue's entry count equals the sum of the partials' entry counts, because a shell's default depth or encoding can corrupt written JSON without an error.
 6. Delete every script and intermediate file you created (Leave no script behind).
@@ -75,9 +75,9 @@ Summary counts in the partials count findings; `entries_written`, `queue_entries
 
 ### Integrity Checks
 
-A transform that stopped early or wrote only one of its outputs leaves a short queue that looks complete. The report script checks, for each directory holding a listed partial:
+A transform that stopped early or wrote only one of its outputs leaves a short queue that looks complete. The report script checks:
 
-- the directory holds both a partial queue and a partial report;
+- every listed partial queue has a listed partial report in the same directory, and vice versa;
 - the report's `remaining` is empty, because a non-empty one lists findings the transform never processed;
 - the report's `summary` counts other than `total` and `entries_written` add up to `total`;
 - the report's `entries_written` equals the entry count of the partial queue beside it.
