@@ -238,6 +238,11 @@ func (s *sessionImpl) prepareAutoDispatchRequest(ctx context.Context, rs *runSta
 // attempts a raw-text bypass, then lets the engine re-dispatch while the
 // HARNESS_ERROR budget lasts and otherwise calls consultRoute.
 //
+// A pending in-run manual dispatch request takes over: with no routing
+// consultant it opens the manual dialogue instead of ending the run, and
+// otherwise it replaces the raw-text bypass. Esc at the dialogue's first step
+// cancels the request and the run ends, or the bypass runs once, as without it.
+//
 // Returns: (response, step, done, cont, out, err). On bypass success, done and
 // cont are both false and the returned response/step are the bypass values.
 // On consultRoute handling, cont=true. On terminal outcome, done=true.
@@ -256,9 +261,14 @@ func (s *sessionImpl) handleAutoHarnessErrorAndBypass(ctx context.Context, rs *r
 	}
 	rs.seq = rs.state.GlobalSequence
 	if s.deps.Routing == nil {
-		msg := fmt.Sprintf("harness error: no routing consultant configured: %s", harnessResp.StatusMessage)
-		s.deps.Debug.Log(domain.EventSessionDeviationUnresolved, msg)
-		return domain.ProtocolResponse{}, step, true, false, domain.RunOutcome{Status: domain.RunDeviationUnresolved, Message: msg}, nil
+		if out, done, handled, err := s.divertHarnessErrorWithoutConsultant(ctx, rs, attempt, harnessResp); handled {
+			return domain.ProtocolResponse{}, step, done, true, out, err
+		}
+		return domain.ProtocolResponse{}, step, true, false, s.harnessErrorWithoutConsultantOutcome(harnessResp), nil
+	}
+	// A pending in-run request replaces the bypass; Esc lets it run below.
+	if out, done, handled, err := s.divertAutoBypass(ctx, rs, step, attempt, invokeErr, harnessResp); handled {
+		return domain.ProtocolResponse{}, step, done, true, out, err
 	}
 	// Raw-text bypass: one direct retry (one attempt of the HARNESS_ERROR
 	// budget in the mechanical-retry modes) before the next step is decided.

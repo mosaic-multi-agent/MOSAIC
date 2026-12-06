@@ -58,7 +58,8 @@ OpenCode V1 (`opencode`) and OpenCode V2 (`opencode-v2`) are two separate deploy
       - generic: ask_user
         destinations:
           - to: main
-            names: ["contact-user_*"]
+            names:
+              - "contact-user_*"
   ```
 
   Then list `ask_user` in the tools of the agents that may ask, and redeploy or update. See [Configuration](#configuration) and `Tools/Deployment/docs/configuration.md` for the mapping syntax. In native mode (the V2 TUI) the built-in `question` tool works for the orchestrator and subagents.

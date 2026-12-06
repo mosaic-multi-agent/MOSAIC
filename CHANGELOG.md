@@ -2,10 +2,16 @@
 
 ## Tools
 
-### Deploy v1.14.1
+### Runner v1.17.1
+#### Bugfixes
+- **A pending in-run manual dispatch request (`m`) now takes over the next agent retry** (the re-dispatch after PARTIALLY_DONE, E501 or HARNESS_ERROR, including the raw-text bypass) instead of waiting until all retries have finished, and the routing dialogue opens in its place. Schedule-defect and HITL repair re-dispatches still run first, and the request waits for the decision after them. Esc at the dialogue's first step cancels the request and the retry runs as it would have. With no routing consultant configured, a harness error with a request pending opens the dialogue instead of ending the run. The debug log records that the request replaced an agent retry
+
+### Deploy v1.14.2
 #### Bugfixes
 - **An edit inside a workflow kept as deployed is no longer reported as "Deploy-owned content was edited locally"** with a backup-and-replace message, in `Update workspace` and `Change workflows`. The workflow is no longer in the catalog stack, so the edit is yours to keep. Workspaces deployed with Deploy 1.14.0 or earlier may see this message once on the first update after upgrading
 - **An "edited locally" reason now names the innermost changed region** (for a workflow, `Workflow:<id>`) instead of only the enclosing top-level region
+- **A saved custom tool answer under `tool_destinations` in `MosaicDeploy/config/user-config.yaml` now writes `names` as a block list** (one `- name` line per name) on every save path, and the commented examples in the shipped config templates and the docs use the same form. Existing files with flow-style `names` still load
+- **The "Which MCP server provides X?" transform question now says which part of each option is the MCP server and which is the tool.** The answer is unchanged
 
 ### LogAnalyzer v1.7.1
 #### Bugfixes

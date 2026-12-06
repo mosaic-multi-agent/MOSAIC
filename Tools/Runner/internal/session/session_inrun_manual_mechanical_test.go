@@ -1,9 +1,12 @@
 package session_test
 
-// Tests that the in-run manual-dispatch request is not used up by the
-// mechanical follow-ups of the running step (HITL repair, raw-text bypass,
-// schedule-defect re-dispatch, E501 retries) and that the consultations
-// entered after those paths run out are replaced by the dialogue.
+// Tests that the in-run manual-dispatch request is not used up by the repair
+// follow-ups of the running step (HITL repair, schedule-defect re-dispatch) and
+// that the consultations entered after those paths run out are replaced by the
+// dialogue. The engine's agent retries (PARTIALLY_DONE, E501, HARNESS_ERROR) and
+// the raw-text bypass after an unparseable or empty answer are not repairs: the
+// request replaces them, see the retry and bypass takeover tests. Only the
+// bypass of a HITL repair re-dispatch runs before the dialogue opens.
 
 import (
 	"context"
@@ -99,25 +102,28 @@ func TestSession_InRunManual_HITLEscalationConsultation_IsReplacedByTheDialogueA
 	}
 }
 
-func TestSession_InRunManual_RawTextBypassAttempt_DoesNotConsumeTheRequest(t *testing.T) {
+func TestSession_InRunManual_RawTextBypassAttempt_IsReplacedByTheDialogue(t *testing.T) {
 	for _, mode := range autoModes {
 		t.Run(string(mode), func(t *testing.T) {
 			rig := newInRunRig(t, linearDialogue(t, "1", "redo"), inRunOptions{
 				fixture: "linear-orch.md", agents: linearAgents, consultant: &scriptedRoutingConsultant{},
 			})
-			bypassed := harness.ScriptedEntry{Err: wrapSentinel(commonharness.ErrProtocolNotExtractable)}
-			rig.f.Queue("agent-a", bypassed, okEntry(), okEntry())
+			unparseable := harness.ScriptedEntry{Err: wrapSentinel(commonharness.ErrProtocolNotExtractable)}
+			rig.f.Queue("agent-a", unparseable, okEntry())
 			rig.queueOK("agent-b", 1)
 			rig.requestOnceBefore("agent-a")
 
 			got, err := rig.ses.Start(context.Background(), configForMode(rig.orchPath, mode))
 
 			requireRunStatus(t, got, err, domain.RunCompleted)
-			if want := []string{"agent-a", "agent-a", "agent-a", "agent-b"}; !slices.Equal(invokedAgents(rig.f), want) {
-				t.Fatalf("want the bypass, then the dialogue's agent-a, then agent-b: %v, got %v", want, invokedAgents(rig.f))
+			if want := []string{"agent-a", "agent-a", "agent-b"}; !slices.Equal(invokedAgents(rig.f), want) {
+				t.Fatalf("want the dialogue's agent-a in place of the bypass, then agent-b: %v, got %v", want, invokedAgents(rig.f))
 			}
-			if want := []bool{false, false, true, true}; !slices.Equal(rig.dialogueOpenAtInvoke, want) {
-				t.Errorf("want the dialogue to open only after the bypass attempt: %v, got %v", want, rig.dialogueOpenAtInvoke)
+			if want := []bool{false, true, true}; !slices.Equal(rig.dialogueOpenAtInvoke, want) {
+				t.Errorf("want the dialogue open before the second dispatch: %v, got %v", want, rig.dialogueOpenAtInvoke)
+			}
+			if n := rig.appliedCount(); n != 1 {
+				t.Errorf("want the request applied once, got %d", n)
 			}
 		})
 	}
@@ -133,7 +139,18 @@ func TestSession_InRunManual_E501BudgetExhausted_DialogueReplacesTheConsultation
 			queueRepeated(rig.f, "agent-a", engine.E501AttemptLimit, e501Entry())
 			rig.queueOK("agent-a", 1)
 			rig.queueOK("agent-b", 1)
-			rig.requestOnceBefore("agent-a")
+			// The request arrives with the last budgeted attempt, so the retries
+			// are over and the next decision is the budget-exhaustion consultation.
+			attempts := 0
+			rig.beforeInvoke = func(id string) {
+				if id != "agent-a" {
+					return
+				}
+				attempts++
+				if attempts == engine.E501AttemptLimit {
+					rig.flag.request()
+				}
+			}
 
 			got, err := rig.ses.Start(context.Background(), configForMode(rig.orchPath, mode))
 

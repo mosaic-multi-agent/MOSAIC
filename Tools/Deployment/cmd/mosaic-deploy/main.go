@@ -39,7 +39,7 @@ import (
 	_ "mosaic-common/agentformat/all"
 )
 
-const ToolVersion = "1.14.1"
+const ToolVersion = "1.14.2"
 
 // main hands the whole run to runTool, which ends the process through the fatal reporter.
 func main() {

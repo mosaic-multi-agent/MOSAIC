@@ -17,13 +17,13 @@ func yamlScalar(s string) string {
 	return out
 }
 
-// quotedList renders names as a flow sequence of double-quoted strings.
-func quotedList(names []string) string {
-	quoted := make([]string, len(names))
-	for i, n := range names {
-		quoted[i] = strconv.Quote(n)
+// namesLines renders names as a block sequence of double-quoted strings under a names key at keyPad.
+func namesLines(keyPad string, names []string) []string {
+	out := []string{keyPad + "names:"}
+	for _, n := range names {
+		out = append(out, keyPad+"  - "+strconv.Quote(n))
 	}
-	return "[" + strings.Join(quoted, ", ") + "]"
+	return out
 }
 
 // entryLines renders one tool_destinations list entry in block style with its dash at indent.
@@ -43,7 +43,7 @@ func entryLines(w wireToolMapping, indent int) []string {
 		if d.Separator != "" {
 			out = append(out, keyPad+"separator: "+strconv.Quote(d.Separator))
 		}
-		out = append(out, keyPad+"names: "+quotedList(d.Names))
+		out = append(out, namesLines(keyPad, d.Names)...)
 	}
 	return out
 }

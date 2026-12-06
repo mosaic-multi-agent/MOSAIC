@@ -116,7 +116,7 @@ func TestSession_InRunManual_RequestCancelledBeforeAgentFinishes_HasNoEffect(t *
 	}
 }
 
-func TestSession_InRunManual_E501AndPartiallyDoneRedispatches_RunBeforeTheDialogueOpens(t *testing.T) {
+func TestSession_InRunManual_E501AndPartiallyDoneRetries_AreReplacedByTheDialogue(t *testing.T) {
 	for _, name := range []string{"E501", "PARTIALLY_DONE"} {
 		for _, mode := range autoModes {
 			t.Run(name+"/"+string(mode), func(t *testing.T) {
@@ -132,11 +132,11 @@ func TestSession_InRunManual_E501AndPartiallyDoneRedispatches_RunBeforeTheDialog
 				got, err := rig.ses.Start(context.Background(), configForMode(rig.orchPath, mode))
 
 				requireRunStatus(t, got, err, domain.RunCompleted)
-				if want := []string{"agent-a", "agent-a", "agent-a", "agent-b"}; !slices.Equal(invokedAgents(rig.f), want) {
-					t.Fatalf("want the retry, then the dialogue's agent-a, then agent-b: %v, got %v", want, invokedAgents(rig.f))
+				if want := []string{"agent-a", "agent-a", "agent-b"}; !slices.Equal(invokedAgents(rig.f), want) {
+					t.Fatalf("want the dialogue's agent-a in place of the retry, then agent-b: %v, got %v", want, invokedAgents(rig.f))
 				}
-				if want := []bool{false, false, true, true}; !slices.Equal(rig.dialogueOpenAtInvoke, want) {
-					t.Errorf("want the dialogue to open only after the retry: %v, got %v", want, rig.dialogueOpenAtInvoke)
+				if want := []bool{false, true, true}; !slices.Equal(rig.dialogueOpenAtInvoke, want) {
+					t.Errorf("want the dialogue open before the second dispatch: %v, got %v", want, rig.dialogueOpenAtInvoke)
 				}
 			})
 		}

@@ -326,9 +326,9 @@ func buildRawUserConfig(cfg UserConfig) userConfigYAML {
 }
 
 // saveFresh writes raw as a brand-new document. This is the fallback path used when no
-// file exists yet; its output is byte-identical to the original plain-marshal Save.
+// file exists yet; lists are written indented under their key, like the in-place merge.
 func (s *userConfigStore) saveFresh(raw userConfigYAML) error {
-	data, err := yaml.Marshal(&raw)
+	data, err := yaml.MarshalWithOptions(&raw, yaml.IndentSequence(true))
 	if err != nil {
 		return fmt.Errorf("marshal user config: %w", err)
 	}

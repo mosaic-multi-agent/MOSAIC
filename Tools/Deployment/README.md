@@ -613,7 +613,8 @@ tool_destinations:
     - generic: knowledge_base
       destinations:
         - to: main
-          names: ["mcp__mosaic-kb__search"]
+          names:
+            - "mcp__mosaic-kb__search"
 ```
 
 > **Note on defaults:** when this file is absent entirely, only
@@ -655,7 +656,8 @@ tool_destinations:
     - generic: user_interaction
       destinations:
         - to: main
-          names: ["mcp__user-feedback__ask_user_questions"]
+          names:
+            - "mcp__user-feedback__ask_user_questions"
 ```
 
 > **The tool rewrites this file** when it records a selection. All keys,

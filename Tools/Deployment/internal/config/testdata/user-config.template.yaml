@@ -123,15 +123,18 @@ custom_model_ids: {}
 #       - generic: user_interaction
 #         destinations:
 #           - to: main
-#             names: ["mcp__user-feedback__ask_user_questions"]
+#             names:
+#               - "mcp__user-feedback__ask_user_questions"
 #       - generic: knowledge_base
 #         destinations:
 #           - to: main
-#             names: ["Read"]
+#             names:
+#               - "Read"
 #           - to: field
 #             field: extra_servers
 #             format: list-block
-#             names: ["mosaic-kb"]
+#             names:
+#               - "mosaic-kb"
 #
 # A malformed entry is a fatal startup error naming the exact path, e.g.
 #   tool_destinations.claude-code[0].destinations[1].field

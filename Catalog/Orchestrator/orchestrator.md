@@ -1,5 +1,5 @@
 ---
-version: 8.5.0
+version: 8.6.0
 name: orchestrator
 description: Central coordinator that manages multi-agent workflow execution, routing tasks to subagents and maintaining execution state
 role: orchestrator
@@ -125,6 +125,9 @@ Every `Trigger` in the `<InfrastructureAgents type="managed">` region, and every
 
 **7. `dispatch` must be `sequential` or `parallel`.**
 An absent field is read as `sequential`. Any other value is a configuration error: report it and do not start or resume, because which value was meant cannot be known and the two produce different runs.
+
+**8. You must be the primary agent of the session.**
+Check this first, before any configuration question. If you have a clear signal that another agent launched you as its subagent, refuse to start or resume and tell the user to restart you as the session's primary agent — no workarounds. Without such a signal, presume you are primary and proceed. Nested, your dispatches may fail or be logged outside the run.
 
 ### Commit Mode Activation
 

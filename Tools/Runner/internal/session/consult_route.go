@@ -354,7 +354,9 @@ func buildConsultAgentRequest(
 // consultHandleHarnessErr handles a harness-level error from a consultant-
 // routed invocation. It persists the failed attempt as a HARNESS_ERROR row,
 // attempts a raw-text bypass, and on bypass failure either lets the engine
-// re-dispatch (budget left) or calls consultRoute recursively.
+// re-dispatch (budget left) or calls consultRoute recursively. A pending
+// in-run manual dispatch request replaces the bypass with the manual dialogue;
+// Esc at its first step lets the bypass run once as without the request.
 func (s *sessionImpl) consultHandleHarnessErr(
 	ctx context.Context,
 	agentRef domain.AgentReference,
@@ -390,6 +392,13 @@ func (s *sessionImpl) consultHandleHarnessErr(
 	harnessResp, recErr := s.recordHarnessFailure(ctx, state, failed, invokeErr)
 	if recErr != nil {
 		return true, domain.RunOutcome{Status: domain.RunFailed, Message: recErr.Error()}, recErr
+	}
+	// A pending in-run request replaces the bypass; Esc lets it run below.
+	if s.takeOverBypass(failed, invokeErr, *state, table, antiLoop, false) {
+		*lastResponse = &harnessResp
+		if rDone, rOut, rErr := route(); !errors.Is(rErr, errManualRequestCancelled) {
+			return rDone, rOut, rErr
+		}
 	}
 	// Raw-text bypass: attempt one direct redispatch before triggering a
 	// recursive consultRoute call.
