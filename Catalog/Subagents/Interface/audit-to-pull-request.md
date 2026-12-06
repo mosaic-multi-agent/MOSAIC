@@ -1,6 +1,6 @@
 ---
 id: 19
-version: 6.2.0
+version: 6.2.1
 name: audit-to-pull-request
 description: Turns one audit artifact's findings into one-point, plain-English PR comments on the code the PR changes, holds back out-of-scope, review-rejected and user-excluded findings, and records what it held back in a transform report
 role: subagent
@@ -138,7 +138,8 @@ The report is a `# Audit Transform Report` heading followed by one JSON code blo
 ```
 
 - `summary` counts findings, and `total` (the audit's findings) equals the sum of the other five. `entries_written` counts the entries in the partial queue.
-- A filtered entry's `file` and lines hold the finding's first location; list the others in `processing_notes`. Use `null` where there is none. The `reason` for a review-rejected finding is the review's rationale; for a user-excluded one, the requirement quoted.
+- A filtered entry's `file` and lines hold the finding's first location; list the others in `processing_notes`. Line fields are integers, or `null` where there is none.
+- Each `processing_notes` element is one plain string, never an object. The `reason` for a review-rejected finding is the review's rationale; for a user-excluded one, the requirement quoted.
 - `remaining` lists the titles of the findings not yet processed.
 
 ### Resuming and Restarting

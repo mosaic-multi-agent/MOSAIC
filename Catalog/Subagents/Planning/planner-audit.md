@@ -1,6 +1,6 @@
 ---
 id: 7
-version: 6.2.0
+version: 6.3.0
 name: planner-audit
 description: Splits a pull request's auditable files into typed, size-bounded audit stages (Implementation, Tests, plus whole-PR and focused Architecture and Contracts), with a stage schedule and a per-stage file list and progress checklist
 role: subagent
@@ -89,7 +89,7 @@ Other agents and your own status rely on these parts, which are written whatever
 - In each stage plan, the stage's files, one repository-relative path per line
 - In each stage progress file, one checkbox per file — never several files under one checkbox. Auditors keep their progress in this file
 
-A file the user leaves out at your review is removed from every stage, the whole-PR stages included, and named in the Overview as left out at review. It is not an exclusion: exclusions come only from the requirements.
+A file the user leaves out at your review is removed from every stage that has not started, the whole-PR stages included, and named in the Overview as left out at review. It is not an exclusion: exclusions come only from the requirements. Where a stage that has started or completed already covers the file, this rule and Revising a Plan (Constraints) disagree, and only the user can settle it: in that same review, before changing the plan for that file, tell the user which of those stages cover it and which have completed, since a completed stage's comments may already be queued, then do what they answer.
 
 <CodebaseContext type="project">
 </CodebaseContext>
