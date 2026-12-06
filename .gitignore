@@ -17,6 +17,7 @@
 .cursor/
 .aider*
 .mosaic/
+temp/
 
 # Harness runtime/session state
 .claude/settings.local.json

@@ -4,6 +4,7 @@ description: Collaboratively creates and modifies orchestration workflow definit
 model: claude-opus-5-5
 tools: Read, Write, Edit, Glob, Grep, Task, TaskStop, mcp__contact-user__*
 mosaic_harness_version: 3.0.1
+mosaic_tool_mappings_version: 3b745d85c86e2df4fdf7bf144c5ddf5b19ea62c4380bc56303aa88c1cf46b597
 mosaic_role: utility
 mosaic_version: 2.2.0
 ---

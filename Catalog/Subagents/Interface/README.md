@@ -14,11 +14,12 @@ They are **translators and connectors**, not decision-makers or actors.
 
 | ID | Agent | Version | Description |
 |----|-------|---------|-------------|
-| 19 | [audit-to-pull-request](./audit-to-pull-request.md) | 5.2.2 | Transforms a single audit artifact into condensed PR-ready comments — filters to PR scope with context zone intelligence, deduplicates against existing PR comments, writes to partial response queue |
-| 34 | [audit-response-merger](./audit-response-merger.md) | 2.3.0 | Merges partial PR response queues and transform reports from parallel audit-to-pull-request instances into consolidated artifacts — cross-audit deduplication, source attribution, merge summary |
-| 18 | [pull-request-comment-interface](./pull-request-comment-interface.md) | 2.3.0 | Bridges PR comments with orchestration - retrieves human comments for subagents, records fixed PR refs on request, posts subagent output as PR comments |
-| 51 | [fix-to-pr-response](./fix-to-pr-response.md) | 1.1.0 | Maps a single stage's completed changes back to original PR comment threads as structured reply entries in a per-stage partial response queue artifact, and reports threads the stage plan named whose work was not done |
-| 52 | [response-merger](./response-merger.md) | 1.1.1 | Consolidates per-stage partial PullRequestResponses.md files into a single merged response queue with thread-ID-based deduplication, ready for posting |
+| 19 | [audit-to-pull-request](./audit-to-pull-request.md) | 6.3.0 | Turns one audit artifact's findings into one-point, plain-English PR comments on the code the PR changes, holds back out-of-scope, review-rejected and user-excluded findings, and records what it held back in a transform report |
+| 34 | [audit-response-merger](./audit-response-merger.md) | 5.1.2 | Consolidates the partial PR response queues and partial transform reports of parallel audit-transform instances into one sorted response queue and one transform report, using scripts |
+| 68 | [pr-response-dedup](./pr-response-dedup.md) | 4.3.0 | Removes redundant comments from the consolidated PR response queue (the same point in the same file, or already raised in an open PR thread), logs every removal so it can be restored, and applies the reviewer's remove and restore requests |
+| 18 | [pull-request-comment-interface](./pull-request-comment-interface.md) | 3.3.0 | Moves PR comment data between the PR platform and the run without changing it - retrieves threads, records the PR's pinned refs on request, and posts a queue of agent-written comments with AI attribution, each confirmed attached to its code |
+| 51 | [fix-to-pr-response](./fix-to-pr-response.md) | 1.2.0 | Maps a single stage's completed changes back to original PR comment threads as structured reply entries in a per-stage partial response queue artifact, and reports threads the stage plan named whose work was not done |
+| 52 | [response-merger](./response-merger.md) | 1.2.0 | Consolidates per-stage partial response queues into a single merged response queue with thread-ID-based deduplication, ready for posting |
 | 48 | [test-case-export](./test-case-export.md) | 1.1.0 | Transforms approved abstract test cases into the target test management system's import format and writes them there, reporting anything the target format could not express |
 | 50 | [approval-presenter](./approval-presenter.md) | 1.1.0 | Presents a converged, agent-reviewed artifact to the user for approval, records their verdict, and stamps the approval onto the artifact |
 
