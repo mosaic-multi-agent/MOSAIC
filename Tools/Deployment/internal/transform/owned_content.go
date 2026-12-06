@@ -119,7 +119,11 @@ func agentOwnedContent(normalised []byte) (domain.OwnedContent, error) {
 		}
 	}
 	regions = append([]domain.RegionHash{{Name: domain.OutsideRegionsName, Hash: ownedHash(outside.Bytes())}}, regions...)
-	return domain.OwnedContent{Hash: ownedHash(all.Bytes()), Regions: regions}, nil
+	nodes, err := agentOwnedNodes(pieces)
+	if err != nil {
+		return domain.OwnedContent{}, err
+	}
+	return domain.OwnedContent{Hash: ownedHash(all.Bytes()), Regions: regions, Nodes: nodes}, nil
 }
 
 // piece is a text run or a region node of a body or region content, in document order.

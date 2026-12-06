@@ -1,6 +1,6 @@
 ---
 name: pr-scope-filtering
-version: 1.0.0
+version: 1.1.0
 description: Precise git diff scope filtering for PR reviews. Use when deciding whether an audit finding applies to a PR, filtering a response queue to in-scope findings, or checking file/line overlap with changed hunks. Covers prerequisite git checks, hunk parsing, rename detection, and file-category classification.
 ---
 
@@ -14,18 +14,18 @@ A finding is **in scope** only if its file+line range overlaps with lines actual
 
 ## Prerequisite: Verify Git State
 
-**Always use remote refs** (`origin/<branch>`), never bare branch names. See `git-read-commands` skill for full pre-flight checklist.
+Diff between the base and head the caller gives: remote branch refs (`origin/<target>`, `origin/<source>`, never bare branch names), or commit hashes when the caller has pinned them. Below, `<base>` and `<head>` stand for either. See `git-read-commands` skill for the full pre-flight checklist, including when to fetch.
 
-**Failure mode:** A stale local `integration` showed 773 files instead of 398 — nearly 2× false scope.
+**Failure mode:** A stale local target branch showed roughly twice as many changed files as its remote-tracking ref — nearly 2× false scope.
 
 ---
 
 ## The Canonical Git Command
 
-```bash
-git diff -M origin/<target>...origin/<source>           # full diff (three-dot, rename-aware)
-git diff -M --name-status origin/<target>...origin/<source>  # file list with change types
-git diff origin/<target>...origin/<source> -- path/to/File.cs  # per-file (non-renamed only)
+```text
+git diff -M <base>...<head>                     # full diff (three-dot, rename-aware)
+git diff -M --name-status <base>...<head>       # file list with change types
+git diff <base>...<head> -- path/to/file.ext    # per-file (non-renamed only)
 ```
 
 Always three-dot for PRs. Always `-M` when renames are possible.
@@ -60,10 +60,7 @@ Git includes 3 context lines before/after actual changes. These are part of the 
 
 ### Overlap Check
 
-```python
-def overlaps(finding_start, finding_end, hunk_start, hunk_end):
-    return finding_start <= hunk_end and finding_end >= hunk_start
-```
+A finding overlaps a hunk when `finding_start <= hunk_end` and `finding_end >= hunk_start`.
 
 ---
 
@@ -72,8 +69,8 @@ def overlaps(finding_start, finding_end, hunk_start, hunk_end):
 Findings reference the **new branch** (PR source). Always use the `+` side of hunks.
 
 **Line drift:** When lines are added/removed earlier in a file, subsequent line numbers shift. Verify against actual source if numbers seem off:
-```bash
-git show origin/<source>:"path/to/File.cs"
+```text
+git show <head>:"path/to/file.ext"
 ```
 
 ---
@@ -84,9 +81,9 @@ git show origin/<source>:"path/to/File.cs"
 
 ### Correct approach:
 
-1. Get rename map: `git diff -M --diff-filter=R --name-status origin/<target>...origin/<source>`
-2. Fetch full `-M` diff once (cache it): `git diff -M origin/<target>...origin/<source>`
-3. Search cached diff for `rename to <new_path>` to find relevant section
+1. Get rename map: `git diff -M --diff-filter=R --name-status <base>...<head>`
+2. Fetch the full `-M` diff once and reuse that output; do not re-run it per file: `git diff -M <base>...<head>`
+3. Search that diff output for `rename to <new_path>` to find relevant section
 4. `similarity index 100%` → zero lines in scope (pure rename)
 5. Otherwise parse hunk headers normally
 
@@ -96,9 +93,9 @@ git show origin/<source>:"path/to/File.cs"
 
 Git paths are repo-root-relative. Audit findings may use different prefixes. Normalize before comparing.
 
-If git diff returns empty for a file that should be in the PR, verify the exact path:
-```bash
-git diff -M --name-status origin/<target>...origin/<source> | grep <filename>
+If git diff returns empty for a file that should be in the PR, verify the exact path — search the `--name-status` output for the file name:
+```text
+git diff -M --name-status <base>...<head>
 ```
 
 ---
@@ -125,8 +122,8 @@ File in PR's changed list?
 
 | Mistake | Consequence | Fix |
 |---------|-------------|-----|
-| Bare branch name instead of `origin/` | Wrong diff from stale branch | Always `origin/<branch>` |
-| `-- <path>` on renamed file | Silent empty output | Full cached `-M` diff |
+| Bare branch name instead of `origin/` | Wrong diff from stale branch | `origin/<branch>`, or the pinned commits |
+| `-- <path>` on renamed file | Silent empty output | Full `-M` diff, fetched once |
 | File in PR → all findings in scope | Out-of-hunk findings posted | Always check hunk overlap |
 | Using `-` side line numbers | Wrong range | Use `+` side |
 | Excluding hunk context lines from overlap check | Under-inclusion | Hunk range (with context) is the overlap boundary; then apply context zone check |

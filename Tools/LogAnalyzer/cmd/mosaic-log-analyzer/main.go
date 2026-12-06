@@ -13,7 +13,7 @@ import (
 	"mosaic-common/fatal"
 )
 
-const ToolVersion = "1.7.0"
+const ToolVersion = "1.7.1"
 
 // valueFlagNames are the flags that consume a following token in space-separated
 // form (--flag value). Boolean flags like --tui are NOT in this set.

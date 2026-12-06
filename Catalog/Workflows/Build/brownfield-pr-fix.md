@@ -1,5 +1,5 @@
 ---
-version: "1.3"
+version: "1.4"
 name: "Brownfield PR Fix Workflow"
 description: "Resolve PR review comments on an existing codebase — fetch comments, refine scope and test strategy with user, research, plan, design contracts and implement fixes with optional TDD, generate per-stage resolution replies, merge, and post."
 hint: "Proven on real PRs: run several times with solid results. Built from brownfield-tdd and brownfield-pr-audit. Requirements.md only needs the PR ID; the human gates are requirements, plan, contracts design, and the final replies before posting."
@@ -43,7 +43,7 @@ artifacts:
   - TestResults.md
 ---
 
-<Workflow type="core" name="brownfield-pr-fix" version="1.3">
+<Workflow type="core" name="brownfield-pr-fix" version="1.4">
 ## Brownfield PR Fix Workflow
 
 **Use when:** Resolving PR review comments on an **existing codebase** — fetch active comments, refine scope and test strategy with user, research context, plan, design contracts and implement fixes, generate resolution replies per stage, merge, and post back to the PR.
@@ -65,7 +65,7 @@ artifacts:
 | EXECUTION.[Stage].Response | fix-to-pr-response | FALSE | COMPLETE | - | PullRequestContext.md, Stage-{Stage}/Plan.md, Stage-{Stage}/PlanProgress.md, PullRequestComments.md, PullRequestResponses.md | Stage-{Stage}/PullRequestResponses.md |
 | REVIEW | test-runner | FALSE | response-merger | planner-tdd-soft | Requirements.md, Plan.md | TestResults.md |
 | REVIEW | response-merger | TRUE | pull-request-comment-interface(post) | - | PullRequestComments.md, Stage-*/PullRequestResponses.md | PullRequestResponses.md |
-| COMPLETION | pull-request-comment-interface(post) | TRUE | COMPLETE | - | PullRequestResponses.md | PullRequestResponses.md |
+| COMPLETION | pull-request-comment-interface(post) | TRUE | COMPLETE | - | PullRequestResponses.md | PullRequestResponses.md, PullRequestComments.md |
 
 **Blocks:**
 
@@ -176,6 +176,7 @@ Two HITL gates at the end serve different purposes: response-merger HITL lets th
 | 1.1 | 2026-11-01 | MOSAIC | `PullRequestContext.md` added: pinned PR refs, output by the retrieve row and read by research, planning, plan review and every Stage row. `Tests-Only` now runs the `Response` group. The Requirements.md seed needs only the PR ID. |
 | 1.2 | 2026-11-22 | MOSAIC | test-runner reads `Requirements.md` and `Plan.md` (was `-`): under a generic task message it had no context and asked for its scope every run. |
 | 1.3 | 2026-11-22 | MOSAIC | Design phase added, as in brownfield-tdd: `contracts-designer` (HITL) and `contracts-review` between plan review and the Stage block. Test and Impl rows read `ContractsDesign.md`; the Response row does not. |
+| 1.4 | 2026-11-30 | MOSAIC | The post row lists `PullRequestComments.md` as an output: the poster re-fetches the PR's threads into it after posting, and an agent may write only the artifacts its row lists. No routing change. |
 
 ---
 
@@ -184,7 +185,7 @@ Two HITL gates at the end serve different purposes: response-merger HITL lets th
 Capture ideas that were explored but not adopted, and future improvements worth considering. This prevents the same dead ends from being revisited unknowingly.
 
 **Ideas under consideration:**
-- **Reuse audit-response-merger instead of new response-merger.** audit-response-merger has the right mechanical pattern (script-driven merge of partial response queues) but is audit-specific — expects TransformReport files, uses file+line overlap dedup for audit findings. The fix-response merge is simpler (thread-ID dedup). If the two mergers converge over time, consider generalizing into one.
+- **Reuse audit-response-merger instead of new response-merger.** audit-response-merger has the right mechanical pattern (script-driven merge of partial response queues) but is audit-specific — expects TransformReport files and the audit queue's ordering. The fix-response merge is simpler (thread-ID dedup). If the two mergers converge over time, consider generalizing into one.
 
 **Dead ends (tried and rejected):**
 - **Research before refinement, as in brownfield-tdd.** Research would cover every open comment, including the ones the user drops from scope, and the seed holds nothing to research beyond the PR ID.

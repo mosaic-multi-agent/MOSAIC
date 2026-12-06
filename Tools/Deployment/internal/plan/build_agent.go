@@ -50,6 +50,7 @@ func classifyAgentItem(
 	bundleVersion string,
 	infra infrastructureInput,
 	supplier supplierLookup,
+	keptWorkflowIDs []string,
 ) domain.PlanItem {
 	ref := domain.ArtifactRef{Kind: domain.ArtifactAgent, Key: agent.Key}
 	item := domain.PlanItem{
@@ -111,7 +112,7 @@ func classifyAgentItem(
 
 	// Step 3b: A local edit of Deploy-owned content makes the item an update with a backup,
 	// whatever the versions say. Its reason comes before the version reasons.
-	edited := markOwnedContentEdit(&item, entry, deployed)
+	edited := markOwnedContentEdit(&item, entry, deployed, keptIDsFor(agent, keptWorkflowIDs))
 
 	// Step 4: Compare version fields against the deployed-file versions.
 	stamps := agentVersionStamps(agent, desc, toolMappingsVersion)

@@ -96,6 +96,9 @@ to make anything happen on disk.
    (`deployed.Owned`); a difference adds the reason "Deploy-owned content was edited locally"
    (naming the differing regions where known), sets `PlanItem.BackupBeforeWrite` and makes the
    item an update. The executor backs the file up under `.mosaic/backups/` before overwriting.
+   For orchestrator-role agents the kept workflow ids (`plan.Input.KeptWorkflowIDs`) are passed to
+   `transform.CompareOwnedContent`, which leaves the kept workflow regions out; a kept-only edit gives
+   no reason and no backup.
    An entry with no record (written before this release) or a disk record that cannot be
    computed gets no check until its next write. `ContentHash` is separate and stays over the
    exact written bytes.

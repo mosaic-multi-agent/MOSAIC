@@ -1,9 +1,9 @@
 # Orchestration Semantics
 
 > **Status:** Draft
-> **Version:** 0.6
+> **Version:** 0.9
 > **Created:** 2026-08-15
-> **Last Updated:** 2026-10-10
+> **Last Updated:** 2026-12-05
 > **Scope:** The controlled vocabulary of the orchestration system — reserved keywords in artifact names, naming patterns for agents, and the conventions they carry for workflow authors and agents. Defines what names carry behavioral weight and how to introduce new names without colliding with existing semantics.
 
 ---
@@ -94,7 +94,7 @@ A Progress artifact MUST NOT exist without a corresponding Plan that defines the
 Artifacts containing "Research" are outputs of research agents. They provide context for downstream agents but do not define execution structure. The executor passes them as input but never reads them (information asymmetry). Focused variants use a suffix: `ResearchArchitecture.md`, `ResearchContracts.md`.
 
 **R6: Review (in artifact names) is quality-gate output.**
-Artifacts named with the pattern `{subagent-name}.md` in kebab-case (e.g., `requirements-review.md`, `plan-review.md`) are review outputs. The executor routes on the producing subagent's status code, not on the artifact content.
+Artifacts named with the pattern `{subagent-name}.md` in kebab-case (e.g., `requirements-review.md`, `plan-review.md`) are review outputs. When a workflow has more than one row of the same reviewer, each review artifact takes a qualifier naming what was reviewed: `{subagent-name}-{qualifier}.md` (e.g., `audit-review-architecture.md`, `audit-review-contracts.md`). The executor routes on the producing subagent's status code, not on the artifact content.
 
 ### 2.4 Known Exceptions
 
@@ -117,7 +117,7 @@ Agent names are not arbitrary. Certain patterns signal structural relationships 
 | Pattern | Semantic Signal | Structural Implication | Examples |
 |---------|----------------|----------------------|----------|
 | `*-review` or `*-review-*` | **Creator/Reviewer pair** | This agent validates the output of a paired creator agent. Must be used together in workflow tables. | `plan-review`, `contracts-review`, `tests-review-tdd`, `implementation-review` |
-| `*-audit` | **Quality assessment** | This agent assesses existing work quality. Findings are data, not failures. NOT part of a creator/reviewer pair. | `architecture-audit`, `contracts-audit`, `tests-audit`, `implementation-audit` |
+| `*-audit` | **Quality assessment** | This agent assesses existing work quality. Findings are data, not failures. Never the reviewer half of a creator/reviewer pair; may be the creator half when a workflow reviews the audit (§3.3). | `architecture-audit`, `contracts-audit`, `tests-audit`, `implementation-audit` |
 | `*-research` | **Information gathering** | This agent gathers context. May have focused variants via workflow suffix (parenthetical). | `codebase-research`, `hw-schema-research` |
 
 ### 3.2 The Creator/Reviewer Pair (`*-review`)
@@ -152,6 +152,8 @@ Key differences from `-review`:
 - **Audit findings are data** — the primary deliverable of an audit workflow IS the findings. This contrasts with review agents, where findings are a routing signal to loop back to the creator.
 - **No correction loop** — audit findings may feed into downstream workflow steps (e.g., correction workflows, PR comments), but this is workflow-level routing, not the tight creator/reviewer correction loop that `-review` implies.
 
+**An audit that is reviewed.** A workflow may validate an audit with a `-review` agent whose On Findings target is the auditor, as `brownfield-pr-audit` does with `audit-review` and `architecture-audit` / `contracts-audit`. The auditor is then the creator half of that pair and revises its audit from the review; the audit itself still assesses existing work, so the `-audit` name stays correct. What an `-audit` agent never is, is the reviewer half: it assesses work, it does not validate a creator's output.
+
 Note: unlike `-review`, the `-audit` suffix carries no artifact-level semantics. Audit agents may name their output artifacts however makes sense for the workflow (e.g., `ArchitectureAudit.md`, `CodeAssessment.md`) — there is no reserved "Audit" artifact keyword that the orchestrator interprets.
 
 ### 3.4 The Research Pattern (`*-research`)
@@ -178,7 +180,7 @@ An artifact the executor must read for iterations is declared in the workflow's 
 
 **N3: CamelCase for deliverables, kebab-case for review output.**
 - `CamelCase.md` = Primary deliverable — a work product created by a planning, design, or creation agent (e.g., `Plan.md`, `ContractsDesign.md`, `SystemDesign.md`)
-- `kebab-case.md` = Review/validation output — quality-gate feedback named after the producing subagent (e.g., `plan-review.md`, `contracts-review.md`)
+- `kebab-case.md` = Review/validation output — quality-gate feedback named after the producing subagent, with a qualifier when the workflow has more than one row of that reviewer (R6) (e.g., `plan-review.md`, `contracts-review.md`, `audit-review-architecture.md`)
 
 The distinction matters: CamelCase artifacts are what downstream agents consume to do their work. Kebab-case artifacts are feedback loops — they accompany correction routing, which runs on the reviewer's status code. The orchestrator never reads the content of kebab-case artifacts (routes based on status code instead); the HITL gate reads only their frontmatter. This naming split makes artifact purpose immediately recognizable.
 
@@ -197,7 +199,7 @@ Do not use `-review` in an agent name unless the agent is the reviewer half of a
 When creating a new `-review` agent, ensure it appears in a workflow table with its On Findings cell naming its paired creator. That table is the source of truth for table-backed runs. An ad-hoc run may infer a pairing under §3.2, but must record the decision and ask the user when it is ambiguous.
 
 **A3: `-audit` signals assessment without a correction loop.**
-Use `-audit` when the agent assesses existing work (code, architecture, tests) that was not produced by a preceding subagent in the current workflow. The key behavioral difference from `-review`: audit findings may trigger downstream correction actions at the workflow level, but do not imply the tight creator/reviewer correction loop that `-review` does.
+Use `-audit` when the agent assesses existing work (code, architecture, tests) that was not produced by a preceding subagent in the current workflow. The key behavioral difference from `-review`: audit findings may trigger downstream correction actions at the workflow level, but do not imply the tight creator/reviewer correction loop that `-review` does. A workflow may still review an audit; the auditor is then the creator half of that pair (§3.3).
 
 **A4: New suffixes should not shadow reserved patterns.**
 Avoid naming patterns that could be confused with reserved ones. For example, don't name an agent `code-reviewer` (shadows `-review` pattern) or `plan-auditor` (shadows `-audit` pattern). Use the exact reserved suffixes when applicable.
@@ -319,6 +321,9 @@ Use this checklist when creating new workflows, agents, or artifacts.
 
 | Version | Date | Summary |
 |---------|------|---------|
+| 0.8 | 2026-12-05 | R6 and N3 cover the qualified review artifact name `{subagent-name}-{qualifier}.md`, used when one reviewer runs more than once in a scope, as `audit-review` does in `brownfield-pr-audit`. No change to routing. |
+| 0.9 | 2026-12-05 | R6 and N3: the qualifier applies whenever a workflow has more than one row of the same reviewer, not only within one scope — rows in different groups never share a scope, yet one artifact name for both would hide which review a file holds. No change to routing. |
+| 0.7 | 2026-12-05 | An `-audit` agent may be the creator half of a creator/reviewer pair when a workflow reviews its audit (§3.1, §3.3, A3), as in `brownfield-pr-audit`; it is never the reviewer half. No change to naming rules. |
 | 0.6 | 2026-10-10 | Terminology aligned with `WorkflowFormat.md` 2.16: "value table" is now **block schedule**, and "value-table source" is now **schedule source**. "Value" is now **iteration** (one per block-schedule row) with an **ID**; "per-value plan" is now **per-iteration plan**. No semantic change. |
 | 0.5 | 2026-10-10 | Aligned with `WorkflowFormat.md` 2.12+: On Findings is a suggested fix target, not a route. "Routes back to the creator" wording replaced in §1.1, §2.2 (Review), §3.2, §4.2, the §5.3 lifecycle and the §6 checklist; the pairing is established by the reviewer row's On Findings target. No change to naming rules. |
 | 0.4 | 2026-10-10 | Terminology aligned with `WorkflowFormat.md` 2.13: value tables are declared per **block** in the `**Blocks:**` table (was "placeholder", `**Placeholders:**`). No semantic change. |

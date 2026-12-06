@@ -75,6 +75,7 @@ func (a *Aggregator) handleUsageRecord(rs *runState, ref domain.StreamRef, ev do
 			Detail:   "usage_record with no record_id",
 		})
 		as.records = append(as.records, entry)
+		as.sources.noteRecord(rec)
 		return
 	}
 
@@ -103,6 +104,8 @@ func (a *Aggregator) handleUsageRecord(rs *runState, ref domain.StreamRef, ev do
 		// First time this record_id is seen in this run: register ownership.
 		rs.recordOwners[rec.RecordID] = as.actor
 	}
+
+	as.sources.noteRecord(rec)
 
 	// Rule 2: per-actor supersede.
 	if as.recordIndex == nil {
