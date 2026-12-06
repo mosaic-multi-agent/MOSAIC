@@ -6,6 +6,13 @@
 #### Bugfixes
 - **A pending in-run manual dispatch request (`m`) now takes over the next agent retry** (the re-dispatch after PARTIALLY_DONE, E501 or HARNESS_ERROR, including the raw-text bypass) instead of waiting until all retries have finished, and the routing dialogue opens in its place. Schedule-defect and HITL repair re-dispatches still run first, and the request waits for the decision after them. Esc at the dialogue's first step cancels the request and the retry runs as it would have. With no routing consultant configured, a harness error with a request pending opens the dialogue instead of ending the run. The debug log records that the request replaced an agent retry
 
+### Deploy v1.14.3
+#### Bugfixes
+- **A file that merely shares an agent's numeric id no longer stands in for that agent.** A file counts as the agent's deployed copy only when a MOSAIC deploy stamp or a manifest record corroborates it. Other files are left alone, are not counted for the ambiguous-id error, and are warned about in `latest.log`, `history.log` and the TODO file when they share an id with an agent the run handles
+- **A hand-made file at an agent's own file name is no longer overwritten without a prompt.** It now goes through the conflict question
+- **Prompts and dry-run output now name the file that is actually on disk** instead of the planned path
+- **Workflow update no longer drops a needed agent silently.** An agent the selected workflows reference that is not deployed gets a skipped/failed log line with the reason and a "Skipped files" TODO entry, and the run ends as `completed-with-skips` (exit code 2). Agents that are already current are logged as kept and not rewritten
+
 ### Deploy v1.14.2
 #### Bugfixes
 - **An edit inside a workflow kept as deployed is no longer reported as "Deploy-owned content was edited locally"** with a backup-and-replace message, in `Update workspace` and `Change workflows`. The workflow is no longer in the catalog stack, so the edit is yours to keep. Workspaces deployed with Deploy 1.14.0 or earlier may see this message once on the first update after upgrading

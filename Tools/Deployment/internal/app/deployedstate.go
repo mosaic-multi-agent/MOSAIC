@@ -267,6 +267,7 @@ func probeDeployedStateWithIndex(
 	modelKey string,
 	seed map[string]domain.DeployedArtifactState,
 	index DeployedAgentIndex,
+	ev idMatchEvidence,
 	agentByKey map[string]domain.Agent,
 	parseFailedPaths map[string]bool,
 	src *domain.HarnessDescriptor,
@@ -304,11 +305,15 @@ func probeDeployedStateWithIndex(
 		// Id-based resolution: only for agent artifacts when the index is active.
 		if index != nil && pp.Ref.Kind == domain.ArtifactAgent {
 			if agent, ok := agentByKey[pp.Ref.Key]; ok && agent.NumericID != "" {
-				resolved, err := resolveDeployedPath(agent, index, pp.TargetPath)
+				resolved, err := resolveDeployedPath(agent, index, ev, pp.TargetPath)
 				if err != nil {
 					return nil, err
 				}
-				if resolved == "" {
+				if isSameNameForeignFile(agent, index, ev, pp.TargetPath) {
+					// An uncorroborated file with the agent's id at its own file name: a file of
+					// unknown origin at the target path, so the user is asked before it is replaced.
+					result[pp.TargetPath] = probeSameNameForeignFile(workspace, pp.TargetPath, modelKey, src)
+				} else if resolved == "" {
 					// Agent has a numeric id but no deployed file matches in the index:
 					// probe the planned path (see probeAgentAtPlannedPath for the rules).
 					result[pp.TargetPath] = probeAgentAtPlannedPath(workspace, pp.TargetPath, modelKey, src,
@@ -320,7 +325,11 @@ func probeDeployedStateWithIndex(
 						claimedPaths[filepath.FromSlash(pp.TargetPath)], parseFailedPaths[pp.TargetPath])
 				} else {
 					// Probe at the id-resolved path (may differ from planned path if renamed).
-					result[pp.TargetPath] = probeDeployedArtifact(workspace, resolved, modelKey, pp.Ref.Kind, src)
+					state := probeDeployedArtifact(workspace, resolved, modelKey, pp.Ref.Kind, src)
+					if filepath.FromSlash(resolved) != filepath.FromSlash(pp.TargetPath) {
+						state.ExistingPath = resolved
+					}
+					result[pp.TargetPath] = state
 				}
 				continue
 			}

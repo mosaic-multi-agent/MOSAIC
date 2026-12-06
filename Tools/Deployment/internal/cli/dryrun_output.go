@@ -18,7 +18,7 @@ func writeDryRunReport(out io.Writer, summary domain.RunSummary) bool {
 	}
 	fmt.Fprintf(out, "dry run: nothing was written\nworkspace: %s\nplan:\n", summary.WorkspacePath)
 	for _, item := range plan.Items {
-		fmt.Fprintf(out, "  %s %s\n", item.Action, item.TargetPath)
+		fmt.Fprintf(out, "  %s %s%s\n", item.Action, item.TargetPath, domain.ExistingFileSuffix(item))
 		for _, reason := range item.Reasons {
 			fmt.Fprintf(out, "    - %s\n", reason)
 		}

@@ -2,8 +2,12 @@ package app
 
 // workflow_update.go implements the workflow-only update use case: replacing the workflow set
 // embedded in an already-deployed orchestrator. Agents, skills, and hooks that are already
-// deployed are never touched. Agents required by the selected workflows that have no file in
-// the workspace are deployed in the same run, using the deploy-new question flow.
+// deployed are never written or version-stamped, but every agent the selected workflows
+// reference is accounted for: created by this run (no file, or a same-name file of unknown
+// origin the user chose to overwrite or back up), kept (already deployed, logged as
+// unchanged), or not deployed (logged as skipped or failed with a reason, listed under
+// "Skipped files" in the deployment TODO, and giving the run the completed-with-skips
+// outcome). Agents with no file are deployed in the same run, using the deploy-new question flow.
 
 import (
 	"context"
@@ -19,7 +23,9 @@ import (
 //
 // The narrowed contract:
 //   - Already-deployed artifacts (agent, skill, hook files that exist on disk) are never
-//     planned, written, or version-stamped, regardless of staleness or local modification.
+//     written or version-stamped, regardless of staleness or local modification. Required
+//     agents among them are recorded as unchanged; an unreadable agent file is recorded as
+//     skipped with its reason.
 //   - Agents required by the selected workflows that have no file in the workspace are
 //     deployed using the deploy-new question flow: same questions, same order, including
 //     tier-level model questions and custom tool mapping.
@@ -203,7 +209,8 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 		probeAgentByKey[a.Key] = a
 	}
 
-	deployedState, err := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, seed, deployedAgentIndex, probeAgentByKey, nil, module.Descriptor())
+	idEvidence := newIDMatchEvidence(reconciled, module.Ref().ID)
+	deployedState, err := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, seed, deployedAgentIndex, idEvidence, probeAgentByKey, nil, module.Descriptor())
 	if err != nil {
 		return domain.RunSummary{}, err
 	}
@@ -292,17 +299,16 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 		newAgentKeys[a.Key] = true
 	}
 
-	// Admit only the orchestrator, ActionCreate items for newly-required agents, and
-	// ActionCreate items for newly-required skills. Every other item (stale/unchanged/conflict
-	// non-orchestrator agents, all skills outside newSkillKeys, all hooks) is dropped.
-	// Registrations relate to hook artifacts and remain unconditionally cleared.
-	filteredItems := make([]domain.PlanItem, 0, len(p.Items))
-	for _, item := range p.Items {
-		if admitWorkflowUpdateItem(item, orchestrator.Key, newAgentKeys, newSkillKeys) || script.admits(item) {
-			filteredItems = append(filteredItems, item)
-		}
-	}
-	p.Items = filteredItems
+	// Account for every item: the orchestrator and the creates of new agents and skills are
+	// written, a same-name file of unknown origin goes to the conflict prompt, every other
+	// required agent is kept or recorded as not deployed, and all other skills and hooks are
+	// dropped. Registrations relate to hook artifacts and remain unconditionally cleared.
+	account := accountWorkflowUpdateItems(p.Items, workflowUpdateAdmission{
+		OrchestratorKey: orchestrator.Key, NewAgentKeys: newAgentKeys, NewSkillKeys: newSkillKeys,
+		RequiredAgentKeys: requiredAgentKeys(set.Agents), DeployedState: deployedState,
+		AdmitsExtra: script.admits,
+	})
+	p.Items = account.Items
 	p.Gaps = script.dropAbsentGaps(p.Gaps)
 	p.Registrations = nil
 	migrateLegacyGhcpAgents(&p, snap)
@@ -315,7 +321,7 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 
 	// Conflict handling for the orchestrator file: same decision options and backup behaviour
 	// as the existing update flow. A skip decision records a GapSkippedFile gap.
-	conflicts := map[string]domain.ConflictDecision{}
+	conflicts := account.Decided
 	var latchedDecision domain.ConflictDecision
 	applyToAllLatch := false
 	for _, item := range p.Items {
@@ -323,7 +329,9 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 			continue
 		}
 		var decision domain.ConflictDecision
-		if req.ConflictDefault != "" {
+		if preset, ok := conflicts[item.TargetPath]; ok {
+			decision = preset
+		} else if req.ConflictDefault != "" {
 			decision = req.ConflictDefault
 		} else if applyToAllLatch {
 			decision = latchedDecision
@@ -340,10 +348,11 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 			s.deps.Todo.AddGap(domain.Gap{
 				Kind:    domain.GapSkippedFile,
 				Subject: item.Ref.Key,
-				Detail:  "file was locally modified and the user chose to skip it",
+				Detail:  workflowSkipGapDetail(item),
 			})
 		}
 	}
+	noteWorkflowUpdateSkips(p.Items, conflicts)
 
 	report := s.conflictReportFor(module.Ref().ID, workflowIDs, unionPreserveOrder(unionPreserveOrder(orchState.Workflows.IDs(), script.state.Workflows.IDs()), s.deployedWorkflowIDs(module, workspace, scope, false)), req.AutoConfirmPlan)
 	// Review is always shown; AutoConfirmPlan only controls whether a decline/cancel aborts the run.
@@ -385,6 +394,7 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 		VersionStamps:     versionStamps,
 		Hooks:             nil, // no hook artifacts written in this mode
 		TodoItems:         s.deps.Todo.Items,
+		RunEvents:         s.foreignIDRunEvents(plannedPaths, probeAgentByKey, deployedAgentIndex, idEvidence),
 		TodoMeta: todo.Meta{
 			Harness: harnessRef.DisplayName, WorkspacePath: workspace, DeploymentRoot: workspace,
 			GeneratedAt: now, Mode: domain.ModeUpdateWorkflows,
@@ -394,8 +404,9 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 		// written file to its pre-run bytes and leaves the workspace, orchestrator, manifest,
 		// and checklist exactly as they were before the run. Fallback runs are excluded from
 		// reversal by the executor and keep non-atomic semantics.
-		Atomic:      true,
-		ToolVersion: s.deps.ToolVersion,
+		Atomic:           true,
+		ListFailedAgents: true,
+		ToolVersion:      s.deps.ToolVersion,
 	}
 
 	if err := s.supplyStack(&execReq); err != nil {

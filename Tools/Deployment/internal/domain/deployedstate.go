@@ -63,6 +63,16 @@ type DeployedArtifactState struct {
 	// the file is absent, its frontmatter cannot be parsed, the key is absent, or the artifact
 	// is not an agent. Read by the plan-time tools reasons.
 	Tools *FieldValue
+
+	// ExistingPath is the deployment-root-relative path of the file this state was read from
+	// when it is not the planned target path (an agent file found by id under another name).
+	// "" when the state was read at the planned path, for recorded-legacy states, and when absent.
+	ExistingPath string
+
+	// Foreign is true when the file at the planned path carries this agent's numeric id but is
+	// not corroborated (idMatchEvidence.corroborated), also when a corroborated copy exists under
+	// another name. Present is true, ParseFailed is false and ExistingPath is "" when Foreign is true.
+	Foreign bool
 }
 
 // HasVersionInfo reports whether the deployed file carries at least one readable version stamp.

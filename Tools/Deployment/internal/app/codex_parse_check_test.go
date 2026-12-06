@@ -44,7 +44,7 @@ func probeCodexPlannedPath(t *testing.T, content []byte) domain.DeployedArtifact
 		t.Fatal("buildDeployedAgentIndex returned a nil index; the id-aware probe needs an active index")
 	}
 
-	result, err := probeDeployedStateWithIndex(ws, paths, "model", nil, index,
+	result, err := probeDeployedStateWithIndex(ws, paths, "model", nil, index, idMatchEvidence{},
 		map[string]domain.Agent{agent.Key: agent}, nil, desc)
 	if err != nil {
 		t.Fatalf("probeDeployedStateWithIndex: %v", err)

@@ -187,7 +187,8 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 	if pathErr != nil {
 		return domain.RunSummary{}, pathErr
 	}
-	deployedState, err := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, nil, deployedAgentIndex, probeAgentByKey, nil, module.Descriptor())
+	idEvidence := newIDMatchEvidence(reconciled, module.Ref().ID)
+	deployedState, err := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, nil, deployedAgentIndex, idEvidence, probeAgentByKey, nil, module.Descriptor())
 	if err != nil {
 		return domain.RunSummary{}, err
 	}
@@ -355,6 +356,7 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 		ManifestMeta:      s.fullRunManifestMeta(),
 		Hooks:             buildHookPlans(module, probeSet.Hooks, scope),
 		TodoItems:         s.deps.Todo.Items,
+		RunEvents:         s.foreignIDRunEvents(plannedPaths, probeAgentByKey, deployedAgentIndex, idEvidence),
 		TodoMeta: todo.Meta{
 			Harness: harnessRef.DisplayName, WorkspacePath: workspace, DeploymentRoot: workspace,
 			GeneratedAt: now, Mode: domain.ModeDeployWorkspace,

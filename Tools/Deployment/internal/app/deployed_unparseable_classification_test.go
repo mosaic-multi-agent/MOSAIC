@@ -272,9 +272,9 @@ func TestDeployAgents_BOMDeployedAgent_WithManifestEntry_ClassifiedByStamps(t *t
 }
 
 func TestDeployAgents_BOMDeployedAgent_WithoutManifestEntry_ManifestMissingConflict(t *testing.T) {
-	// Arrange
+	// Arrange - the harness stamp is the corroborating evidence that this id-matched file is a deployed agent.
 	content := append(append([]byte{}, classificationBOM...),
-		[]byte("---\nid: \"50\"\nversion: \"0.5\"\n---\nbody\n")...)
+		[]byte("---\nid: \"50\"\nversion: \"0.5\"\nmosaic_harness_version: \"2.0\"\n---\nbody\n")...)
 
 	// Act
 	run := runClassification(t, map[string][]byte{classificationIDAgent.Key + ".md": content},

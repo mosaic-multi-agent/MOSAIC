@@ -1,17 +1,17 @@
 # Workflow Index
 
-Workflow definitions organized by category. This file is a lookup table pointing at the 14 workflow files in this catalog — it is not the source of truth for any workflow's metadata. The **Version** column mirrors each file's frontmatter `version` and is updated whenever the workflow's version is bumped (`WorkflowFormat.md` §11.2); where the two disagree, the file wins. Description and hint come only from the file's frontmatter.
+Workflow definitions organized by category. This file is a lookup table pointing at the 15 workflow files in this catalog — it is not the source of truth for any workflow's metadata. The **Version** column mirrors each file's frontmatter `version` and is updated whenever the workflow's version is bumped (`WorkflowFormat.md` §11.2); where the two disagree, the file wins. Description and hint come only from the file's frontmatter.
 
 ## How to Use Workflows
 
 ### Authoring Guides
 
 - **Workflow Format** (`Development/Designs/WorkflowFormat.md`, outside the catalog) — The authoritative file format: frontmatter, the `<Workflow>` region, routing-table columns and cell notation, blocks (nested included), parallel work (fork / join), groups, block schedules, validity rules, and the sections that follow the region. Executor-neutral: what a particular executor supports is documented with that executor.
-- **[Workflow Patterns](WorkflowPatterns.md)** — Reusable workflow shapes and anti-patterns.
+- **Workflow design skill** (`Catalog/Skills/mosaic-workflow-design/`) — How to design a good workflow: context engineering, closing subagent gaps, reusable workflow shapes and anti-patterns (`references/workflow-shapes.md`), human gates, fix targets.
 
 ### Finding a Workflow
 
-Workflows are organized into six categories reflecting their primary purpose:
+Workflows are organized into seven categories reflecting their primary purpose:
 
 - **Build** — Feature development and implementation (new projects, existing codebases, fixes)
 - **Audit** — Quality assessment of existing code (PR reviews, system-level audits)
@@ -19,6 +19,7 @@ Workflows are organized into six categories reflecting their primary purpose:
 - **Design** — Architecture review and design proposals without implementation
 - **Verification** — Deriving verification artifacts (test scenarios, test cases) from specifications; no implementation
 - **DataPreprocessing** — Knowledge base generation and refresh
+- **MosaicUtility** — Authoring and maintaining MOSAIC's own catalog (workflows, subagents); runs against a MOSAIC repository
 
 Browse the [Workflow Summary](#workflow-summary) table to find a workflow by name and category, then open the file listed in the **File** column — that file's frontmatter, **Use when:** line and Design Rationale carry the actual description, hint, and reasoning.
 
@@ -42,6 +43,7 @@ Tools can read this index programmatically: **ID** and **File** are the stable k
 | Design | `Catalog/Workflows/Design/` | Architecture and design — no implementation |
 | Verification | `Catalog/Workflows/Verification/` | Deriving verification artifacts from specifications — no implementation |
 | DataPreprocessing | `Catalog/Workflows/DataPreprocessing/` | Knowledge base lifecycle (generate, refresh) |
+| MosaicUtility | `Catalog/Workflows/MosaicUtility/` | Authoring and maintaining MOSAIC's own catalog — workflows and subagents |
 
 Harness conformance fixtures for `mosaic-run` live under `Tools/Runner/TestCatalog/Workflows/MosaicTest/` — they are test fixtures for the Runner tool, not part of this catalog.
 
@@ -92,3 +94,9 @@ Harness conformance fixtures for `mosaic-run` live under `Tools/Runner/TestCatal
 | kb-generation | DataPreprocessing | 2.2 | Knowledge Base Generation Workflow (Sequential) | MOSAIC | `DataPreprocessing/kb-generation.md` |
 | kb-generation-branched | DataPreprocessing | 0.2 | Knowledge Base Generation Workflow (Branched, Experimental) | MOSAIC | `DataPreprocessing/kb-generation-branched.md` |
 | hw-schema-kb-generation | DataPreprocessing | 1.1 | HW Schema Knowledge Base Generation Workflow (Sequential) | MOSAIC | `DataPreprocessing/hw-schema-kb-generation.md` |
+
+### MosaicUtility
+
+| ID | Category | Version | Name | Author | File |
+|----|----------|---------|------|--------|------|
+| workflow-build | MosaicUtility | 1.0 | Workflow Build Workflow | MOSAIC | `MosaicUtility/workflow-build.md` |

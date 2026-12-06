@@ -9,6 +9,8 @@ package app
 // is classified in one pass:
 //
 //   - Matched: the file resolves to a catalog agent (by numeric id first, filename key second).
+//     A numeric-id match counts only when idMatchEvidence corroborates the file (deploy stamp
+//     or manifest record); a file with a plain id and no evidence is foreign and falls through.
 //     These enter Update's artifact set and run the full staleness pipeline.
 //   - HarnessOnly: the file resolves to no catalog agent but passes the two-signal eligibility
 //     check. These enter the harness-only consent path.
@@ -136,7 +138,7 @@ func (s WorkspaceAgentScan) MatchedKeys() []string {
 // directory and classifies every file matching the declared extension. The second return
 // value carries any non-fatal decode notices accumulated across all decoded files (via
 // decodeReportNotices), ready for callers to emit through the run log.
-func scanWorkspaceAgents(workspace, agentsDir string, c catalog.Catalog, src *domain.HarnessDescriptor) (WorkspaceAgentScan, []string) {
+func scanWorkspaceAgents(workspace, agentsDir string, c catalog.Catalog, src *domain.HarnessDescriptor, ev idMatchEvidence) (WorkspaceAgentScan, []string) {
 	// Guard: an empty agentsDir must yield an empty result without scanning workspace root.
 	if agentsDir == "" {
 		return WorkspaceAgentScan{}, nil
@@ -162,6 +164,9 @@ func scanWorkspaceAgents(workspace, agentsDir string, c catalog.Catalog, src *do
 	var harnessOnly []HarnessOnlyAgent
 
 	idField, _ := agentfields.ByGeneric("id")
+	// Every id-bearing file, as the id index records it: the numeric-id step accepts exactly
+	// the files resolveDeployedPath accepts.
+	idIndex, _ := buildDeployedAgentIndex(workspace, agentsDir, src)
 
 	for _, entry := range entries {
 		// Non-recursive: skip directories.
@@ -249,7 +254,7 @@ func scanWorkspaceAgents(workspace, agentsDir string, c catalog.Catalog, src *do
 
 		// Catalog matching step 1: try numeric ID lookup. This survives a rename.
 		if numericID != "" {
-			if agent, ok := c.AgentByNumericID(numericID); ok {
+			if agent, ok := c.AgentByNumericID(numericID); ok && scanFileCorroborated(ev, agent.Key, idIndex, numericID, targetPath, fm) {
 				matched = append(matched, ScannedAgentMatch{
 					TargetPath: targetPath,
 					FileName:   name,
@@ -313,4 +318,27 @@ func scanWorkspaceAgents(workspace, agentsDir string, c catalog.Catalog, src *do
 		Matched:     matched,
 		HarnessOnly: harnessOnly,
 	}, notices
+}
+
+// scanFileCorroborated reports whether the file at targetPath (carrying numericID) is among the
+// files ev corroborates as the deployed copy of the agent agentKey. A file the id index did not
+// record (for example a legacy-named agent file) is judged together with the indexed ones.
+func scanFileCorroborated(ev idMatchEvidence, agentKey string, idx DeployedAgentIndex, numericID, targetPath string, fm *docformat.Frontmatter) bool {
+	entries := idx.Lookup(numericID)
+	own := DeployedAgentEntry{NumericID: numericID, TargetPath: targetPath, Stamped: frontmatterStamped(fm)}
+	known := false
+	for _, e := range entries {
+		if e.TargetPath == targetPath {
+			known = true
+		}
+	}
+	if !known {
+		entries = append(append([]DeployedAgentEntry(nil), entries...), own)
+	}
+	for _, e := range ev.corroborated(agentKey, entries) {
+		if e.TargetPath == targetPath {
+			return true
+		}
+	}
+	return false
 }

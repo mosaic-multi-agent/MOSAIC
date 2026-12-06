@@ -89,7 +89,7 @@ func probeSingleAgent(t *testing.T, content []byte, parseFailedPaths map[string]
 	}
 	index, _ := buildDeployedAgentIndex(ws, unparseableAgentsDir, nil)
 
-	result, err := probeDeployedStateWithIndex(ws, paths, "", nil, index,
+	result, err := probeDeployedStateWithIndex(ws, paths, "", nil, index, idMatchEvidence{},
 		map[string]domain.Agent{agent.Key: agent}, parseFailedPaths, nil)
 	if err != nil {
 		t.Fatalf("probeDeployedStateWithIndex: unexpected error: %v", err)
@@ -208,7 +208,7 @@ func TestScanWorkspaceAgents_NoFrontmatterFile_FilenameMatchesCatalogAgent_Parse
 	cat.byKey["known-agent"] = domain.Agent{Key: "known-agent", NumericID: "42"}
 
 	// Act
-	scan, _ := scanWorkspaceAgents(workspace, agentsDir, cat, nil)
+	scan, _ := scanWorkspaceAgents(workspace, agentsDir, cat, nil, idMatchEvidence{})
 
 	// Assert
 	if len(scan.Matched) != 1 {

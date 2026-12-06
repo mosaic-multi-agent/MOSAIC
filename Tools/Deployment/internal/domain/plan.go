@@ -92,6 +92,34 @@ type PlanItem struct {
 	// item replaces (GHCP X.md -> X.agent.md) when the target path is absent and the agent's
 	// deployed state was read from that file. Empty for every other item.
 	RenamedFrom string
+
+	// ExistingPath is the deployment-root-relative path of the existing file this item's deployed
+	// state was read from when it differs from TargetPath (same root as TargetPath); ""
+	// otherwise. The executor still writes to TargetPath and decisions stay keyed by
+	// TargetPath; it is used for display.
+	ExistingPath string
+
+	// SkipReason is the reason recorded when this item ends skipped: copied to
+	// ActionRecord.Reason and used as the Detail of its "Skipped files" gap. "" keeps today's
+	// texts. Set only by workflow update.
+	SkipReason string
+}
+
+// PathOnDisk returns ExistingPath when non-empty, else TargetPath.
+func (it PlanItem) PathOnDisk() string {
+	if it.ExistingPath != "" {
+		return it.ExistingPath
+	}
+	return it.TargetPath
+}
+
+// ExistingFileSuffix is the display suffix naming the existing file of an item whose file sits
+// under another name than its target path; "" otherwise.
+func ExistingFileSuffix(it PlanItem) string {
+	if it.ExistingPath == "" {
+		return ""
+	}
+	return " (existing file: " + it.ExistingPath + ")"
 }
 
 // BackupThenReplaceText states, in plan and preview texts, that the current file is backed up

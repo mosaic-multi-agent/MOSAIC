@@ -65,7 +65,7 @@ What this document does **not** define:
 | Agent naming patterns (creator/reviewer pairs, `-audit`, `-research`) | `OrchestrationSemantics.md` §3 |
 | Status codes the routing columns react to | `CommunicationProtocol.md` |
 | Region tag syntax shared by all catalog files | `Catalog/CatalogFilesFormat.md` |
-| Reusable workflow shapes and why they work | `Catalog/Workflows/WorkflowPatterns.md` |
+| Reusable workflow shapes and why they work | The `mosaic-workflow-design` skill (`Catalog/Skills/mosaic-workflow-design/`) |
 | What a specific executor supports, and how it routes and recovers | That executor's design document |
 
 ## 2. Design Principles
@@ -84,7 +84,6 @@ What this document does **not** define:
 ```
 Catalog/Workflows/
   Index.md                  ← registry (human lookup table)
-  WorkflowPatterns.md       ← pattern reference
   {Category}/
     {id}.md                 ← one workflow per file
 ```

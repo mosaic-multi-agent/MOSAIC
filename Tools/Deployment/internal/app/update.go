@@ -129,6 +129,10 @@ func (s *service) Update(ctx context.Context, req UpdateRequest) (domain.RunSumm
 		}
 	}
 
+	reconciled := loadReconciledManifest(s.deps.Manifest, workspace)
+	snap := reconciled.forHarness(module.Ref().ID) // the run sees only its own harness's entries
+	idEvidence := newIDMatchEvidence(reconciled, module.Ref().ID)
+
 	// Scan the deployed-agents directory in one pass to classify every file found there.
 	// Matched files enter Update's artifact set; unmatched but eligible files enter the
 	// harness-only consent path; neither-classified files are left byte-identical.
@@ -136,16 +140,13 @@ func (s *service) Update(ctx context.Context, req UpdateRequest) (domain.RunSumm
 	scan := WorkspaceAgentScan{}
 	if module.Descriptor().Paths.Agents.Supported && agentsDir != "" {
 		var scanNotices []string
-		scan, scanNotices = scanWorkspaceAgents(workspace, agentsDir, s.deps.Catalog, module.Descriptor())
+		scan, scanNotices = scanWorkspaceAgents(workspace, agentsDir, s.deps.Catalog, module.Descriptor(), idEvidence)
 		for _, notice := range scanNotices {
 			s.deps.Logger.Event(logging.Event{Level: logging.LevelWarn, Kind: "decode", Message: notice})
 		}
 	}
 	harnessOnlyAgents := scan.HarnessOnly
 	scannedAgentKeys := scan.MatchedKeys()
-
-	reconciled := loadReconciledManifest(s.deps.Manifest, workspace)
-	snap := reconciled.forHarness(module.Ref().ID) // the run sees only its own harness's entries
 
 	// Probe the deployed orchestrator early to discover which workflow IDs are already
 	// embedded in it. This replaces the prior approach of reading the orchestrator file
@@ -254,7 +255,7 @@ func (s *service) Update(ctx context.Context, req UpdateRequest) (domain.RunSumm
 		probeAgentByKey[a.Key] = a
 	}
 
-	deployedState, err := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, seed, deployedAgentIndex, probeAgentByKey, buildParseFailedPaths(scan.Matched), module.Descriptor())
+	deployedState, err := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, seed, deployedAgentIndex, idEvidence, probeAgentByKey, buildParseFailedPaths(scan.Matched), module.Descriptor())
 	if err != nil {
 		return domain.RunSummary{}, err
 	}
@@ -432,6 +433,7 @@ func (s *service) Update(ctx context.Context, req UpdateRequest) (domain.RunSumm
 		ManifestMeta:      s.fullRunManifestMeta(),
 		Hooks:             hookPlans,
 		TodoItems:         s.deps.Todo.Items,
+		RunEvents:         s.foreignIDRunEvents(plannedPaths, probeAgentByKey, deployedAgentIndex, idEvidence),
 		TodoMeta: todo.Meta{
 			Harness: harnessRef.DisplayName, WorkspacePath: workspace, DeploymentRoot: workspace,
 			GeneratedAt: now, Mode: domain.ModeUpdateWorkspace,

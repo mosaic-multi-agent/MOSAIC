@@ -4,8 +4,9 @@ package app
 // logic introduced by ID-Based Agent Identification.
 //
 // buildDeployedAgentIndex scans the deployed-agents directory once per run and
-// returns an id-keyed index. resolveDeployedPath uses that index to locate an
-// existing deployed artifact for a given catalog agent.
+// returns an id-keyed index of every file carrying an id. resolveDeployedPath uses that index
+// to locate an existing deployed artifact for a given catalog agent, counting only the files
+// that idMatchEvidence corroborates (id alone never identifies a MOSAIC deployment).
 
 import (
 	"errors"
@@ -30,6 +31,9 @@ type DeployedAgentEntry struct {
 	// TargetPath is the file's path relative to the deployment root, in the same format that
 	// probeDeployedArtifact expects — i.e. filepath.Join(agentsDir, filename).
 	TargetPath string
+	// Stamped is true when the file carries a MOSAIC deploy stamp, as recognised by agentfields
+	// (no literal mosaic_ key strings in internal/app).
+	Stamped bool
 }
 
 // DeployedAgentIndex maps a numeric agent id to every deployed file declaring it. A slice
@@ -144,6 +148,7 @@ func buildDeployedAgentIndex(workspace, agentsDir string, src *domain.HarnessDes
 		idx[numericID] = append(idx[numericID], DeployedAgentEntry{
 			NumericID:  numericID,
 			TargetPath: targetPath,
+			Stamped:    frontmatterStamped(fm),
 		})
 	}
 
@@ -153,23 +158,25 @@ func buildDeployedAgentIndex(workspace, agentsDir string, src *domain.HarnessDes
 // resolveDeployedPath returns the target path at which to look for an existing deployed
 // artifact. It implements the resolution order for locating an existing deployed file:
 //
-//  1. If agent has a non-empty NumericID, the id index is consulted via index.Lookup(id):
-//     - exactly one entry → return that entry's TargetPath and nil error.
-//     - zero entries      → return "", nil (agent is not deployed; no name-based fallback).
-//     - two or more       → return "", ErrAmbiguousDeployedID (never pick silently).
+//  1. If agent has a non-empty NumericID, the entries of index.Lookup(id) are narrowed to the
+//     ones ev corroborates (deploy stamp or manifest evidence); a file carrying the id without
+//     that evidence is foreign and is neither resolved nor counted for ambiguity:
+//     - exactly one corroborated entry → return that entry's TargetPath and nil error.
+//     - zero                           → return "", nil (agent is not deployed; no name-based fallback).
+//     - two or more                    → return "", ErrAmbiguousDeployedID (never pick silently).
 //
 //  2. If agent has an empty NumericID (orchestrator, utility, third-party), fallbackPath is
 //     returned unconditionally. The harness-computed path is authoritative for these agents.
 //
 // Writing a new file always uses the harness-computed TargetPath; ID matching governs
 // finding an existing artifact, never placement.
-func resolveDeployedPath(agent domain.Agent, index DeployedAgentIndex, fallbackPath string) (string, error) {
+func resolveDeployedPath(agent domain.Agent, index DeployedAgentIndex, ev idMatchEvidence, fallbackPath string) (string, error) {
 	if agent.NumericID == "" {
 		// No numeric id — use the harness-computed fallback path unconditionally.
 		return fallbackPath, nil
 	}
 
-	entries := dropLegacySiblings(index.Lookup(agent.NumericID))
+	entries := dropLegacySiblings(ev.corroborated(agent.Key, index.Lookup(agent.NumericID)))
 	switch len(entries) {
 	case 0:
 		// Not deployed — return empty path, no error, no name-based fallback.

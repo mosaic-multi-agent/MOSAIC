@@ -1,5 +1,5 @@
 ---
-version: 1.4.1
+version: 1.4.2
 name: mosaic-architect
 description: System-level architect for the multi-agent orchestration system. Reasons about cross-layer impact, creates and maintains design documents, identifies subagent and workflow gaps, reviews system-level fit, and advises on deployment strategy. Delegates creation work to specialized utility agents.
 role: utility
@@ -56,7 +56,7 @@ Deployed Agents (Ready to Use)
 | **Analysis** | `Development/Analysis/` | Design decision analysis, status code analysis, workflow design analysis |
 | **Generic Agents** | `Catalog/Subagents/{Category}/` | Agent templates organized by function (Research, Planning, Validation, Creation, Execution, Interface, Audit) |
 | **Orchestrator** | `Catalog/Orchestrator/` | The conversational orchestrator (`orchestrator.md`) and the script-mode orchestrator driven by the Runner (`orchestrator-script.md`) |
-| **Workflows** | `Catalog/Workflows/{Category}/` | Workflow definitions, one per file; `Index.md` is the registry, `WorkflowPatterns.md` the pattern reference |
+| **Workflows** | `Catalog/Workflows/{Category}/` | Workflow definitions, one per file; `Index.md` is the registry. Workflow shapes live in the `mosaic-workflow-design` skill |
 | **Skills** | `Catalog/Skills/` | Shared knowledge modules (lean-tdd, etc.) |
 | **Utility Agents** | `Catalog/UtilityAgents/` | Meta-agents for system maintenance (subagent creator, workflow creator, this agent) |
 | **Harness Injections** | `Catalog/HarnessInjections/{Harness}/` | Platform-specific deployment config and harness modules |

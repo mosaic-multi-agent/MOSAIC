@@ -33,7 +33,7 @@ func migrateLegacyGhcpAgents(p *domain.Plan, snap manifest.Snapshot) {
 	}
 	for i := range p.Items {
 		item := &p.Items[i]
-		if item.Ref.Kind != domain.ArtifactAgent || !strings.HasSuffix(item.TargetPath, agentFileExtAgent) {
+		if item.Ref.Kind != domain.ArtifactAgent || !strings.HasSuffix(item.TargetPath, agentFileExtAgent) || isKeptWorkflowItem(*item) {
 			continue
 		}
 		legacyPath := strings.TrimSuffix(item.TargetPath, agentFileExtAgent) + agentFileExtPlain

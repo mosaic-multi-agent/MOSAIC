@@ -26,7 +26,7 @@ import (
 // duplicateIDFiles returns two deployed files declaring id "50": a plain one at the agent's
 // planned name and a BOM-prefixed copy under another name.
 func duplicateIDFiles() (plainName string, plain []byte, bomName string, bom []byte) {
-	body := []byte("---\nid: \"50\"\nversion: \"1.0\"\n---\nbody\n")
+	body := []byte("---\nid: \"50\"\nversion: \"1.0\"\n" + flowStampLine() + "---\nbody\n")
 	return "plan-review.md", body, "plan-review-copy.md", append(append([]byte{}, classificationBOM...), body...)
 }
 
@@ -117,7 +117,7 @@ func TestDeployNew_BOMCopyDeclaringSameIDAsAnotherFile_AbortsWithAmbiguousID(t *
 	deps.Planner = spy
 	deps.Registry = newIDAwareRegistry(newIDAwareHarnessModule(classificationAgentsDir))
 	dir := filepath.Join(workspace, classificationAgentsDir)
-	body := []byte("---\nid: \"1\"\nversion: \"1.0\"\n---\nbody\n")
+	body := []byte("---\nid: \"1\"\nversion: \"1.0\"\n" + flowStampLine() + "---\nbody\n")
 	writeTempFileMkdir(t, dir, "test-runner.md", body)
 	writeTempFileMkdir(t, dir, "test-runner-copy.md", append(append([]byte{}, classificationBOM...), body...))
 	before := snapshotDir(t, workspace)

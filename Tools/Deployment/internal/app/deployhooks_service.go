@@ -101,7 +101,8 @@ func deployHooks(ctx context.Context, s *service, req DeployHooksRequest) (domai
 	if pathErr != nil {
 		return domain.RunSummary{}, pathErr
 	}
-	deployedState, err := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, nil, deployedAgentIndex, probeAgentByKey, nil, module.Descriptor())
+	idEvidence := newIDMatchEvidence(reconciled, module.Ref().ID)
+	deployedState, err := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, nil, deployedAgentIndex, idEvidence, probeAgentByKey, nil, module.Descriptor())
 	if err != nil {
 		return domain.RunSummary{}, err
 	}
@@ -200,6 +201,7 @@ func deployHooks(ctx context.Context, s *service, req DeployHooksRequest) (domai
 		VersionStamps: s.withProvenance(buildVersionStamps(probeSet.Agents, probeSet.Skills, probeSet.Hooks, p.Items, module.Descriptor(), toolMappingsVersion), p.Items),
 		Hooks:         buildHookPlans(module, probeSet.Hooks, scope),
 		TodoItems:     s.deps.Todo.Items,
+		RunEvents:     s.foreignIDRunEvents(plannedPaths, probeAgentByKey, deployedAgentIndex, idEvidence),
 		TodoMeta: todo.Meta{
 			Harness: harnessRef.DisplayName, WorkspacePath: workspace, DeploymentRoot: workspace,
 			GeneratedAt: now, Mode: domain.ModeDeployHooks,

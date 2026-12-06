@@ -733,8 +733,8 @@ func (s *service) askLocalModification(ctx context.Context, item domain.PlanItem
 	}
 	q := domain.ChoiceQuestion{
 		Question: domain.Question{
-			ID: domain.QLocalModification, Subject: item.TargetPath,
-			Title: "Locally modified file: " + item.TargetPath, AllowSkip: true,
+			ID: domain.QLocalModification, Subject: item.PathOnDisk(),
+			Title: localModificationTitle(item), AllowSkip: true,
 		},
 		Options: opts,
 	}

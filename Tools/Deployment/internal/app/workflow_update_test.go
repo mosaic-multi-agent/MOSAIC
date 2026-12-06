@@ -178,20 +178,6 @@ func orchestratorConflictPlan(workspace string) domain.Plan {
 	}
 }
 
-// hasNonOrchestratorItem reports whether any plan item in items belongs to a non-orchestrator
-// artifact — that is, any agent that is not the orchestrator, plus all skills and hooks.
-func hasNonOrchestratorItem(items []domain.PlanItem) bool {
-	for _, item := range items {
-		if item.Ref.Kind == domain.ArtifactSkill || item.Ref.Kind == domain.ArtifactHook {
-			return true
-		}
-		if item.Ref.Kind == domain.ArtifactAgent && item.Ref.Key != "orchestrator" {
-			return true
-		}
-	}
-	return false
-}
-
 // countQuestionsOfKind returns how many calls in the stub have the given QuestionID.
 func countQuestionsOfKind(stub *interactiontest.Stub, id domain.QuestionID) int {
 	n := 0
@@ -443,11 +429,12 @@ func TestUpdate_SummaryMode_IsNotWorkflowsOnly(t *testing.T) {
 // T5.4 — Already-deployed agent, skill, and hook artifacts are filtered from the plan
 // ---------------------------------------------------------------------------
 
-// TestUpdateWorkflows_AgentArtifact_IsFilteredFromPlan verifies that non-orchestrator agent
-// artifacts with ActionUpdate (i.e. stale already-deployed agents) are removed from the plan
-// before execution. The mixedArtifactPlan fixture uses ActionUpdate for all non-orchestrator
-// items, so this test expresses the "stale deployed agents are filtered" invariant.
-func TestUpdateWorkflows_AgentArtifact_IsFilteredFromPlan(t *testing.T) {
+// TestUpdateWorkflows_StaleAgentArtifact_IsKeptNotWritten verifies that a non-orchestrator
+// agent artifact with ActionUpdate (i.e. a stale already-deployed agent) is not written: it
+// reaches the executor only as an unchanged (kept) item, and no skill or hook reaches it. The
+// mixedArtifactPlan fixture uses ActionUpdate for all non-orchestrator items, so this test
+// expresses the "stale deployed agents are kept, not written" invariant.
+func TestUpdateWorkflows_StaleAgentArtifact_IsKeptNotWritten(t *testing.T) {
 	// Arrange — planner returns a plan with both the orchestrator and a stale worker agent
 	stub := interactiontest.NewBuilder().AnswerReview(true).Build()
 	deps, workspace := newBaseDeps(t, stub)
@@ -460,24 +447,17 @@ func TestUpdateWorkflows_AgentArtifact_IsFilteredFromPlan(t *testing.T) {
 	// Act
 	_, _ = svc.UpdateWorkflows(context.Background(), newWorkflowUpdateRequest(workspace, "stub-harness", []string{"quick-fix"}))
 
-	// Assert — executor must not see any non-orchestrator agent items
+	// Assert — executor must not see any skill or hook item, and the stale agent only as kept
 	if capExec.capturedPlan == nil {
 		t.Fatal("executor was not called; UpdateWorkflows must call the executor")
 	}
-	if hasNonOrchestratorItem(capExec.capturedPlan.Items) {
-		t.Error("executor received non-orchestrator agent or skill or hook items; " +
-			"UpdateWorkflows must filter the plan to the orchestrator artifact only before execution, " +
-			"even when other artifacts are stale")
-	}
-	// Specifically check the stale agent
 	for _, item := range capExec.capturedPlan.Items {
-		if item.Ref.Key == "test-runner" {
-			t.Errorf("executor received plan item for agent \"test-runner\" (stale); "+
-				"only the orchestrator may be written in UpdateWorkflows, "+
-				"but the executor received: kind=%s key=%s action=%s",
-				item.Ref.Kind, item.Ref.Key, item.Action)
+		if item.Ref.Kind == domain.ArtifactSkill || item.Ref.Kind == domain.ArtifactHook {
+			t.Errorf("executor received a %s item %q; only the orchestrator may be written and "+
+				"deployed agents are kept", item.Ref.Kind, item.Ref.Key)
 		}
 	}
+	assertAgentKeptNotWritten(t, capExec.capturedPlan.Items, "test-runner")
 }
 
 // TestUpdateWorkflows_SkillArtifact_IsFilteredFromPlan verifies that skill artifacts are
@@ -536,13 +516,13 @@ func TestUpdateWorkflows_HookArtifact_IsFilteredFromPlan(t *testing.T) {
 	}
 }
 
-// TestUpdateWorkflows_OnlyOrchestratorItem_ReachesExecutor verifies the combined filtering
+// TestUpdateWorkflows_OnlyOrchestratorWrite_ReachesExecutor verifies the combined filtering
 // invariant: when the planner returns only stale (ActionUpdate) artifacts alongside the
-// orchestrator, the executor's plan Items contains only the orchestrator. This covers the
-// retained "already-deployed stale artifacts are filtered" case; a separate test covers
-// the new-agent (ActionCreate) case.
-func TestUpdateWorkflows_OnlyOrchestratorItem_ReachesExecutor(t *testing.T) {
-	// Arrange — planner returns a mixed plan; executor should see only orchestrator
+// orchestrator, the only item the executor may write is the orchestrator; the stale agent
+// reaches it as a kept (unchanged) item, and skills and hooks do not reach it. A separate test
+// covers the new-agent (ActionCreate) case.
+func TestUpdateWorkflows_OnlyOrchestratorWrite_ReachesExecutor(t *testing.T) {
+	// Arrange — planner returns a mixed plan; executor should write only the orchestrator
 	stub := interactiontest.NewBuilder().AnswerReview(true).Build()
 	deps, workspace := newBaseDeps(t, stub)
 	deps.Planner = &stubPlanner{plan: mixedArtifactPlan(workspace)}
@@ -554,19 +534,22 @@ func TestUpdateWorkflows_OnlyOrchestratorItem_ReachesExecutor(t *testing.T) {
 	// Act
 	_, _ = svc.UpdateWorkflows(context.Background(), newWorkflowUpdateRequest(workspace, "stub-harness", []string{"quick-fix"}))
 
-	// Assert — exactly one item (the orchestrator) must reach the executor
+	// Assert — apart from the orchestrator, only the kept (unchanged) agent reaches the executor
 	if capExec.capturedPlan == nil {
 		t.Fatal("executor was not called; UpdateWorkflows must call the executor")
 	}
 	nonOrch := 0
 	for _, item := range capExec.capturedPlan.Items {
-		if item.Ref.Kind != domain.ArtifactAgent || item.Ref.Key != "orchestrator" {
-			nonOrch++
+		if item.Ref.Kind == domain.ArtifactAgent && item.Ref.Key == "orchestrator" {
+			continue
 		}
+		if item.Ref.Kind == domain.ArtifactAgent && item.Action == domain.ActionUnchanged {
+			continue // a kept agent: accounted for, never written
+		}
+		nonOrch++
 	}
 	if nonOrch > 0 {
-		t.Errorf("executor plan contains %d non-orchestrator item(s); "+
-			"UpdateWorkflows must filter the plan to the orchestrator artifact only; "+
+		t.Errorf("executor plan contains %d item(s) that are neither the orchestrator nor a kept agent; "+
 			"no agent (except orchestrator), skill, or hook may be written in this mode",
 			nonOrch)
 	}
@@ -987,11 +970,11 @@ func TestUpdateWorkflows_WorkflowIDsEmptyNonNil_QWorkflowsNotAsked(t *testing.T)
 // T1.4 additional — explicit ActionConflict and ActionUnchanged filter tests
 // ---------------------------------------------------------------------------
 
-// TestUpdateWorkflows_NonOrchestratorAgent_ActionConflict_IsFiltered verifies that a
-// non-orchestrator agent with ActionConflict (locally modified) is dropped from the plan
-// before execution. The workflow-update flow must never prompt for or overwrite a
-// locally-modified non-orchestrator agent — that agent is already deployed and out of scope.
-func TestUpdateWorkflows_NonOrchestratorAgent_ActionConflict_IsFiltered(t *testing.T) {
+// TestUpdateWorkflows_NonOrchestratorAgent_ActionConflict_IsKeptNotPrompted verifies that a
+// non-orchestrator agent with ActionConflict (locally modified) is kept: it reaches the
+// executor only as an unchanged item and no conflict prompt is raised. The workflow-update
+// flow must never prompt for or overwrite a locally-modified deployed non-orchestrator agent.
+func TestUpdateWorkflows_NonOrchestratorAgent_ActionConflict_IsKeptNotPrompted(t *testing.T) {
 	// Arrange — plan includes the orchestrator (update) and a non-orchestrator with a conflict.
 	// Write test-runner.md to make it "present" (an already-deployed agent with a local modification).
 	stub := interactiontest.NewBuilder().AnswerReview(true).Build()
@@ -1026,24 +1009,21 @@ func TestUpdateWorkflows_NonOrchestratorAgent_ActionConflict_IsFiltered(t *testi
 	// Act
 	_, _ = svc.UpdateWorkflows(context.Background(), newWorkflowUpdateRequest(workspace, "stub-harness", []string{"quick-fix"}))
 
-	// Assert — executor must not see the locally-modified non-orchestrator agent
+	// Assert — the locally-modified agent is kept, never prompted for or written
 	if capExec.capturedPlan == nil {
 		t.Fatal("executor was not called; UpdateWorkflows must call the executor")
 	}
-	for _, item := range capExec.capturedPlan.Items {
-		if item.Ref.Kind == domain.ArtifactAgent && item.Ref.Key == "test-runner" {
-			t.Errorf("executor received plan item for \"test-runner\" (ActionConflict); "+
-				"a locally-modified non-orchestrator agent must be dropped — "+
-				"the workflow-update flow must never prompt for or overwrite already-deployed agents, "+
-				"got item: kind=%s key=%s action=%s", item.Ref.Kind, item.Ref.Key, item.Action)
-		}
+	assertAgentKeptNotWritten(t, capExec.capturedPlan.Items, "test-runner")
+	if stub.CountAsked(domain.QLocalModification, "test-runner.md") != 0 {
+		t.Error("a conflict prompt was raised for an already-deployed agent; " +
+			"the workflow-update flow must never prompt for or overwrite already-deployed agents")
 	}
 }
 
-// TestUpdateWorkflows_NonOrchestratorAgent_ActionUnchanged_IsFiltered verifies that a
-// non-orchestrator agent with ActionUnchanged is dropped from the plan before execution.
-// An unchanged agent is already deployed and current; it must not be re-written.
-func TestUpdateWorkflows_NonOrchestratorAgent_ActionUnchanged_IsFiltered(t *testing.T) {
+// TestUpdateWorkflows_NonOrchestratorAgent_ActionUnchanged_IsKept verifies that a
+// non-orchestrator agent with ActionUnchanged reaches the executor as an unchanged (kept)
+// item. An unchanged agent is already deployed and current; it must not be re-written.
+func TestUpdateWorkflows_NonOrchestratorAgent_ActionUnchanged_IsKept(t *testing.T) {
 	// Arrange — plan includes the orchestrator and a non-orchestrator that is up to date.
 	stub := interactiontest.NewBuilder().AnswerReview(true).Build()
 	deps, workspace := newBaseDeps(t, stub)
@@ -1080,14 +1060,7 @@ func TestUpdateWorkflows_NonOrchestratorAgent_ActionUnchanged_IsFiltered(t *test
 	if capExec.capturedPlan == nil {
 		t.Fatal("executor was not called; UpdateWorkflows must call the executor")
 	}
-	for _, item := range capExec.capturedPlan.Items {
-		if item.Ref.Kind == domain.ArtifactAgent && item.Ref.Key == "test-runner" {
-			t.Errorf("executor received plan item for \"test-runner\" (ActionUnchanged); "+
-				"an already-deployed and current non-orchestrator agent must be dropped — "+
-				"no already-deployed artifact may be planned, written, or version-stamped, "+
-				"got item: kind=%s key=%s action=%s", item.Ref.Kind, item.Ref.Key, item.Action)
-		}
-	}
+	assertAgentKeptNotWritten(t, capExec.capturedPlan.Items, "test-runner")
 }
 
 // ---------------------------------------------------------------------------

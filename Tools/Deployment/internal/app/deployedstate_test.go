@@ -1142,7 +1142,7 @@ func TestProbeDeployedStateWithIndex_NilParseFailedPaths_NoPanic(t *testing.T) {
 	targetPath := filepath.Join(agentsDir, "my-agent.md")
 
 	index := DeployedAgentIndex{
-		"5": {{NumericID: "5", TargetPath: targetPath}},
+		"5": {{NumericID: "5", TargetPath: targetPath, Stamped: true}},
 	}
 	agentByKey := map[string]domain.Agent{"my-agent": agent}
 
@@ -1151,7 +1151,7 @@ func TestProbeDeployedStateWithIndex_NilParseFailedPaths_NoPanic(t *testing.T) {
 	}
 
 	// Act — must not panic with nil parseFailedPaths.
-	result, err := probeDeployedStateWithIndex(ws, paths, "", nil, index, agentByKey, nil, &domain.HarnessDescriptor{})
+	result, err := probeDeployedStateWithIndex(ws, paths, "", nil, index, idMatchEvidence{}, agentByKey, nil, &domain.HarnessDescriptor{})
 
 	// Assert
 	if err != nil {
@@ -1190,7 +1190,7 @@ func TestProbeDeployedStateWithIndex_ParseFailedPathsNotContainingAgentPath_Pars
 	someOtherPath := filepath.Join(agentsDir, "other-agent.md")
 
 	index := DeployedAgentIndex{
-		"5": {{NumericID: "5", TargetPath: targetPath}},
+		"5": {{NumericID: "5", TargetPath: targetPath, Stamped: true}},
 	}
 	agentByKey := map[string]domain.Agent{"my-agent": agent}
 
@@ -1202,7 +1202,7 @@ func TestProbeDeployedStateWithIndex_ParseFailedPathsNotContainingAgentPath_Pars
 	parseFailedPaths := map[string]bool{someOtherPath: true}
 
 	// Act
-	result, err := probeDeployedStateWithIndex(ws, paths, "", nil, index, agentByKey, parseFailedPaths, &domain.HarnessDescriptor{})
+	result, err := probeDeployedStateWithIndex(ws, paths, "", nil, index, idMatchEvidence{}, agentByKey, parseFailedPaths, &domain.HarnessDescriptor{})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1252,7 +1252,7 @@ func TestProbeDeployedStateWithIndex_ParseFailedPathPresent_StateHasParseFailedT
 	parseFailedPaths := map[string]bool{targetPath: true}
 
 	// Act
-	result, err := probeDeployedStateWithIndex(ws, paths, "", nil, index, agentByKey, parseFailedPaths, &domain.HarnessDescriptor{})
+	result, err := probeDeployedStateWithIndex(ws, paths, "", nil, index, idMatchEvidence{}, agentByKey, parseFailedPaths, &domain.HarnessDescriptor{})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1312,7 +1312,7 @@ func TestProbeDeployedStateWithIndex_ParseFailedPathAbsentFile_PresentFalse(t *t
 	parseFailedPaths := map[string]bool{targetPath: true}
 
 	// Act
-	result, err := probeDeployedStateWithIndex(ws, paths, "", nil, index, agentByKey, parseFailedPaths, &domain.HarnessDescriptor{})
+	result, err := probeDeployedStateWithIndex(ws, paths, "", nil, index, idMatchEvidence{}, agentByKey, parseFailedPaths, &domain.HarnessDescriptor{})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

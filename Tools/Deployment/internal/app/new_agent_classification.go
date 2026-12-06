@@ -14,7 +14,8 @@ import (
 //
 // An agent qualifies as new only on an explicit absent probe result: its artifact ref must
 // have an enumerated target path in paths AND that path must have an entry in deployedState
-// whose Present is false. An agent whose target path was never enumerated, or that has no
+// whose Present is false, or whose Foreign is true (a same-name file of unknown origin, which
+// is not a deployment of the agent). An agent whose target path was never enumerated, or that has no
 // deployedState entry at all, is treated as NOT new — absence of evidence is not evidence of
 // absence, and mis-classifying here would cause an already-deployed agent to be overwritten.
 //
@@ -44,7 +45,7 @@ func newlyRequiredAgents(
 		if !exists {
 			continue // no deployedState entry → treat as not new
 		}
-		if !state.Present {
+		if !state.Present || state.Foreign {
 			result = append(result, agent)
 		}
 	}
@@ -108,13 +109,16 @@ func newlyRequiredSkillKeys(
 //
 // Admitted:
 //   - the orchestrator agent item, whatever its action (create, update, unchanged, conflict)
-//   - an agent item whose key is in newAgentKeys AND whose action is domain.ActionCreate
+//   - an agent item whose key is in newAgentKeys AND whose action is domain.ActionCreate or
+//     domain.ActionConflict (the conflict is a same-name file of unknown origin, which the
+//     user decides on)
 //   - a skill item whose key is in newSkillKeys AND whose action is domain.ActionCreate
 //
-// Dropped: everything else. In particular every non-orchestrator agent item with
-// ActionUpdate, ActionUnchanged or ActionConflict (already-deployed agents are never
-// re-planned, even when stale or locally modified), every skill item outside newSkillKeys,
-// every skill item whose action is not create, and every hook item.
+// Not admitted: everything else. "Not admitted" does not mean "absent from the run": an
+// already-deployed non-orchestrator agent is never written or version-stamped, but
+// accountWorkflowUpdateItems still accounts for every required agent (kept, or not deployed
+// with a reason). Skill items outside newSkillKeys, skill items whose action is not create and
+// hook items are dropped.
 //
 // Pure: no I/O.
 func admitWorkflowUpdateItem(
@@ -129,10 +133,9 @@ func admitWorkflowUpdateItem(
 		if item.Ref.Key == orchestratorKey {
 			return true
 		}
-		// Non-orchestrator agents are admitted only when explicitly classified as new
-		// AND the plan action is create. ActionUpdate/Unchanged/Conflict all imply a
-		// present deployed file and must never be admitted here.
-		return item.Action == domain.ActionCreate && newAgentKeys[item.Ref.Key]
+		// Non-orchestrator agents are admitted only when classified as new AND the plan
+		// action is create, or conflict on a same-name file of unknown origin.
+		return (item.Action == domain.ActionCreate || item.Action == domain.ActionConflict) && newAgentKeys[item.Ref.Key]
 
 	case domain.ArtifactSkill:
 		// Skills are admitted only when the key is in newSkillKeys AND the action is create.

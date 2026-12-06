@@ -198,11 +198,12 @@ func buildReviewLines(p domain.Plan) []reviewLine {
 		}
 		for _, item := range groupItems {
 			badge := fmt.Sprintf("[%s]", g.label)
-			line := fmt.Sprintf("%-14s %s:%s → %s",
+			line := fmt.Sprintf("%-14s %s:%s → %s%s",
 				badge,
 				item.Ref.Kind,
 				item.Ref.Key,
 				item.TargetPath,
+				domain.ExistingFileSuffix(item),
 			)
 			add(line, g.style)
 

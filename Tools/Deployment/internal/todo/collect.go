@@ -47,6 +47,7 @@ var gapToCategory = map[domain.GapKind]domain.TodoCategory{
 	domain.GapWorkflowRemoved:              domain.TodoSkippedFiles,
 	domain.GapHookRegistration:         domain.TodoRegistration,
 	domain.GapManualStep:               domain.TodoManual,
+	domain.GapForeignIDClash:           domain.TodoManual,
 	domain.GapCatalogShadowing:         domain.TodoManual,
 	domain.GapFallbackLocation:         domain.TodoEnvironment,
 	domain.GapUnsupportedArtifact:      domain.TodoEnvironment,

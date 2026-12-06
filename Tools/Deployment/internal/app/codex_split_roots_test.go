@@ -117,7 +117,7 @@ func TestScanWorkspaceAgents_SplitRoots_AgentsMatched_SkillsIgnored(t *testing.T
 	cat := newScanCatalog()
 	cat.byNumericID["42"] = domain.Agent{Key: "catalog-worker", NumericID: "42"}
 
-	scan, _ := scanWorkspaceAgents(workspace, agentsDir, cat, codexSplitRootsDesc())
+	scan, _ := scanWorkspaceAgents(workspace, agentsDir, cat, codexSplitRootsDesc(), idMatchEvidence{})
 
 	// The agent must appear in Matched.
 	if len(scan.Matched) == 0 {
@@ -159,7 +159,7 @@ func TestScanWorkspaceAgents_SplitRoots_EmptyAgentsDir_NoEntriesFromSkillsDir(t 
 	writeSkillFile(t, workspace, ".agents/skills/only-skill.toml")
 
 	cat := newScanCatalog()
-	scan, _ := scanWorkspaceAgents(workspace, agentsDir, cat, codexSplitRootsDesc())
+	scan, _ := scanWorkspaceAgents(workspace, agentsDir, cat, codexSplitRootsDesc(), idMatchEvidence{})
 
 	if len(scan.Matched) != 0 || len(scan.HarnessOnly) != 0 {
 		t.Errorf("scan produced %d Matched and %d HarnessOnly entries for an empty agents directory; "+

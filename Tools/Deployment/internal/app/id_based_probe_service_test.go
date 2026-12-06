@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"mosaic-common/agentfields"
 	"mosaic-deploy/internal/app"
 	"mosaic-deploy/internal/app/interactiontest"
 	"mosaic-deploy/internal/domain"
@@ -99,7 +100,8 @@ func writeAgentFileWithID(t *testing.T, dir, filename, numericID string) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("writeAgentFileWithID: MkdirAll(%q): %v", dir, err)
 	}
-	content := "---\nid: \"" + numericID + "\"\nversion: \"1.0.0\"\n---\nDeployed agent content.\n"
+	// The file stands for a MOSAIC-deployed agent, so it carries the deploy stamp.
+	content := "---\nid: \"" + numericID + "\"\nversion: \"1.0.0\"\n" + agentfields.VersionStampKeys()[0] + ": \"1.0.0\"\n---\nDeployed agent content.\n"
 	if err := os.WriteFile(filepath.Join(dir, filename), []byte(content), 0o644); err != nil {
 		t.Fatalf("writeAgentFileWithID: WriteFile: %v", err)
 	}

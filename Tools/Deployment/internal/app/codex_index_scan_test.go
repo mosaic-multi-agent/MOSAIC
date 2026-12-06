@@ -46,6 +46,7 @@ func writeCodexFileWithID(t *testing.T, dir, filename, numericID string) {
 	}
 	content := "# mosaic_id: " + numericID + "\n" +
 		"# mosaic_version: 2.0\n" +
+		"# mosaic_harness_version: 2.0\n" +
 		"\n" +
 		"sandbox_mode = \"read-only\"\n" +
 		"developer_instructions = \"Deployed agent.\\n\"\n"
@@ -174,7 +175,7 @@ func TestScanWorkspaceAgents_CodexToml_BrokenFile_ParseFailedTrue(t *testing.T) 
 	cat := newScanCatalog()
 	cat.byKey["broken-agent"] = domain.Agent{Key: "broken-agent", NumericID: "55"}
 
-	scan, _ := scanWorkspaceAgents(workspace, agentsDir, cat, codexIndexDesc())
+	scan, _ := scanWorkspaceAgents(workspace, agentsDir, cat, codexIndexDesc(), idMatchEvidence{})
 
 	if len(scan.Matched) == 0 {
 		t.Fatal("expected broken-agent.toml to appear in Matched via filename-key fallback; " +
@@ -206,7 +207,7 @@ func TestScanWorkspaceAgents_CodexToml_BrokenFile_NoMatchingCatalogKey_IsSkipped
 	cat := newScanCatalog()
 	// Catalog is empty — no match for "unknown-agent".
 
-	scan, _ := scanWorkspaceAgents(workspace, agentsDir, cat, codexIndexDesc())
+	scan, _ := scanWorkspaceAgents(workspace, agentsDir, cat, codexIndexDesc(), idMatchEvidence{})
 
 	if len(scan.Matched) != 0 {
 		t.Errorf("Matched has %d entries, want 0; a broken .toml with no catalog match must be skipped",
@@ -226,7 +227,7 @@ func TestScanWorkspaceAgents_CodexToml_ValidFile_MatchedByNumericID(t *testing.T
 	cat.byNumericID["88"] = domain.Agent{Key: "catalog-worker", NumericID: "88"}
 	// No filename-key match to confirm numeric-id path is used.
 
-	scan, _ := scanWorkspaceAgents(workspace, agentsDir, cat, codexIndexDesc())
+	scan, _ := scanWorkspaceAgents(workspace, agentsDir, cat, codexIndexDesc(), idMatchEvidence{})
 
 	if len(scan.Matched) == 0 {
 		t.Fatal("expected worker.toml to appear in Matched via numeric-id lookup")
