@@ -1,8 +1,8 @@
 ---
-version: "1.4"
+version: "1.5"
 name: "Brownfield PR Fix Workflow"
-description: "Resolve PR review comments on an existing codebase — fetch comments, refine scope and test strategy with user, research, plan, design contracts and implement fixes with optional TDD, generate per-stage resolution replies, merge, and post."
-hint: "Proven on real PRs: run several times with solid results. Built from brownfield-tdd and brownfield-pr-audit. Requirements.md only needs the PR ID; the human gates are requirements, plan, contracts design, and the final replies before posting."
+description: "Resolve PR review comments on an existing codebase — fetch comments, refine scope and test strategy with user, research, plan, design contracts and implement fixes with optional TDD, generate per-stage resolution replies, reply to deliberately unfixed comments, merge, and post."
+hint: "Proven on real PRs: run many times with solid results. Built from brownfield-tdd and brownfield-pr-audit. Requirements.md only needs the PR ID; the human gates are requirements, plan, contracts design, thread closure, and the final replies — approving those posts them, so approve once your fixes are pushed."
 author: MOSAIC
 id: brownfield-pr-fix
 referenced_agents:
@@ -20,6 +20,7 @@ referenced_agents:
   - implementation-review
   - fix-to-pr-response
   - test-runner
+  - pr-thread-closure
   - response-merger
 artifacts:
   - Requirements.md
@@ -41,12 +42,13 @@ artifacts:
   - Stage-{Stage}/PullRequestResponses.md
   - Stage-*/PullRequestResponses.md
   - TestResults.md
+  - ThreadClosureResponses.md
 ---
 
-<Workflow type="core" name="brownfield-pr-fix" version="1.4">
+<Workflow type="core" name="brownfield-pr-fix" version="1.5">
 ## Brownfield PR Fix Workflow
 
-**Use when:** Resolving PR review comments on an **existing codebase** — fetch active comments, refine scope and test strategy with user, research context, plan, design contracts and implement fixes, generate resolution replies per stage, merge, and post back to the PR.
+**Use when:** Resolving PR review comments on an **existing codebase** — fetch active comments, refine scope and test strategy with user, research context, plan, design contracts and implement fixes, generate resolution replies per stage, reply to deliberately unfixed comments, merge, and post back to the PR.
 
 | Phase | Subagent | HITL | On Success | On Findings | Input | Output |
 |-------|----------|:----:|------------|-------------|-------|--------|
@@ -63,9 +65,10 @@ artifacts:
 | EXECUTION.[Stage].Impl | implementation-tdd | FALSE | implementation-review | - | PullRequestContext.md, Stage-{Stage}/Plan.md, ContractsDesign.md, Stage-{Stage}/PlanProgress.md | Stage-{Stage}/PlanProgress.md |
 | EXECUTION.[Stage].Impl | implementation-review | FALSE | COMPLETE | implementation-tdd | PullRequestContext.md, Stage-{Stage}/Plan.md, ContractsDesign.md, Stage-{Stage}/PlanProgress.md | Stage-{Stage}/implementation-review.md |
 | EXECUTION.[Stage].Response | fix-to-pr-response | FALSE | COMPLETE | - | PullRequestContext.md, Stage-{Stage}/Plan.md, Stage-{Stage}/PlanProgress.md, PullRequestComments.md, PullRequestResponses.md | Stage-{Stage}/PullRequestResponses.md |
-| REVIEW | test-runner | FALSE | response-merger | planner-tdd-soft | Requirements.md, Plan.md | TestResults.md |
-| REVIEW | response-merger | TRUE | pull-request-comment-interface(post) | - | PullRequestComments.md, Stage-*/PullRequestResponses.md | PullRequestResponses.md |
-| COMPLETION | pull-request-comment-interface(post) | TRUE | COMPLETE | - | PullRequestResponses.md | PullRequestResponses.md, PullRequestComments.md |
+| REVIEW | test-runner | FALSE | pr-thread-closure | planner-tdd-soft | Requirements.md, Plan.md | TestResults.md |
+| REVIEW | pr-thread-closure | TRUE | response-merger | planner-tdd-soft | Requirements.md, PullRequestComments.md, Plan.md, Stage-*/Plan.md, ContractsDesign.md, Stage-*/PullRequestResponses.md, PullRequestResponses.md | ThreadClosureResponses.md |
+| REVIEW | response-merger | TRUE | pull-request-comment-interface(post) | - | PullRequestComments.md, Stage-*/PullRequestResponses.md, ThreadClosureResponses.md | PullRequestResponses.md |
+| COMPLETION | pull-request-comment-interface(post) | FALSE | COMPLETE | - | PullRequestResponses.md | PullRequestResponses.md, PullRequestComments.md |
 
 **Blocks:**
 
@@ -130,8 +133,10 @@ flowchart TD
     CRV --> TW
     FR --> TRN["test-runner"]
     TRN -. failures: planner adds a fix stage .-> PL
-    TRN --> RM["response-merger [HITL]<br/>what will be said"]
-    RM --> POST["pull-request-comment-interface(post) [HITL]<br/>when it is said"]
+    TRN --> CL["pr-thread-closure [HITL]<br/>declined threads answered,<br/>forgotten ones reported"]
+    CL -. forgotten thread .-> PL
+    CL --> RM["response-merger [HITL]<br/>what will be said, and when"]
+    RM --> POST["pull-request-comment-interface(post)"]
     POST --> DONE(["Fixes implemented, replies posted"])
 ```
 
@@ -161,7 +166,16 @@ test-runner findings route to the planner, not to implementation-tdd. This was a
 
 Each reviewer's suggested fix target is its own creator. Deeper routing — implementation-review findings that trace back to the plan or to missing research — is the orchestrator's decision under its routing policy, not a declared route.
 
-Two HITL gates at the end serve different purposes: response-merger HITL lets the user review what will be said (content), pull-request-comment-interface(post) HITL lets the user control when it's said (timing synchronization with their own code push).
+**Every thread is closed or reported.** Comments are often deliberately not fixed — mostly in the contracts designer's brainstorm with the user, sometimes at refinement, rarely by the planner — and before 1.5 such threads got no reply at all. `pr-thread-closure` runs after `test-runner`, when no further routing changes the decisions, and reads every decision source at once. It reads only the thread IDs and resolution flags of the stage replies, so it explains the gaps instead of re-deriving every thread. It writes its own partial queue, so `response-merger` still merges once and the content gate stays where it was; a thread a stage fixed partly gets one stage reply and one closure reply, which the merger combines. It judges threads part by part: a part owned outside the run (the reviewer updating their own guidelines) keeps the thread open, because the merger resolves a thread when any reply resolves it. A thread with no reply and no decision fell through, and goes to the planner like test failures do; when the cause is a decision never written down, the user sees it at this row's gate. An open stage reply with no decision behind it is not a finding, because `fix-to-pr-response` also leaves threads open when it is unsure — the user settles those at this row's gate.
+
+**The review gates at the end, and why posting has none.** HITL is an output review that runs after the agent's work (`CommunicationProtocol.md` §3.6), so on the post row it could only show comments that are already public. The gates are therefore:
+
+| Row | The user decides |
+|-----|------------------|
+| pr-thread-closure | Which threads are actually finished: it lists every thread that would stay open — doubtful, forgotten, partly owned elsewhere — so none stays open unnoticed |
+| response-merger | The final wording of every reply — and when they go out: approving it posts them, so approve once your fixes are pushed |
+
+The closure gate cannot double as the wording review: that agent never reads the stage replies' text. The post row also does not read `PullRequestContext.md`: given it, the poster refuses when the PR head has moved since the run started, and here it is expected to move — the user pushes the fixes before posting. Replies attach to existing threads and carry no line positions that could shift.
 
 ---
 
@@ -177,6 +191,7 @@ Two HITL gates at the end serve different purposes: response-merger HITL lets th
 | 1.2 | 2026-11-22 | MOSAIC | test-runner reads `Requirements.md` and `Plan.md` (was `-`): under a generic task message it had no context and asked for its scope every run. |
 | 1.3 | 2026-11-22 | MOSAIC | Design phase added, as in brownfield-tdd: `contracts-designer` (HITL) and `contracts-review` between plan review and the Stage block. Test and Impl rows read `ContractsDesign.md`; the Response row does not. |
 | 1.4 | 2026-11-30 | MOSAIC | The post row lists `PullRequestComments.md` as an output: the poster re-fetches the PR's threads into it after posting, and an agent may write only the artifacts its row lists. No routing change. |
+| 1.5 | 2026-12-06 | MOSAIC | `pr-thread-closure` (HITL) added between test-runner and response-merger: replies to threads declined by refinement, planning or contracts design, lists every thread that would stay open for the user to settle, and reports threads nothing fixed or declined to the planner. The merger reads `ThreadClosureResponses.md`. Post row HITL `FALSE`: as an output review it could only run after posting; when to post is now decided at the merger's gate. |
 
 ---
 
@@ -186,8 +201,11 @@ Capture ideas that were explored but not adopted, and future improvements worth 
 
 **Ideas under consideration:**
 - **Reuse audit-response-merger instead of new response-merger.** audit-response-merger has the right mechanical pattern (script-driven merge of partial response queues) but is audit-specific — expects TransformReport files and the audit queue's ordering. The fix-response merge is simpler (thread-ID dedup). If the two mergers converge over time, consider generalizing into one.
+- **Trial post before posting the rest.** Two rows of the same poster: `pull-request-comment-interface(post-first)` with HITL `TRUE` posts one item and its output gate shows the real comment on the PR; `pull-request-comment-interface(post)` with HITL `FALSE` posts the rest (the poster removes each item from the queue once posted). Needs an additive "first item only" option in the poster, whose success condition is otherwise "every item posted". Not adopted yet: the poster already catches refused, unresolvable and misplaced comments itself, so a trial post mainly adds a human look at rendering — valuable on a new platform or deployment, an extra interruption on routine runs. If adopted, design it for `brownfield-pr-audit` too, where new inline threads carry more risk than replies. Asking mid-task within one HITL row was rejected: the protocol's gate runs last and a mid-task question does not discharge it, so the useless post-posting review would remain.
 
 **Dead ends (tried and rejected):**
+- **`fix-to-pr-response` right after the contracts design, for declined comments.** It grounds replies only in a stage's diff and knows one stage; a decline has no diff. Reshaping it would change an agent other workflows rely on.
+- **Merging the stage replies before thread closure.** It would let the closure agent read one file, but needs either a second merge or moving the content gate onto the closure agent. Reading only the thread IDs and flags from the per-stage partials gives the same view.
 - **Research before refinement, as in brownfield-tdd.** Research would cover every open comment, including the ones the user drops from scope, and the seed holds nothing to research beyond the PR ID.
 - **Single post-hoc response agent (Option B).** Reading all Stage-*/PlanProgress.md after execution to generate replies in one pass. Rejected: plan progress is too summarized — agents may diverge from the plan for good reasons, and resolution comments need to reflect actual code changes, not checkbox summaries. Also doesn't scale to large PRs.
 - **Planner injection for comment thread references.** Considered requiring the planner to include PR comment thread IDs in stage plans via a deploy-time injection. Rejected: the injection only makes sense for this workflow (not a project convention), and `fix-to-pr-response` can independently match fixes to comments via file/line proximity, making the planner dependency unnecessary.
