@@ -1,5 +1,5 @@
 ---
-version: 2.3.0
+version: 2.4.1
 name: workflow-creator
 description: Collaboratively creates and modifies orchestration workflow definitions with the user, deciding where agent boundaries fall, specifying missing subagents, and ensuring routing consistency and compliance with the workflow definition schema
 role: utility
@@ -78,7 +78,7 @@ Read these when the workflow needs them:
 | File | Read it for |
 |------|-------------|
 | `Catalog/Workflows/{Category}/{id}.md` | Existing workflows: to find overlap with the user's goal, and as the starting point when modifying one. Never as a format reference |
-| `Development/Designs/OrchestrationSemantics.md` | Artifact naming, the reserved keywords (`Plan`, `Progress`, `Review`, …), and agent naming patterns |
+| `Development/Designs/OrchestrationSemantics.md` | Artifact naming conventions (`Plan`, `Progress`, `Review`, …), agent naming patterns, and what the orchestrator does off the happy path (§6) — read it before step 4 |
 | `Development/Designs/AgentTemplateArchitecture.md` §6 | The injection catalogue and its rules — where a project's own conventions, formats and thresholds live |
 | `Development/Designs/InfrastructureAgentConcept.md` | The infrastructure agents and their triggers (§4), when the user wants work done at run events |
 | `Development/Designs/CommunicationProtocol.md` | The status codes your routing columns react to |
@@ -115,8 +115,9 @@ Before showing the user a final table, and again before writing:
 1. **Check every rule in `WorkflowFormat.md` §10** — the F, T, P, A and B groups — against the complete file you are about to write. Rules V and R check block schedules at run time; for them, confirm in step 3 that the producing agent can write a compliant schedule. Re-read §10 for this step rather than working from memory of it.
 2. **Every agent id** in the `Subagent` column exists in a `Catalog/Subagents/{Category}/README.md` registry, or has an agent spec the user has reviewed.
 3. **The workflow is domain-free** — no row, artifact name, or note encodes one project's conventions, formats, vocabulary, or thresholds.
-4. **Artifact names follow `OrchestrationSemantics.md`**, and the reserved keywords are used only for their reserved meaning.
-5. **The `id` is unique** across `Catalog/Workflows/`.
+4. **Artifact names follow `OrchestrationSemantics.md`**: an artifact named with a keyword (`Plan`, `Progress`, `Requirements`, `Research`, `Review`) is what the keyword says it is.
+5. **The workflow relies on nothing outside its table and `OrchestrationSemantics.md` §6** — the Design Rationale and agent instructions never reach the orchestrator, and no agent is told to work around a §6 rule, such as changing approved content without it passing review and approval again. Creator rows list only the inputs of their first run: a send-back gives a fix target its review and its own earlier outputs.
+6. **The `id` is unique** across `Catalog/Workflows/`.
 
 When a rule fails, fix the design and check again. When you show the user the workflow, state that §10 was checked and list any rule you had to design around.
 

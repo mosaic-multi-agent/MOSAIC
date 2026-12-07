@@ -1,6 +1,6 @@
 # Workflow Index
 
-Workflow definitions organized by category. This file is a lookup table pointing at the 15 workflow files in this catalog — it is not the source of truth for any workflow's metadata. The **Version** column mirrors each file's frontmatter `version` and is updated whenever the workflow's version is bumped (`WorkflowFormat.md` §11.2); where the two disagree, the file wins. Description and hint come only from the file's frontmatter.
+Workflow definitions organized by category. This file is a lookup table pointing at the 16 workflow files in this catalog — it is not the source of truth for any workflow's metadata. The **Version** column mirrors each file's frontmatter `version` and is updated whenever the workflow's version is bumped (`WorkflowFormat.md` §11.2); where the two disagree, the file wins. Description and hint come only from the file's frontmatter.
 
 ## How to Use Workflows
 
@@ -100,3 +100,4 @@ Harness conformance fixtures for `mosaic-run` live under `Tools/Runner/TestCatal
 | ID | Category | Version | Name | Author | File |
 |----|----------|---------|------|--------|------|
 | workflow-build | MosaicUtility | 1.0 | Workflow Build Workflow | MOSAIC | `MosaicUtility/workflow-build.md` |
+| workflow-audit | MosaicUtility | 1.0 | Workflow Audit Workflow | MOSAIC | `MosaicUtility/workflow-audit.md` |

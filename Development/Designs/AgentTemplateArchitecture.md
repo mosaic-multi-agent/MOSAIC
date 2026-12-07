@@ -1,7 +1,7 @@
 ---
 id: agent-template-architecture
 type: specification
-version: "2.6"
+version: "2.7"
 name: "Agent Template Architecture"
 description: "The structure of a MOSAIC agent file: frontmatter schema, the four region kinds and their ownership, canonical document order, the per-role region matrix, and what each section must contain."
 author: MOSAIC
@@ -648,7 +648,7 @@ All four blocks are subagent-only, and the orchestrator's equivalents stay hand-
 
 **The one that does not fit this argument, and the cost of including it anyway.** `AuthorityHierarchy` *is* a genuine variant — each orchestrator's version shares three of five ranks and its closing rationale with the subagent block. They state one ranking principle for three readers, so the risk is not copies drifting by accident but the principle being amended for one role and not the others. That is not hypothetical, twice over: the harness went unranked in both the subagent fragment and `orchestrator.md`, was fixed for subagents when the fragment was single-sourced, and was fixed for `orchestrator.md` only because someone noticed the connection by hand — and `orchestrator-script.md` was then added carrying no hierarchy at all until a review found it. Deploying it was considered and rejected on cost (`DeploymentBlocks/AuthorityHierarchy.md` §6), which leaves a standing review obligation rather than a mechanism: **an amendment to any of the three hierarchies — the subagent block, `orchestrator.md`'s, and `orchestrator-script.md`'s — is checked against the other two, and a new agent of either role is checked for carrying one at all.**
 
-**The same obligation covers routing policy, more strictly.** Status routing, target resolution, the quality gate, loop and failure limits, the tiered error strategy, HITL resolution, and task-description content are one policy for both orchestrators. They live in an identical `### Routing Policy` subsection of each file's `ErrorHandling`, and the two copies must stay byte-identical. The only intended difference between the executors is the meaning of *dispatch* and *escalate*, defined once in each file's Identity. Before it was written as one shared text, the policy had drifted between the two files in five places.
+**The same obligation covers routing policy, more strictly.** Status routing, target resolution, the quality gate, loop and failure limits, the tiered error strategy, HITL resolution, and task-description content are one policy for both orchestrators. They live in an identical `### Routing Policy` subsection of each file's `ErrorHandling`, and the two copies must stay byte-identical. Their design source, with the reasons, is `OrchestrationSemantics.md` §6: an amendment is made there first, and both copies follow it. The only intended difference between the executors is the meaning of *dispatch* and *escalate*, defined once in each file's Identity. Before it was written as one shared text, the policy had drifted between the two files in five places.
 
 The consequence for the tool: none of the four blocks declares `applies_to: orchestrator`, the orchestrator source carries none of the four regions, and neither fact is an error (§2.4).
 
@@ -869,6 +869,7 @@ A change to this schema is never local. The table below lists what must be check
 
 | Version | Date | Summary |
 |---------|------|---------|
+| 2.7 | 2026-12-07 | §8: the orchestrators' shared Routing Policy has a design source, `OrchestrationSemantics.md` §6; amendments start there and both copies follow. No schema change. |
 | 2.6 | 2026-12-05 | **Environment independence.** New principle 11 and new §4.7. Core text assumes no model, harness, tool, external platform, OS or shell, project or workflow. Precision means precision about the contract, not about one vendor's behaviour. §4.7 has a table of where each kind of environment knowledge goes. External-platform knowledge goes in an agent-specific project region when the agent always needs it, otherwise in a custom region, and never under a catalogued name (§6.2 now says the catalogue is not the full set of project regions). A platform-bound agent names its platform in `name` and `description`, following the `-git` agents. Review rule 19r added. §11's harness non-goal now says that keeping harness content out of core text is in scope. |
 | 2.5 | 2026-11-22 | **Artifact contracts and project templates.** The §6.5 guidance no longer moves a whole artifact template into core when other agents depend on it. Core names the parts something depends on and states that they are written whatever the project template says. The template stays a project region and owns the rest. |
 | 2.4 | 2026-10-17 | **Protocol payload path.** The `CommunicationProtocol` region's content source is now `Catalog/CommunicationProtocol.md`; the design document `CommunicationProtocol.md` keeps the rationale (its §10.7). §2.5's table and contract-source note, §4.2 and §13 name the new source. No schema change. |

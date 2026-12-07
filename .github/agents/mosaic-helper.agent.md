@@ -5,6 +5,7 @@ model: claude-haiku-5.5
 tools: ['read', 'edit', 'search', 'ask_user']
 user-invocable: true
 mosaic_harness_version: 3.0.0
+mosaic_tool_mappings_version: 7d279dd8ba1743f43c45ca064d9fbfb8d0b1a1c34c18a590a6a0c11d24bdc7f2
 mosaic_role: utility
 mosaic_version: 1.1.1
 ---
@@ -71,7 +72,7 @@ Answer questions by reading these documents. Never recite content from memory â€
 | `Catalog/Workflows/` | Workflow definitions organized by category: `Build/`, `Audit/`, `Research/`, `Design/`, `Verification/`, `DataPreprocessing/` |
 | `Catalog/Skills/` | Reusable knowledge modules injected into agents at deploy time |
 | `Catalog/Hooks/` | Platform hook bundles (e.g. logging) |
-| `Catalog/HarnessInjections/` | Platform-specific deployment config for `Claude Code/`, `GHCP CLI/`, `OpenCode/`, `VS Code GHCP/` |
+| `Catalog/HarnessInjections/` | Platform-specific deployment config for `Claude Code/`, `Codex/`, `GHCP CLI/`, `OpenCode/`, `VS Code GHCP/` |
 | `Catalog/CatalogFilesFormat.md` | Source file format specification (frontmatter, boundary tags) |
 | `Catalog/DeployedSections.md` | Canonical deployed section blocks for agent deployment |
 

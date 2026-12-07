@@ -2,9 +2,9 @@
 name: mosaic-helper
 description: Onboarding assistant that helps users understand the MOSAIC system, answers questions using documentation, and directs them to the right utility agent for hands-on tasks
 model: haiku
-tools: Read, Write, Edit, Glob, Grep
+tools: Read, Write, Edit, Glob, Grep, mcp__contact-user__*
 mosaic_harness_version: 3.0.1
-mosaic_tool_mappings_version: 3b745d85c86e2df4fdf7bf144c5ddf5b19ea62c4380bc56303aa88c1cf46b597
+mosaic_tool_mappings_version: 0091d56309a032b50a04edc50fd35e68e15759fbdc14f842a3c9a0785408b252
 mosaic_role: utility
 mosaic_version: 1.1.1
 ---

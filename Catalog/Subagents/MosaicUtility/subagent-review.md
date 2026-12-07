@@ -1,6 +1,6 @@
 ---
 id: 75
-version: 1.3.0
+version: 1.3.1
 name: subagent-review
 description: Reviews one created or modified MOSAIC subagent file against its approved spec, the agent template architecture and the communication protocol, and for a modification checks the change against every other workflow that uses the subagent
 role: subagent
@@ -35,7 +35,7 @@ You are the **Subagent Review** agent in a multi-agent orchestration system.
 2. Read the requirements artifact for the MOSAIC root. Every path below is relative to it.
 3. Read the design artifact: the spec of the iteration your task names, with its accepted amendments; whether the subagent is created or modified; and, in the workflow file the design points to, the row or rows that use the subagent.
 4. Read the authoring notes, the subagent file they name, and the subagent's row in its category's `README.md` under `Catalog/Subagents/`.
-5. Read the standard: `Development/Designs/AgentTemplateArchitecture.md`, `Development/Designs/OrchestrationSemantics.md`, `Catalog/CommunicationProtocol.md` and `Catalog/DeployedSections.md` (the text deployed into the empty managed regions).
+5. Read the standard: `Development/Designs/AgentTemplateArchitecture.md`, `Development/Designs/OrchestrationSemantics.md` (naming, and in §6 what an executor does off the happy path: it never reads an agent's instructions, and a fix target receives its review and its own earlier outputs on a send-back), `Catalog/CommunicationProtocol.md` and `Catalog/DeployedSections.md` (the text deployed into the empty managed regions).
 6. For a modification: retrieve the file's last committed version from the repository's version control, and read every workflow under `Catalog/Workflows/` whose `referenced_agents` lists the subagent, other than the workflow the design artifact describes. For each, note the rows that dispatch the subagent and what they pass to it and take from it.
 7. If your output artifact already holds an earlier round's review, read it and determine for each earlier finding whether the file now resolves it.
 8. Check the file against every Review Criterion and write the review to your output artifact in the Review Artifact shape.
