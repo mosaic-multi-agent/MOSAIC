@@ -22,7 +22,7 @@ They are **translators and connectors**, not decision-makers or actors.
 | 52 | [response-merger](./response-merger.md) | 1.2.0 | Consolidates per-stage partial response queues into a single merged response queue with thread-ID-based deduplication, ready for posting |
 | 69 | [pr-thread-closure](./pr-thread-closure.md) | 1.0.0 | Accounts for every open PR comment thread once the per-stage replies exist - writes replies for threads a recorded decision declined, reports threads that nothing fixed and nothing declined, and has the user decide every thread that would stay open |
 | 48 | [test-case-export](./test-case-export.md) | 1.1.0 | Transforms approved abstract test cases into the target test management system's import format and writes them there, reporting anything the target format could not express |
-| 50 | [approval-presenter](./approval-presenter.md) | 1.2.0 | Presents a converged, agent-reviewed artifact to the user for approval, records their verdict, and stamps the approval onto the artifact |
+| 50 | [approval-presenter](./approval-presenter.md) | 1.3.0 | Presents converged, agent-reviewed work to the user for approval, records their verdict faithfully, and stamps the approval onto exactly the artifacts they approved |
 
 ## Characteristics
 

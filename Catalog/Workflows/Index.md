@@ -99,5 +99,5 @@ Harness conformance fixtures for `mosaic-run` live under `Tools/Runner/TestCatal
 
 | ID | Category | Version | Name | Author | File |
 |----|----------|---------|------|--------|------|
-| workflow-build | MosaicUtility | 1.0 | Workflow Build Workflow | MOSAIC | `MosaicUtility/workflow-build.md` |
+| workflow-build | MosaicUtility | 2.0 | Workflow Build Workflow | MOSAIC | `MosaicUtility/workflow-build.md` |
 | workflow-audit | MosaicUtility | 1.0 | Workflow Audit Workflow | MOSAIC | `MosaicUtility/workflow-audit.md` |

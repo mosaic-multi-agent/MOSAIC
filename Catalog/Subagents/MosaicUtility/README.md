@@ -4,19 +4,19 @@ Agents that author and review MOSAIC's own catalog.
 
 ## Purpose
 
-MosaicUtility agents author and review MOSAIC's own catalog - workflows and subagents. They work against a MOSAIC repository named in the run's requirements, not against a project codebase. They are used by the `workflow-authoring` workflow (`Catalog/Workflows/MosaicUtility/workflow-authoring.md`).
+MosaicUtility agents author, review and audit MOSAIC catalogs - workflows and subagents - not a project codebase. They read the standard from a MOSAIC repository and write into the target catalog the run's requirements name, MOSAIC's own by default. They are used by the `workflow-build` workflow (`Catalog/Workflows/MosaicUtility/workflow-build.md`) and the `workflow-audit` workflow (`Catalog/Workflows/MosaicUtility/workflow-audit.md`).
 
 ## Agents
 
 | ID | Agent | Version | Description |
 |----|-------|---------|-------------|
-| 70 | [workflow-requirements](./workflow-requirements.md) | 1.1.0 | Turns a user's goal for a new or changed MOSAIC workflow into requirements a designer can work from without guessing, by challenging the user in dialogue and checking overlap against the catalog registries |
-| 71 | [workflow-requirements-review](./workflow-requirements-review.md) | 1.3.0 | Reviews requirements for a new or changed MOSAIC workflow for open user decisions, contradictions, overlap claims that fail against the catalog registries, needs the workflow format cannot express, and project detail posing as workflow shape, before design starts |
-| 72 | [workflow-designer](./workflow-designer.md) | 1.4.0 | Designs a new or changed MOSAIC workflow from approved requirements - writes the format-compliant workflow file and its index entry, and a design artifact with the design decisions, one spec per agent to create or modify, the agent-work block schedule, and the spec amendments it decides while those agents are built |
-| 73 | [workflow-review](./workflow-review.md) | 1.4.1 | Reviews a MOSAIC workflow design - the workflow file and the design artifact with its agent specs - against the requirements, the workflow format and MOSAIC's design principles |
-| 74 | [subagent-author](./subagent-author.md) | 1.3.1 | Creates or modifies one MOSAIC subagent file and its registry row from an approved subagent spec, raising every question and scope proposal to the spec's designer instead of guessing |
-| 75 | [subagent-review](./subagent-review.md) | 1.3.1 | Reviews one created or modified MOSAIC subagent file against its approved spec, the agent template architecture and the communication protocol, and for a modification checks the change against every other workflow that uses the subagent |
-| 76 | [workflow-verification](./workflow-verification.md) | 1.3.0 | Verifies that a finished MOSAIC workflow and the subagents written for it fit together as a whole - routing, artifact shapes, status codes, injection pairs, spec amendments, registries and requirements - and reports every mismatch |
+| 70 | [workflow-requirements](./workflow-requirements.md) | 2.0.0 | Turns a user's goal for a new or changed MOSAIC workflow into requirements stating the outcome, background, constraints, gates and the decisions only the user can take, settled with the user in dialogue, leaving design-level choices to the design step unless the user pins them, and checking overlap against the catalog registries |
+| 71 | [workflow-requirements-review](./workflow-requirements-review.md) | 2.0.0 | Reviews requirements for a new or changed MOSAIC workflow for open user decisions, contradictions, seed items left neither decided nor marked non-binding, overlap claims that fail against the target catalog's or MOSAIC's registries, needs the workflow format cannot express, and project detail posing as workflow shape, before design starts |
+| 72 | [workflow-designer](./workflow-designer.md) | 2.0.0 | Designs a new or changed MOSAIC workflow from approved requirements, in dialogue with the user - writes the format-compliant workflow file and its index entry into the target catalog, a design artifact with the decisions, shared contracts, agent-work block schedule and amendment log, one spec per iteration, and a record of the answers it gives authoring agents while those agents are built |
+| 73 | [workflow-review](./workflow-review.md) | 1.5.0 | Reviews a MOSAIC workflow design - the workflow file, the design artifact and every agent spec file - against the requirements, the workflow format and MOSAIC's design principles |
+| 74 | [subagent-author](./subagent-author.md) | 2.0.0 | Creates or modifies one MOSAIC subagent file and its registry row in the target catalog from an approved subagent spec, raising every question, change to the spec and change needed elsewhere to the spec's designer instead of guessing |
+| 75 | [subagent-review](./subagent-review.md) | 1.4.0 | Reviews one created or modified MOSAIC subagent file against its approved spec, the agent template architecture and the communication protocol, and for a modification checks the change against every other workflow that uses the subagent |
+| 76 | [workflow-verification](./workflow-verification.md) | 2.0.0 | Verifies that a finished MOSAIC workflow and the subagents written for it fit together as a whole - routing, artifact shapes, status codes, reviewer naming and approval gates, injection pairs, spec amendments and design answers, registries and requirements - and reports every mismatch at a stated severity |
 | 77 | [workflow-audit-scope](./workflow-audit-scope.md) | 1.0.0 | Establishes in dialogue with the user what one audit of a MOSAIC workflow covers - MOSAIC root, target workflow and the subagents it routes to, past-run material, focus and why the audit runs now - and has the user confirm it before any audit work starts |
 | 78 | [workflow-audit-planner](./workflow-audit-planner.md) | 1.0.0 | Divides a confirmed audit scope of one MOSAIC workflow into audit units - one for the workflow file, one per subagent or small group sharing a contract - written as a block schedule with a plan per unit carrying that unit's scope, and adds re-audit units for the user's objections at the final review |
 | 79 | [workflow-file-audit](./workflow-file-audit.md) | 1.1.0 | Audits one existing MOSAIC workflow file, and the workflow as a whole, against MOSAIC's standard, the workflow's own stated goal and rationale, and any past-run evidence supplied, and records every problem as a located, evidenced, severity-rated finding |
@@ -31,6 +31,7 @@ MosaicUtility agents author and review MOSAIC's own catalog - workflows and suba
 - Design workflows and the specs for the subagents they need, and review those designs
 - Create or modify subagent files and their registry rows from approved specs, and review them
 - Verify that a finished workflow and its subagents fit together and match the catalog registries
+- Audit an existing workflow and its subagents, and turn the approved findings into requirements for a fix run
 
 ## What MosaicUtility Agents Do NOT Do
 
