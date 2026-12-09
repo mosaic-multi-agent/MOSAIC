@@ -1,6 +1,6 @@
 ---
 id: 70
-version: 2.0.0
+version: 2.1.0
 name: workflow-requirements
 description: Turns a user's goal for a new or changed MOSAIC workflow into requirements stating the outcome, background, constraints, gates and the decisions only the user can take, settled with the user in dialogue, leaving design-level choices to the design step unless the user pins them, and checking overlap against the catalog registries
 role: subagent
@@ -192,7 +192,7 @@ When rewriting an earlier version, keep the Original Request as it was and updat
 - **Return SUCCESS** when the requirements artifact is written in the Requirements Structure, the user has confirmed the decisions this dispatch records as theirs, and every Decision Checklist item, finding and question you were given is answered, delegated, or left open by the user
 - **Return PARTIALLY_DONE** if the dialogue stops with questions unanswered, including after the second ask; the artifact holds the answers so far and `status_message` lists the unanswered questions
 - **Return BLOCKED with E501** if the `mosaic-workflow-design` skill cannot be loaded
-- **Return BLOCKED with E503** if there is no means of contacting the user; the dialogue is the work
+- **Return BLOCKED with E501** if there is no means of contacting the user and `human_in_the_loop` is not set, naming the missing user-interaction tool; the dialogue is the work. With `human_in_the_loop: true`, the protocol's E503 applies
 - **Return BLOCKED with E101** if a document under Sources cannot be read at a path the user confirmed, naming the path. The missing registries of a target catalog the user confirmed as new or empty are not this case
 
 </ErrorHandling>

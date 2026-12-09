@@ -1,7 +1,7 @@
 ---
 id: agent-template-architecture
 type: specification
-version: "2.7"
+version: "2.8"
 name: "Agent Template Architecture"
 description: "The structure of a MOSAIC agent file: frontmatter schema, the four region kinds and their ownership, canonical document order, the per-role region matrix, and what each section must contain."
 author: MOSAIC
@@ -324,11 +324,7 @@ The honest position is that no current consumer has been found for this field �
 
 ### 3.4 Version Bump Rules
 
-Bump `version` when the agent's hand-authored content changes in a way that alters the guidance it receives.
-
-- **Patch** (`x.y.Z`) — wording, clarification, a corrected example.
-- **Minor** (`x.Y.0`) — a new capability, constraint, or process step; a new project or managed region added to the file.
-- **Major** (`X.0.0`) — a change to the agent's scope, goal, or litmus test; anything that changes what the agent is for.
+Bump `version` when the agent's hand-authored content changes. Which component to bump is governed by `AgentVersioning.md` (Version Schema and Version Bump Rules); this document does not restate the tiers.
 
 **Managed region content does not bump the agent version.** When a canonical block changes, every agent carrying the region receives new text and none of them change version — their own source did not change, and a bump would claim an authorship that did not happen. The bundle's own version records that change, and staleness is detected against it.
 
@@ -869,6 +865,7 @@ A change to this schema is never local. The table below lists what must be check
 
 | Version | Date | Summary |
 |---------|------|---------|
+| 2.8 | 2026-12-08 | §3.4 no longer restates the bump tiers; `AgentVersioning.md` is their single source. Its tiers and this section's had disagreed on whether a scope or goal change is major. |
 | 2.7 | 2026-12-07 | §8: the orchestrators' shared Routing Policy has a design source, `OrchestrationSemantics.md` §6; amendments start there and both copies follow. No schema change. |
 | 2.6 | 2026-12-05 | **Environment independence.** New principle 11 and new §4.7. Core text assumes no model, harness, tool, external platform, OS or shell, project or workflow. Precision means precision about the contract, not about one vendor's behaviour. §4.7 has a table of where each kind of environment knowledge goes. External-platform knowledge goes in an agent-specific project region when the agent always needs it, otherwise in a custom region, and never under a catalogued name (§6.2 now says the catalogue is not the full set of project regions). A platform-bound agent names its platform in `name` and `description`, following the `-git` agents. Review rule 19r added. §11's harness non-goal now says that keeping harness content out of core text is in scope. |
 | 2.5 | 2026-11-22 | **Artifact contracts and project templates.** The §6.5 guidance no longer moves a whole artifact template into core when other agents depend on it. Core names the parts something depends on and states that they are written whatever the project template says. The template stays a project region and owns the rest. |
