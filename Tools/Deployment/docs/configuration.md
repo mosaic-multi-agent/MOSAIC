@@ -219,7 +219,8 @@ tool_destinations:
           field: <frontmatter key>      # to: field only
           format: <value format>        # to: field only
           separator: <string>           # format: scalar only
-          names: [<harness tool names>]
+          names:                        # one "- <harness tool name>" line per name
+            - <harness tool name>
 ```
 
 The syntax is **intentionally identical** to the `tools.mappings:` block of a
@@ -305,7 +306,8 @@ tool_destinations:
     - generic: my_tool
       destinations:
         - to: main
-          names: ["my-harness-tool-name"]
+          names:
+            - "my-harness-tool-name"
 ```
 
 To *extend* a built-in mapping rather than replace it, restate the built-in
@@ -319,10 +321,12 @@ tool_destinations:
     - generic: file_read
       destinations:
         - to: main
-          names: ["Read"]
+          names:
+            - "Read"
         - to: field
           field: extra_servers
-          names: ["mosaic-kb"]
+          names:
+            - "mosaic-kb"
 ```
 
 Output ordering is deterministic and never depends on map iteration: descriptor
@@ -341,7 +345,8 @@ tool_destinations:
     - generic: knowledge_base
       destinations:
         - to: main
-          names: ["mcp__mosaic-kb__search"]
+          names:
+            - "mcp__mosaic-kb__search"
 ```
 
 **2 — Fan one generic tool out to two destinations.**
@@ -356,11 +361,13 @@ tool_destinations:
     - generic: user_interaction
       destinations:
         - to: main
-          names: ["AskUserQuestion"]
+          names:
+            - "AskUserQuestion"
         - to: field
           field: extra_servers
           format: list-block
-          names: ["user-feedback"]
+          names:
+            - "user-feedback"
 ```
 
 Produces:
@@ -382,7 +389,9 @@ tool_destinations:
           field: extra_tools
           format: scalar
           separator: ", "
-          names: ["playwright", "fetch"]
+          names:
+            - "playwright"
+            - "fetch"
 ```
 
 Produces `extra_tools: fetch, playwright` (names sorted within the field).
@@ -407,7 +416,8 @@ tool_destinations:
     - generic: user_interaction
       destinations:
         - to: main
-          names: ["AskUserQuestion"]
+          names:
+            - "AskUserQuestion"
 
 # user-config.yaml (yours only) — replaces the above for this tool
 tool_destinations:
@@ -415,7 +425,8 @@ tool_destinations:
     - generic: user_interaction
       destinations:
         - to: main
-          names: ["mcp__user-feedback__ask_user_questions"]
+          names:
+            - "mcp__user-feedback__ask_user_questions"
 ```
 
 ### Validation errors

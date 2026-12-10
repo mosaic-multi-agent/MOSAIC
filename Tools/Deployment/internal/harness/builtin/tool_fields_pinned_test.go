@@ -1,7 +1,7 @@
 package builtin_test
 
 var pinnedToolFields = map[string]string{
-	"claude-code/all-generics": "field tools = list(block)[scalar()\"Read\", scalar()\"Write\", scalar()\"Edit\", scalar()\"Bash\", scalar()\"Glob\", scalar()\"Grep\", scalar()\"Task\", scalar()\"TaskStop\", scalar()\"WebSearch\", scalar()\"WebFetch\"]\nresolution file_read mapped [Read]\nresolution file_write mapped [Write]\nresolution file_edit mapped [Edit]\nresolution file_search mapped [Glob]\nresolution content_search mapped [Grep]\nresolution terminal mapped [Bash]\nresolution user_interaction unmapped []\nresolution subagent mapped [Task TaskStop]\nresolution skill mapped []\nresolution web_fetch mapped [WebFetch]\nresolution web_search mapped [WebSearch]\n",
+	"claude-code/all-generics": "field tools = list(block)[scalar()\"Read\", scalar()\"Write\", scalar()\"Edit\", scalar()\"Bash\", scalar()\"Glob\", scalar()\"Grep\", scalar()\"Task\", scalar()\"TaskStop\", scalar()\"WebSearch\", scalar()\"WebFetch\", scalar()\"Skill\"]\nresolution file_read mapped [Read]\nresolution file_write mapped [Write]\nresolution file_edit mapped [Edit]\nresolution file_search mapped [Glob]\nresolution content_search mapped [Grep]\nresolution terminal mapped [Bash]\nresolution user_interaction unmapped []\nresolution subagent mapped [Task TaskStop]\nresolution skill mapped [Skill]\nresolution web_fetch mapped [WebFetch]\nresolution web_search mapped [WebSearch]\n",
 	"claude-code/custom":       "field tools = list(block)[scalar()\"Read\", scalar()\"mcp__hitl__*\"]\nresolution file_read mapped [Read]\nresolution ask_user custom [mcp__hitl__*]\n",
 	"claude-code/none":         "field tools = list(block)[]\n",
 	"claude-code/placeholder":  "field tools = list(flow)[scalar()\"Read\", scalar()\"Write\", scalar()\"Edit\", scalar()\"Bash\", scalar()\"Glob\", scalar()\"Grep\", scalar()\"Task\", scalar()\"TaskStop\"]\n",
@@ -29,7 +29,7 @@ var pinnedToolFields = map[string]string{
 }
 
 var pinnedReadBack = map[string]string{
-	"claude-code": "[Read Write Edit Bash Glob Grep Task TaskStop WebSearch WebFetch]|[{Read allow} {Write allow} {Edit allow} {Bash allow} {Glob allow} {Grep allow} {Task allow} {TaskStop allow} {WebSearch allow} {WebFetch allow}]",
+	"claude-code": "[Read Write Edit Bash Glob Grep Task TaskStop WebSearch WebFetch Skill]|[{Read allow} {Write allow} {Edit allow} {Bash allow} {Glob allow} {Grep allow} {Task allow} {TaskStop allow} {WebSearch allow} {WebFetch allow} {Skill allow}]",
 	"opencode":    "[read write edit glob grep bash question task skill]|[{read allow} {write allow} {edit allow} {glob allow} {grep allow} {bash allow} {patch deny} {webfetch deny} {question allow} {lsp deny} {task allow} {todowrite deny} {todoread deny} {skill allow}]",
 	"ghcp-cli":    "[read edit search execute ask_user agent skill]|[{read allow} {edit allow} {search allow} {execute allow} {ask_user allow} {agent allow} {skill allow}]",
 	"vscode-ghcp": "[read/readFile edit/createFile edit/editFiles search/fileSearch search/textSearch agent execute/runInTerminal vscode/askQuestions]|[{read/readFile allow} {edit/createFile allow} {edit/editFiles allow} {search/fileSearch allow} {search/textSearch allow} {agent allow} {execute/runInTerminal allow} {vscode/askQuestions allow}]",

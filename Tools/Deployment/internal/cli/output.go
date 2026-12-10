@@ -38,9 +38,11 @@ func renderJSON(out io.Writer, summary domain.RunSummary) {
 
 // renderHuman writes a human-readable one-paragraph summary of the run to out.
 // The output always includes the workspace path and an outcome word (success / fail / skip).
+// A dry run prints its report followed by the same workspace warnings the real run prints.
 func renderHuman(out io.Writer, summary domain.RunSummary) {
 	writeExperimentalWarnings(out, summary.ExperimentalHarnesses)
 	if writeDryRunReport(out, summary) {
+		writeRegionWarnings(out, summary)
 		return
 	}
 	switch summary.Outcome {

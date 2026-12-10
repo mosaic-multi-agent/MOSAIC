@@ -50,6 +50,10 @@ type ActionRecord struct {
 	// line-ending style differs from the written bytes. nil when nothing changed, the target
 	// did not exist, the write failed, or the write path is excluded from reporting.
 	FormatChange *FormatChange
+
+	// Reason explains a skipped record; non-empty only when the plan item carried a SkipReason.
+	// Omitted from the JSON document when empty, so the document of every other run is unchanged.
+	Reason string `json:",omitempty"`
 }
 
 // ExternalModuleInfo carries identity information about the external harness process, for logging

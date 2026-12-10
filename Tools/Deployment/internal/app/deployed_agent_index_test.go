@@ -23,7 +23,8 @@ package app
 //   - An agent with NumericID matched by exactly one index entry returns that entry's path.
 //   - An agent with NumericID that has zero index entries returns "", nil (not deployed).
 //     No name-based fallback path is returned.
-//   - An agent with NumericID that has more than one index entry returns ErrAmbiguousDeployedID.
+//   - An agent with NumericID that has more than one index entry returns no path and every
+//     colliding path.
 //   - An agent with an empty NumericID (utility, orchestrator) returns fallbackPath.
 //
 // Collision detection:
@@ -35,9 +36,9 @@ package app
 //     not-deployed, and no-id agents.
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"mosaic-deploy/internal/domain"
@@ -54,7 +55,7 @@ func writeDeployedFileWithID(t *testing.T, dir, filename, numericID string) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("writeDeployedFileWithID MkdirAll(%q): %v", dir, err)
 	}
-	content := "---\nid: \"" + numericID + "\"\nversion: \"1.0.0\"\n---\nDeployed content.\n"
+	content := "---\nid: \"" + numericID + "\"\nversion: \"1.0.0\"\n" + deployStampLine() + "---\nDeployed content.\n"
 	if err := os.WriteFile(filepath.Join(dir, filename), []byte(content), 0o644); err != nil {
 		t.Fatalf("writeDeployedFileWithID WriteFile: %v", err)
 	}
@@ -262,7 +263,7 @@ func TestResolveDeployedPath_WorkflowAgent_NoIndexEntry_ReturnsNotDeployed(t *te
 	fallbackPath := ".mosaic/my-workflow-agent.md"
 
 	// Act
-	path, err := resolveDeployedPath(agent, index, fallbackPath)
+	path, err := resolveDeployedPath(agent, index, idMatchEvidence{}, fallbackPath)
 
 	// Assert
 	if err != nil {
@@ -299,7 +300,7 @@ func TestResolveDeployedPath_InfrastructureAgent_NoIndexEntry_ReturnsNotDeployed
 	fallbackPath := ".mosaic/checkpoint-manager.md"
 
 	// Act
-	path, err := resolveDeployedPath(agent, index, fallbackPath)
+	path, err := resolveDeployedPath(agent, index, idMatchEvidence{}, fallbackPath)
 
 	// Assert
 	if err != nil {
@@ -319,11 +320,11 @@ func TestResolveDeployedPath_WorkflowAgent_IndexEntry_ReturnsIndexedPath(t *test
 	// Arrange
 	agent := domain.Agent{Key: "my-agent", NumericID: "10"}
 	index := DeployedAgentIndex{
-		"10": {{NumericID: "10", TargetPath: ".mosaic/my-agent.md"}},
+		"10": {{NumericID: "10", TargetPath: ".mosaic/my-agent.md", Stamped: true}},
 	}
 
 	// Act
-	path, err := resolveDeployedPath(agent, index, ".mosaic/different-name.md")
+	path, err := resolveDeployedPath(agent, index, idMatchEvidence{}, ".mosaic/different-name.md")
 
 	// Assert
 	if err != nil {
@@ -355,7 +356,7 @@ func TestResolveDeployedPath_UtilityAgent_NoNumericID_UsesFallbackPath(t *testin
 	fallbackPath := ".mosaic/my-utility.md"
 
 	// Act
-	path, err := resolveDeployedPath(agent, index, fallbackPath)
+	path, err := resolveDeployedPath(agent, index, idMatchEvidence{}, fallbackPath)
 
 	// Assert
 	if err != nil {
@@ -381,7 +382,7 @@ func TestResolveDeployedPath_ThirdPartyAgent_NoNumericID_UsesFallbackPath(t *tes
 	fallbackPath := ".mosaic/third-party-agent.md"
 
 	// Act
-	path, err := resolveDeployedPath(agent, index, fallbackPath)
+	path, err := resolveDeployedPath(agent, index, idMatchEvidence{}, fallbackPath)
 
 	// Assert
 	if err != nil {
@@ -420,28 +421,29 @@ func TestBuildDeployedAgentIndex_TwoFilesWithSameID_BothIndexed(t *testing.T) {
 	}
 }
 
-// TestResolveDeployedPath_AmbiguousID_ReturnsErrAmbiguousDeployedID verifies that when the
-// index contains two or more entries for a given id, resolveDeployedPath returns
-// ErrAmbiguousDeployedID. The run must not silently pick one of the colliding files.
-func TestResolveDeployedPath_AmbiguousID_ReturnsErrAmbiguousDeployedID(t *testing.T) {
+// TestResolveDeployedPath_AmbiguousID_ReturnsNoPathAndEveryCollidingPath verifies that when the
+// index contains two or more entries for a given id, resolveDeployedPath resolves no path and
+// returns every colliding path in index order. The run must not silently pick one of them.
+func TestResolveDeployedPath_AmbiguousID_ReturnsNoPathAndEveryCollidingPath(t *testing.T) {
+	defer failOnPanic(t)
 	// Arrange — index with two entries for the same id (collision).
 	agent := domain.Agent{Key: "my-agent", NumericID: "12"}
 	index := DeployedAgentIndex{
 		"12": {
-			{NumericID: "12", TargetPath: ".mosaic/alpha.md"},
-			{NumericID: "12", TargetPath: ".mosaic/beta.md"},
+			{NumericID: "12", TargetPath: ".mosaic/alpha.md", Stamped: true},
+			{NumericID: "12", TargetPath: ".mosaic/beta.md", Stamped: true},
 		},
 	}
 
 	// Act
-	_, err := resolveDeployedPath(agent, index, ".mosaic/my-agent.md")
+	path, ambiguous := resolveDeployedPath(agent, index, idMatchEvidence{}, ".mosaic/my-agent.md")
 
 	// Assert
-	if err == nil {
-		t.Fatal("resolveDeployedPath returned nil error for an ambiguous id; expected ErrAmbiguousDeployedID")
+	if path != "" {
+		t.Errorf("resolveDeployedPath path = %q for an ambiguous id; want \"\" (no file is picked)", path)
 	}
-	if !errors.Is(err, ErrAmbiguousDeployedID) {
-		t.Errorf("resolveDeployedPath error = %v; want an error wrapping ErrAmbiguousDeployedID", err)
+	if want := []string{".mosaic/alpha.md", ".mosaic/beta.md"}; !slices.Equal(ambiguous, want) {
+		t.Errorf("resolveDeployedPath ambiguous = %q; want every colliding path in index order %q", ambiguous, want)
 	}
 }
 
@@ -516,7 +518,7 @@ func TestDeployedAgentIndex_EndToEnd_DeployResolutionPipeline(t *testing.T) {
 	fallbackD := filepath.Join(agentsDir, "utility-d.md")
 
 	// --- Agent A: found at agent-a.md via id "10" ---
-	pathA, errA := resolveDeployedPath(agentA, index, fallbackA)
+	pathA, errA := resolveDeployedPath(agentA, index, idMatchEvidence{}, fallbackA)
 	if errA != nil {
 		t.Errorf("agentA: unexpected error: %v", errA)
 	}
@@ -526,7 +528,7 @@ func TestDeployedAgentIndex_EndToEnd_DeployResolutionPipeline(t *testing.T) {
 	}
 
 	// --- Agent B: must be found at renamed-b.md via id "20", NOT at name-based fallbackB ---
-	pathB, errB := resolveDeployedPath(agentB, index, fallbackB)
+	pathB, errB := resolveDeployedPath(agentB, index, idMatchEvidence{}, fallbackB)
 	if errB != nil {
 		t.Errorf("agentB: unexpected error: %v", errB)
 	}
@@ -541,7 +543,7 @@ func TestDeployedAgentIndex_EndToEnd_DeployResolutionPipeline(t *testing.T) {
 	}
 
 	// --- Agent C: not deployed — must return "" without error ---
-	pathC, errC := resolveDeployedPath(agentC, index, fallbackC)
+	pathC, errC := resolveDeployedPath(agentC, index, idMatchEvidence{}, fallbackC)
 	if errC != nil {
 		t.Errorf("agentC: unexpected error: %v", errC)
 	}
@@ -551,7 +553,7 @@ func TestDeployedAgentIndex_EndToEnd_DeployResolutionPipeline(t *testing.T) {
 	}
 
 	// --- Utility D: no NumericID — must return fallbackD without consulting the index ---
-	pathD, errD := resolveDeployedPath(utilityD, index, fallbackD)
+	pathD, errD := resolveDeployedPath(utilityD, index, idMatchEvidence{}, fallbackD)
 	if errD != nil {
 		t.Errorf("utilityD: unexpected error: %v", errD)
 	}

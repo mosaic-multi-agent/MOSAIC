@@ -204,7 +204,7 @@ func (o orchestratorInfra) targetFor(path string) (orchestratorTarget, bool) {
 	return orchestratorTarget{}, false
 }
 
-// skipGap returns the manual-step entry for an orchestrator item the user chose to skip: the
+// skipGap returns the manual-step entry for an orchestrator item decided skip: the
 // declarations were not added, and the entry says how to add them by hand or by re-running.
 func (o orchestratorInfra) skipGap(item domain.PlanItem) (domain.Gap, bool) {
 	t, ok := o.targetFor(item.TargetPath)

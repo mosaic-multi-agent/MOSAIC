@@ -156,6 +156,9 @@ func (l *loggerImpl) Action(ar domain.ActionRecord) {
 	if ar.Err != "" {
 		fmt.Fprintf(&sb, " error=%s", ar.Err)
 	}
+	if ar.Reason != "" {
+		fmt.Fprintf(&sb, " reason=%q", ar.Reason)
+	}
 	sb.WriteString("\n")
 	l.writeBoth(sb.String(), false)
 }

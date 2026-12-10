@@ -58,6 +58,7 @@ func newManifestEntry(item domain.PlanItem, content []byte, stamp domain.Version
 // when the item's content cannot be rendered.
 func simulatedEntry(item domain.PlanItem, req ExecRequest) *domain.ManifestEntry {
 	if item.Action != domain.ActionCreate && item.Action != domain.ActionUpdate {
+		simulateConflictContent(item, req)
 		return nil
 	}
 	content, err := itemContent(item, req)
@@ -66,6 +67,20 @@ func simulatedEntry(item domain.PlanItem, req ExecRequest) *domain.ManifestEntry
 	}
 	entry := newManifestEntry(item, content, resolveVersionStamp(item, req.VersionStamps), req.AgentOwnedContent)
 	return &entry
+}
+
+// simulateConflictContent builds, and discards, the content of a conflict item whose decision
+// would write the file (overwrite or backup-then-overwrite), so a dry run records the same
+// content warnings as the real run. A skipped conflict item gets no content, as in the real run.
+// Content errors are ignored: a dry run records no failures.
+func simulateConflictContent(item domain.PlanItem, req ExecRequest) {
+	if item.Action != domain.ActionConflict {
+		return
+	}
+	switch req.Conflicts[item.TargetPath] {
+	case domain.DecisionOverwrite, domain.DecisionBackupThenOverwrite:
+		_, _ = itemContent(item, req)
+	}
 }
 
 // resolveVersionStamp derives the version stamp for one plan item.

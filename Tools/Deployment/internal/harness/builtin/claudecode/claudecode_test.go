@@ -4,12 +4,12 @@ package claudecode_test
 //
 // Coverage:
 //   Golden file tests (tool-light, tool-heavy, skill-using, orchestrator agents):
-//   - A transform of the generic contracts-review agent (tool-light: 7 generic tools (skill maps to empty, 6 harness tools emitted), no terminal)
+//   - A transform of the generic contracts-review agent (tool-light: 7 generic tools (skill maps to Skill, user_interaction is unmapped), no terminal)
 //     produces frontmatter with the correct comma-separated tool scalar and drops generic-only fields.
 //   - A transform of the generic test-runner agent (tool-heavy: all 7 generic tools including terminal)
 //     produces frontmatter listing all 7 Claude Code tools in universe order.
 //   - A transform of the generic planner-tdd-soft agent (skill + terminal) produces frontmatter
-//     with all tools except skill (which maps to empty/unsupported) and includes Bash for terminal.
+//     with all its tools (skill maps to Skill) and includes Bash for terminal.
 //   - A transform of the generic orchestrator ({tool-permissions} placeholder) produces the
 //     full placeholder expansion as a comma-separated tool scalar.
 //
@@ -217,7 +217,7 @@ func truncate(b []byte, n int) []byte {
 // TestGoldenFile_ClaudeCode_ContractsReviewAgent tests a "tool-light" agent: contracts-review
 // uses [skill, file_read, file_write, file_edit, file_search, content_search, user_interaction]
 // but no terminal. The output should list Read, Write, Edit, Glob, Grep
-// (skill maps to empty/unsupported and is omitted).
+// and Skill (skill maps to Skill).
 //
 // Deliberate deviation from committed Agents/Claude Code/CodebaseAgnostic/Agents/contracts-review.md:
 // the committed file was produced by an LLM process and may contain project injection content;
@@ -287,8 +287,8 @@ func TestGoldenFile_ClaudeCode_TestRunnerAgent(t *testing.T) {
 // TestGoldenFile_ClaudeCode_PlannerTDDSoftAgent tests an agent that uses the skill generic tool
 // in addition to a full tool set: planner-tdd-soft uses [skill, file_read, file_write, file_edit,
 // file_search, content_search, terminal, user_interaction]. The output should list Read, Write,
-// Edit, Bash, Glob, Grep — skill maps to empty/unsupported and is omitted;
-// terminal maps to Bash and must appear.
+// Edit, Bash, Glob, Grep and Skill; skill maps to Skill and
+// terminal maps to Bash, both must appear.
 //
 // Deliberate deviation from committed Agents/Claude Code/CodebaseAgnostic/Agents/planner-tdd-soft.md:
 // the committed file is missing Bash (the terminal tool mapping is absent), which is an error in
@@ -321,8 +321,8 @@ func TestGoldenFile_ClaudeCode_PlannerTDDSoftAgent(t *testing.T) {
 }
 
 // TestGoldenFile_ClaudeCode_Orchestrator tests the orchestrator, which uses {tool-permissions}
-// as a tools placeholder. The placeholder expands to the full Claude Code universe:
-// Read, Write, Edit, Bash, Glob, Grep, Task, TaskStop (comma-separated scalar).
+// as a tools placeholder. The placeholder expands to its explicit expansion list, never
+// including Skill: Read, Write, Edit, Bash, Glob, Grep, Task, TaskStop (comma-separated scalar).
 //
 // Deliberate deviation from committed Agents/Claude Code/CodebaseAgnostic/orchestrator.md:
 // the committed file uses "opus 4.6" as model. This golden uses "claude-sonnet-4-6". Project
@@ -518,7 +518,7 @@ func TestContract_ClaudeCode(t *testing.T) {
 				},
 			},
 			{
-				Name: "skill_tool_is_unsupported",
+				Name: "skill_maps_to_Skill",
 				Request: domain.ToolRequest{
 					AgentKey: "planner-tdd-soft",
 					Generic:  []string{"skill"},
@@ -528,13 +528,13 @@ func TestContract_ClaudeCode(t *testing.T) {
 						Key: "tools",
 						Value: domain.FieldValue{
 							Kind:   domain.KindScalar,
-							Scalar: "",
+							Scalar: "Skill",
 							Quote:  domain.QuotePlain,
 						},
 					},
 				},
 				Resolutions: []domain.ToolResolution{
-					{Generic: "skill", Outcome: domain.ToolMapped, HarnessTools: []string{}},
+					{Generic: "skill", Outcome: domain.ToolMapped, HarnessTools: []string{"Skill"}},
 				},
 			},
 			{

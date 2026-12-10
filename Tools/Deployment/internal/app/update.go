@@ -129,6 +129,10 @@ func (s *service) Update(ctx context.Context, req UpdateRequest) (domain.RunSumm
 		}
 	}
 
+	reconciled := loadReconciledManifest(s.deps.Manifest, workspace)
+	snap := reconciled.forHarness(module.Ref().ID) // the run sees only its own harness's entries
+	idEvidence := newIDMatchEvidence(reconciled, module.Ref().ID)
+
 	// Scan the deployed-agents directory in one pass to classify every file found there.
 	// Matched files enter Update's artifact set; unmatched but eligible files enter the
 	// harness-only consent path; neither-classified files are left byte-identical.
@@ -136,16 +140,13 @@ func (s *service) Update(ctx context.Context, req UpdateRequest) (domain.RunSumm
 	scan := WorkspaceAgentScan{}
 	if module.Descriptor().Paths.Agents.Supported && agentsDir != "" {
 		var scanNotices []string
-		scan, scanNotices = scanWorkspaceAgents(workspace, agentsDir, s.deps.Catalog, module.Descriptor())
+		scan, scanNotices = scanWorkspaceAgents(workspace, agentsDir, s.deps.Catalog, module.Descriptor(), idEvidence)
 		for _, notice := range scanNotices {
 			s.deps.Logger.Event(logging.Event{Level: logging.LevelWarn, Kind: "decode", Message: notice})
 		}
 	}
 	harnessOnlyAgents := scan.HarnessOnly
 	scannedAgentKeys := scan.MatchedKeys()
-
-	reconciled := loadReconciledManifest(s.deps.Manifest, workspace)
-	snap := reconciled.forHarness(module.Ref().ID) // the run sees only its own harness's entries
 
 	// Probe the deployed orchestrator early to discover which workflow IDs are already
 	// embedded in it. This replaces the prior approach of reading the orchestrator file
@@ -254,10 +255,7 @@ func (s *service) Update(ctx context.Context, req UpdateRequest) (domain.RunSumm
 		probeAgentByKey[a.Key] = a
 	}
 
-	deployedState, err := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, seed, deployedAgentIndex, probeAgentByKey, buildParseFailedPaths(scan.Matched), module.Descriptor())
-	if err != nil {
-		return domain.RunSummary{}, err
-	}
+	deployedState, ambiguous := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, seed, deployedAgentIndex, idEvidence, probeAgentByKey, buildParseFailedPaths(scan.Matched), module.Descriptor())
 	// Emit decode notices from the probe phase (e.g. EntryMissingInstructions from body-less
 	// Codex agents) through the run log. These complement the index and scan notices above.
 	for _, state := range deployedState {
@@ -348,33 +346,14 @@ func (s *service) Update(ctx context.Context, req UpdateRequest) (domain.RunSumm
 	}
 	migrateLegacyGhcpAgents(&p, snap)
 	reconciled.attachTo(&p)
+	preset := map[string]domain.ConflictDecision{}
+	skipAmbiguousAgents(&p, ambiguous, preset)
 
-	conflicts := map[string]domain.ConflictDecision{}
-	var latchedDecision domain.ConflictDecision
-	applyToAllLatch := false
+	conflicts := s.decideConflicts(ctx, p.Items, conflictDecisionInput{
+		Preset: preset, Default: req.ConflictDefault, DryRun: req.DryRun, States: deployedState,
+	})
 	for _, item := range p.Items {
-		if item.Action != domain.ActionConflict {
-			continue
-		}
-		var decision domain.ConflictDecision
-		if req.ConflictDefault != "" {
-			decision = req.ConflictDefault
-		} else if applyToAllLatch {
-			decision = latchedDecision
-		} else {
-			var setLatch bool
-			decision, setLatch = s.askLocalModification(ctx, item)
-			if setLatch {
-				applyToAllLatch = true
-				latchedDecision = decision
-			}
-		}
-		conflicts[item.TargetPath] = decision
-		if decision == domain.DecisionSkip {
-			s.deps.Todo.AddGap(domain.Gap{
-				Kind: domain.GapSkippedFile, Subject: item.Ref.Key,
-				Detail: "file was locally modified and the user chose to skip it",
-			})
+		if item.Action == domain.ActionConflict && conflicts[item.TargetPath] == domain.DecisionSkip {
 			if gap, ok := orchRefresh.skipGap(item); ok {
 				s.deps.Todo.AddGap(gap)
 			}
@@ -432,6 +411,7 @@ func (s *service) Update(ctx context.Context, req UpdateRequest) (domain.RunSumm
 		ManifestMeta:      s.fullRunManifestMeta(),
 		Hooks:             hookPlans,
 		TodoItems:         s.deps.Todo.Items,
+		RunEvents:         s.foreignIDRunEvents(plannedPaths, probeAgentByKey, deployedAgentIndex, idEvidence),
 		TodoMeta: todo.Meta{
 			Harness: harnessRef.DisplayName, WorkspacePath: workspace, DeploymentRoot: workspace,
 			GeneratedAt: now, Mode: domain.ModeUpdateWorkspace,

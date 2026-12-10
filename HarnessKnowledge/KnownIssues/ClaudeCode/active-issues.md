@@ -1,6 +1,6 @@
 # Claude Code — Active Issues
 
-> Last updated: 2026-10-25 (run 20)
+> Last updated: 2026-12-09 (run 21, targeted: subagent skill availability)
 
 ---
 
@@ -1267,6 +1267,8 @@ Subagents intended to be scoped/isolated (e.g. for context-budget or focus reaso
 
 Update pass run 20 (2026-10-25): #87613 still open (1 comment, no maintainer response, no PR). #92750 still open and gained a 4th independent reproduction (`rschuetze1`, 2026-09-25): still reproducible on 2.1.281 (desktop app, Windows 11) -- so not macOS-only and not fixed since 2.1.263; checked 8 recent subagents (`code-reviewer`, `quality-checker`, `auto-planner`, Workflow agents), all received full MEMORY.md (~19.4k chars, ~9.7k tokens). New finding: `omitClaudeMd: true` on the agent definition drops MEMORY.md but also drops ALL CLAUDE.md files (no memory-only opt-out; see #77261). Also notes the memory/CLAUDE.md snapshot is taken at parent-session start (#88886). Changelog 2.1.268-2.1.310 has no fix. Confidence stays Likely (4 independent reports across macOS/Windows, no maintainer confirmation). Version range now 2.1.234-2.1.281.
 
+Update pass run 21 (2026-12-09): #87613 (hub) was closed by the stale bot as `not_planned` on 2026-11-16 (2 comments, no maintainer response, no PR); #87835 closed as duplicate earlier. #92750 is still open (no new comments since 2026-09-25, `memory` label added). Changelog 2.1.311-2.1.340 has no matching fix (nearest: 2.1.311 "Claude seeing stale MEMORY.md and CLAUDE.md right after automatic compaction" and 2.1.334 "several Skill calls in one reply each re-sending the agent list and MCP server instructions" - neither addresses subagent inheritance). Newer related reports: #103426 (open feature request, 2026-10-19) measured a 30 KB `skill_listing` attachment in a subagent whose type has no Skill tool; #106390 (open, 2026-10-31) measured ~24K vs ~13-14K start tokens with vs without Skill tool on 2.1.314; #114720 (open, 2026-12-07) reports subagents receiving MCP server instructions for servers whose tools they cannot use. Needs re-verification on v2.1.340 (latest). The skill-listing half interacts with CC-112 (tools allowlist without `Skill`).
+
 ---
 
 ### CC-034: `CLAUDE.md` and path-scoped rules in `--add-dir`-added directories are silently skipped
@@ -1340,6 +1342,8 @@ Any MOSAIC deployment registering a large number of project skills (a plausible 
 
 **Notes:**
 No documented cap exists in Claude Code's skills documentation as of this writing. No fix PR linked on either issue. Given the recurrence across two version eras and roughly 6 months, this should be treated as a persistent, systemic limitation rather than a one-off bug — flag for re-verification on future passes if a maintainer ever comments.
+
+Update pass run 21 (2026-12-09): #93044 still open (no new comments since 2026-09-20, no maintainer response); #31505 locked/closed. Changelog 2.1.311-2.1.340 has no fix or documentation of a skill cap (2.1.334 "sessions with more than 4,096 skills resending the skill list and losing prompt cache" concerns prompt-cache behaviour only; official skills docs describe only a 1,536-character per-skill description truncation and a post-compaction re-attach budget of 25,000 tokens, not a registration cap). Needs re-verification on v2.1.340. Run 20 follows.
 
 Update pass run 20 (2026-10-25): #93044 still open, now 2 comments (+1 reaction on issue); new comment (`tonydzi`, 2026-09-20) corroborates the cap on a second machine (255 skills on disk, only 28 got description text at session start) and offers a hypothesis that survivors are ranked by `skillUsage` in `~/.claude.json` (all skills with usageCount>=2 present; usageCount==1 present only if used since 2026-09-03; no boundary interleaving; recency alone falsified) -- implying the failure is self-reinforcing (an uninvoked skill never gains usage, so stays outside the cap). One skill had text with no usage record, so the rule is not airtight; unconfirmed by maintainers. Changelog 2.1.268-2.1.310: only 2.1.300 "Unknown skill" error now suggests the skill's listed name (diagnostic improvement, no cap change). No maintainer response; idle since 2026-09-20 (5 weeks). Workaround addendum: skills you need guaranteed should be used/invoked regularly or kept under ~28 total; unverified hypothesis.
 
@@ -1996,6 +2000,8 @@ Directly threatens MOSAIC's use of scoped/project skills in any long-running or 
 
 **Notes:**
 Confirmed via direct maintainer engagement — one of the stronger-evidenced entries in this KB. No fix version has been confirmed shipped as of the last observed activity (2026-08-31); the `stale` label is a bot artifact from inactivity, not an indication the fix is abandoned. Re-verify on a future pass by checking recent release notes for skill-discovery/compaction fixes, and update Confidence/close this out to resolved if a shipped fix is confirmed. Distinct from CC-035 (undocumented total-registered-skill session cap) and from #74990 (listing-only drop, registry intact) — do not merge with either.
+
+**Run 21 (2026-12-09) update:** #76161 is now also locked (2026-11-14, bot); still no follow-up from the maintainer and no linked fix PR. Changelog 2.1.311-2.1.340 has no nested-discovery-after-compaction fix. Adjacent changes only: 2.1.312 "per-directory and `paths:` skills not being found after a Bash `cd` deeper into a git repository", and 2.1.319/2.1.321/2.1.325 "Changed nested skill loading" (sandbox-on loads below the starting folder only if started or `/cd`'d there; `~/.claude/plugins` and `--plugin-dir` nested folders no longer load). Those tighten when nested skills load and do not re-arm discovery after compaction. Related new subagent-side reports (CC-113): #109946, #112056. Still Needs re-verification on v2.1.340.
 
 **Run 20 (2026-10-25) update:** #76161 was auto-closed by github-actions[bot] on 2026-09-14 as `not_planned` ("inactive for too long") - a stale-bot closure, not a maintainer decision and not a shipped fix; the maintainer's 2026-08-17 "fix in review, we'll update here when it lands" was never followed up in-thread. Changelog 2.1.268-2.1.310 has no explicit nested-skill-discovery fix; the closest is 2.1.304 "Changed compaction to send Claude the skill list again afterwards" (addresses the listing/#74990 side; unclear whether it re-arms lazy `dynamicSkillDirs` discovery for discovered-but-uninvoked nested skills). **Needs re-verification on v2.1.310** (test: read file under nested skill subtree, compact, invoke skill). Kept active, Confidence stays Confirmed for the mechanism as of 2.1.233.
 
@@ -3386,5 +3392,81 @@ An MCP call to a remote/HTTP server that restarts or drops mid-call stalls the t
 
 **Notes:**
 Related fixed item: #98466 / 2.1.307 (non-idempotent MCP tools were re-sent after "Connection closed"; now retried only for read-only/idempotent tools). That fix is not tracked as an entry (fixed on discovery; v2.1.307 changelog "Fixed HTTP MCP tool calls being sent twice when the connection closed mid-call"). Also note #101280 (HTTP MCP client gives up after ~15 s of connection-refused; session loses the server until manual `/mcp`), not investigated.
+
+---
+
+### CC-112: Custom subagent with an explicit `tools:` allowlist that omits `Skill` cannot invoke skills (by design); the skill listing may still be injected
+
+| Field | Value |
+|-------|-------|
+| **Classification** | Limitation |
+| **Source** | https://code.claude.com/docs/en/sub-agents ("Preload skills into subagents": "To prevent a subagent from invoking skills entirely, omit `Skill` from the `tools` list or add it to `disallowedTools`"); related GitHub: https://github.com/anthropics/claude-code/issues/106390 (open), https://github.com/anthropics/claude-code/issues/103426 (open) |
+| **Reported** | Docs statement added around 2026-05 (clarified after 2.1.133); GitHub reports 2026-10-19 / 2026-10-31 |
+| **Last Activity** | 2026-12-09 (#103426 stale-bot warning; no maintainer comments on either issue) |
+| **Confidence** | Confirmed (official documentation states the rule; #106390 reporter measured the effect on 2.1.314 and #98965 reporter confirms `Skill` must be in the allowlist to invoke) |
+| **Orchestration Impact** | MEDIUM |
+| **Reproduced at MOSAIC** | No |
+| **MOSAIC Response** | Unevaluated |
+| **Version(s) Affected** | All versions with the 2.1.133+ Skill-tool discovery fix; current behaviour documented as of 2.1.340 |
+| **Latest Platform Version** | v2.1.340 |
+| **Labels** | #106390: enhancement, area:agents, area:skills, stale; #103426: enhancement, area:agents, area:skills, stale |
+
+**Summary:**
+Changelog 2.1.133 ("Fixed subagents not discovering project, user, or plugin skills via the Skill tool") made the `Skill` tool work inside subagents, but the tool is still subject to the subagent's tool scope. Documented rules: `tools:` omitted means the subagent inherits every tool available to subagents (including `Skill`); an explicit `tools:` list is an allowlist, so `Skill` must be named in it (it is a valid entry) or the subagent has no way to invoke skills; `disallowedTools: Skill` removes it. The `skills:` frontmatter field (preload) is independent of the Skill tool: it injects the full SKILL.md body of up to 32 listed skills at startup even when `Skill` is not in `tools:` (#98965 repro used `tools: Read` plus `skills:` and the body was present). Skill listing delivery to tool-less subagents is reported inconsistently: #103426 measured a 30 KB `skill_listing` attachment in a subagent whose type has no Skill tool; #106390 measured ~24K vs ~13-14K starting tokens with vs without the Skill tool (listing disappears with `disallowedTools: Skill`); CC-033/#92750 reports the listing reaching custom agents that have a `tools:` allowlist. Treat the listing as possibly present but useless.
+
+**Impact on Orchestration:**
+MOSAIC's Claude Code deploy descriptor (`Tools/Common/harness/builtindesc/claude-code.yaml`) maps the generic `skill` tool to no destinations (`destinations: []`) and drops the `required_skills` frontmatter key, so deployed custom subagents carry an allowlist such as `tools: Read, Write, Edit, Glob, Grep, mcp__contact-user__*` without `Skill` and no `skills:` preload. Such subagents cannot invoke skills by design, regardless of the 2.1.133 fix; the local v2.1.267 subagent capture (`HarnessKnowledge/SystemPromptCapture/ClaudeCode/v2.1.267/Subagent/BuiltInTools.json`) lists Read, Write, Edit, Bash, Glob, Grep, Agent, TaskStop and no `Skill`. The existing instruction to point subagents at `.claude/skills/<name>/SKILL.md` by path is therefore still necessary for allowlisted subagents, but the stated reason ("subagents cannot discover skills") is no longer accurate for the harness as such; it is a consequence of the deployed `tools:` list. A general-purpose or tools-omitted subagent can use the Skill tool.
+
+**Evidence:**
+- Official docs (sub-agents page): `tools` "Inherits every tool available to subagents if omitted"; "without [the `skills` field], the subagent can still discover and invoke project, user, and plugin skills through the Skill tool"; "To prevent a subagent from invoking skills entirely, omit `Skill` from the `tools` list or add it to `disallowedTools`"; "To preload Skills into context, use the `skills` field rather than listing `Skill` here".
+- #57154 (closed docs issue, 2026-05-23): docs were reconciled after 2.1.133 to say preload (`skills:`) controls preloading only, not access.
+- #46311 (closed, fixed 2.1.139 per bot): `skills:` frontmatter injection with `tools: Read, Grep, Glob, Bash` worked on 2.1.139.
+- #106390 (guryanov-a, 2.1.314): "Remove the Skill tool (`disallowedTools: Skill` or leave it out of `tools`), and the listing goes too, so the subagent cannot load a skill"; names the same path-in-brief workaround.
+- #98965 (atk-flywheel): "An agent with `Skill` in its allowlist can invoke the skill" (the result opens with `Base directory for this skill: ...`).
+
+**Workaround(s):**
+1. Add `Skill` to the subagent's `tools:` allowlist (requires mapping the generic `skill` tool to Claude Code `Skill` in the descriptor, or an agent-specific override). Trade-offs: the subagent can then invoke any non-`disable-model-invocation` skill and carries the full skill listing (~10K tokens per turn measured in #106390); can be narrowed with `Skill(name)` deny rules or `disallowedTools`.
+2. Preload with the `skills:` frontmatter (no Skill tool needed; full SKILL.md body injected at start, max 32 skills, skills with `disable-model-invocation: true` cannot be preloaded). See CC-113 for its gaps (body only, no base directory, not re-attached after the subagent compacts).
+3. Current MOSAIC approach: the parent names the SKILL.md path in the task prompt and the subagent reads it with Read. Works, but skips the skill's own frontmatter (`allowed-tools`, `model`, `context`) and depends on the parent knowing which skill applies. Reads under `.claude/skills/` inside the workspace are not out-of-workspace reads.
+
+**Notes:**
+Run 21 (2026-12-09), targeted verification pass on skill availability for subagents. Hypothesis that MOSAIC's `tools:` allowlist lacks `Skill` is verified against the descriptor YAML (`generic: "skill"` -> `destinations: []`, `required_skills` in `drop:`, `placeholder_expansion` has no Skill). Whether Claude Code also strips Skill for allowlisted subagents beyond the documented rule was not tested live; sources are docs plus reporter measurements. Related: CC-033 (listing leaked into subagents), #115035 (feature request: no warning when an agent `tools:` entry matches no loaded tool). Docs are explicit that built-in agents do not preload skills.
+
+---
+
+### CC-113: Skills in subagents: preloaded (`skills:`) skills are body-only and not re-attached after the subagent compacts; invoked skills lost after a background-wake
+
+| Field | Value |
+|-------|-------|
+| **Classification** | Bug |
+| **Source** | https://github.com/anthropics/claude-code/issues/109946 (hub); related: https://github.com/anthropics/claude-code/issues/112056, https://github.com/anthropics/claude-code/issues/98965, https://github.com/anthropics/claude-code/issues/108130 |
+| **Reported** | 2026-10-02 (#98965) to 2026-11-24 (#112056) |
+| **Last Activity** | 2026-11-24 (#112056); #109946 community code-read comment 2026-11-17 |
+| **Confidence** | Unverified (each issue has a single reporter with a concrete reproduction; #109946 has a second commenter reading the 2.1.325 bundle and confirming the missing registry call; no maintainer response on any; included because it threatens skill delivery to long-running subagents on stock Anthropic infrastructure) |
+| **Orchestration Impact** | MEDIUM |
+| **Reproduced at MOSAIC** | No |
+| **MOSAIC Response** | Unevaluated |
+| **Version(s) Affected** | #109946: 2.1.325; #112056: 2.1.331; #98965: 2.1.281; #108130: 2.1.319 (all open as of 2026-12-09; latest v2.1.340) |
+| **Latest Platform Version** | v2.1.340 |
+| **Labels** | bug, has repro, area:agents, area:skills (all four) |
+
+**Summary:**
+Four open reports about skill content in subagents. (a) #109946: skills preloaded via an agent's `skills:` frontmatter are pushed as a meta message at launch but never written to the invoked-skills registry, so after the subagent auto-compacts only the summary's paraphrase survives (Skill-tool-loaded skills are re-attached). (b) #112056: a subagent that loads a skill, backgrounds a Bash command, ends its turn and is woken by the command loses re-attachment of previously loaded skills at its next compaction (0 of 13 compactions after a wake vs 17 of 20 without); loading the skill again after the wake restores it. (c) #98965: preloading injects only the rendered SKILL.md body: `references/`, `assets/`, `scripts/` are not injected and the skill's base directory is not given, so relative paths in the body fail with "File does not exist". (d) #108130: when an agent definition runs as the main session (`--agent <name>`), `skills:` is ignored (works when spawned as a subagent; same as #67251, closed stale).
+
+**Impact on Orchestration:**
+Only matters if MOSAIC subagents rely on skill content being present for the whole run (preload or invoked skill). Today MOSAIC does not set `skills:` (descriptor drops `required_skills`) and gives subagents a SKILL.md path instead, so a skill read via Read is ordinary conversation content subject to normal compaction summarisation. If preloading is adopted as the fix for CC-112, (a)-(c) become relevant for long-running subagents and for skills with bundled references.
+
+**Evidence:**
+- #109946 repro on 2.1.325 with `autoCompactWindow: 100000`; a commenter traced the missing registry write in the minified bundle and provided a SessionStart(`compact`) hook workaround (that hook now carries `agent_id`/`agent_type`, see CC-111).
+- #112056 full step-by-step repro with control and workaround arms on 2.1.331 (`SECRET=UNKNOWN` after wake).
+- #98965 table of observed results on 2.1.281; #108130 has 4 thumbs-up.
+
+**Workaround(s):**
+1. For preload gaps: keep skill bodies self-contained (no relative references), keep subagent runs short enough not to compact, or re-instruct the subagent to re-read/re-invoke the skill after compaction.
+2. After a background-command wake, instruct the subagent to call the Skill tool for the skill again (#112056 workaround arm; requires `Skill` in its tools, see CC-112).
+3. SessionStart hook with matcher `compact` that re-injects the agent's `skills:` bodies (community script in #109946; untested here).
+
+**Notes:**
+Run 21 (2026-12-09). Distinct from CC-067 (nested skill discovery after main-thread compaction) and CC-035 (registration cap). Not merged with CC-033 (listing/memory leaked into subagents). Related but not tracked: #94564 (invoked skill not re-attached after manual `/compact` on the main thread), #102428.
 
 ---

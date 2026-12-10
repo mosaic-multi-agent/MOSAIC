@@ -33,9 +33,10 @@ package app
 //   - The orchestrator item is admitted for every action (create, update, unchanged, conflict).
 //   - A non-orchestrator agent item with ActionCreate and its key in newAgentKeys is admitted.
 //   - A non-orchestrator agent item with ActionCreate but its key NOT in newAgentKeys is dropped.
-//   - A non-orchestrator agent item with ActionUpdate is dropped regardless of newAgentKeys.
-//   - A non-orchestrator agent item with ActionConflict is dropped regardless of newAgentKeys.
-//   - A non-orchestrator agent item with ActionUnchanged is dropped regardless of newAgentKeys.
+//   - A non-orchestrator agent item with ActionUpdate is not admitted regardless of newAgentKeys.
+//   - A non-orchestrator agent item with ActionConflict is admitted when its key is in
+//     newAgentKeys (same-name file of unknown origin), else not admitted.
+//   - A non-orchestrator agent item with ActionUnchanged is not admitted regardless of newAgentKeys.
 //   - A skill item with ActionCreate and its key in newSkillKeys is admitted.
 //   - A skill item with ActionCreate but its key NOT in newSkillKeys is dropped.
 //   - A skill item with ActionUpdate is dropped regardless of newSkillKeys.
@@ -680,10 +681,12 @@ func TestAdmitWorkflowUpdateItem_NewAgentCreate_NotInNewAgentKeys_IsDropped(t *t
 // admitWorkflowUpdateItem — already-deployed non-orchestrator agents are always dropped
 // ---------------------------------------------------------------------------
 
-// TestAdmitWorkflowUpdateItem_ExistingAgentUpdate_IsDropped verifies that a non-orchestrator
-// agent with ActionUpdate is dropped, even if newAgentKeys happens to contain its key.
-// ActionUpdate means the file is present and stale — it is not new.
-func TestAdmitWorkflowUpdateItem_ExistingAgentUpdate_IsDropped(t *testing.T) {
+// TestAdmitWorkflowUpdateItem_ExistingAgentUpdate_IsNotAdmittedForWriting verifies that a
+// non-orchestrator agent with ActionUpdate is not admitted for writing, even if newAgentKeys
+// happens to contain its key. ActionUpdate means the file is present and stale — it is not new.
+// Not admitted does not mean absent from the run: the accounting step still records the agent
+// as kept (see accountWorkflowUpdateItems).
+func TestAdmitWorkflowUpdateItem_ExistingAgentUpdate_IsNotAdmittedForWriting(t *testing.T) {
 	item := domain.PlanItem{
 		Ref:    domain.ArtifactRef{Kind: domain.ArtifactAgent, Key: "test-runner"},
 		Action: domain.ActionUpdate,
@@ -693,31 +696,46 @@ func TestAdmitWorkflowUpdateItem_ExistingAgentUpdate_IsDropped(t *testing.T) {
 	if admitWorkflowUpdateItem(item, "orchestrator", newAgentKeys, nil) {
 		t.Error("existing agent (ActionUpdate): admit=true, want false; " +
 			"a non-orchestrator agent with ActionUpdate has a present deployed file and must never be " +
-			"re-planned or re-written in the workflow-update flow")
+			"re-written in the workflow-update flow")
 	}
 }
 
-// TestAdmitWorkflowUpdateItem_ExistingAgentConflict_IsDropped verifies that a non-orchestrator
-// agent with ActionConflict is dropped. A conflict means the file is present and locally
-// modified — it is an already-deployed artifact and must not be touched.
-func TestAdmitWorkflowUpdateItem_ExistingAgentConflict_IsDropped(t *testing.T) {
+// TestAdmitWorkflowUpdateItem_NewAgentConflict_IsAdmitted verifies that a non-orchestrator
+// agent with ActionConflict whose key is classified as new (a same-name file of unknown origin)
+// is admitted, so it reaches conflict handling.
+func TestAdmitWorkflowUpdateItem_NewAgentConflict_IsAdmitted(t *testing.T) {
 	item := domain.PlanItem{
 		Ref:    domain.ArtifactRef{Kind: domain.ArtifactAgent, Key: "test-runner"},
 		Action: domain.ActionConflict,
 	}
 	newAgentKeys := map[string]bool{"test-runner": true}
 
-	if admitWorkflowUpdateItem(item, "orchestrator", newAgentKeys, nil) {
-		t.Error("existing agent (ActionConflict): admit=true, want false; " +
-			"a locally-modified non-orchestrator agent must not be re-planned — " +
-			"the workflow-update flow must never overwrite or prompt for already-deployed agents")
+	if !admitWorkflowUpdateItem(item, "orchestrator", newAgentKeys, nil) {
+		t.Error("new agent (ActionConflict, in newAgentKeys): admit=false, want true; " +
+			"a same-name file of unknown origin must reach the conflict prompt")
 	}
 }
 
-// TestAdmitWorkflowUpdateItem_ExistingAgentUnchanged_IsDropped verifies that a non-orchestrator
-// agent with ActionUnchanged is dropped. An unchanged agent is present and current — it is
-// already deployed and must not be re-written.
-func TestAdmitWorkflowUpdateItem_ExistingAgentUnchanged_IsDropped(t *testing.T) {
+// TestAdmitWorkflowUpdateItem_ExistingAgentConflict_IsNotAdmittedForWriting verifies that a
+// non-orchestrator agent with ActionConflict whose key is NOT classified as new is not admitted
+// for writing. A locally modified deployed agent is left as it is; accounting records it as kept.
+func TestAdmitWorkflowUpdateItem_ExistingAgentConflict_IsNotAdmittedForWriting(t *testing.T) {
+	item := domain.PlanItem{
+		Ref:    domain.ArtifactRef{Kind: domain.ArtifactAgent, Key: "test-runner"},
+		Action: domain.ActionConflict,
+	}
+
+	if admitWorkflowUpdateItem(item, "orchestrator", map[string]bool{}, nil) {
+		t.Error("existing agent (ActionConflict, not in newAgentKeys): admit=true, want false; " +
+			"a locally-modified deployed agent must never be overwritten or prompted for")
+	}
+}
+
+// TestAdmitWorkflowUpdateItem_ExistingAgentUnchanged_IsNotAdmittedForWriting verifies that a
+// non-orchestrator agent with ActionUnchanged is not admitted for writing. An unchanged agent is
+// present and current — it is already deployed and must not be re-written; accounting records it
+// as kept.
+func TestAdmitWorkflowUpdateItem_ExistingAgentUnchanged_IsNotAdmittedForWriting(t *testing.T) {
 	item := domain.PlanItem{
 		Ref:    domain.ArtifactRef{Kind: domain.ArtifactAgent, Key: "test-runner"},
 		Action: domain.ActionUnchanged,
@@ -726,7 +744,7 @@ func TestAdmitWorkflowUpdateItem_ExistingAgentUnchanged_IsDropped(t *testing.T) 
 
 	if admitWorkflowUpdateItem(item, "orchestrator", newAgentKeys, nil) {
 		t.Error("existing agent (ActionUnchanged): admit=true, want false; " +
-			"an already-deployed agent with ActionUnchanged must not be re-planned")
+			"an already-deployed agent with ActionUnchanged must not be re-written")
 	}
 }
 

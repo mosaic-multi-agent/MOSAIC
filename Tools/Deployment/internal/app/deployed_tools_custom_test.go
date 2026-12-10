@@ -107,7 +107,7 @@ func TestConvertDeployedTools_ServerNameAndMappedToolConvertSideBySide(t *testin
 
 	assertRule(t, got, "mcp__srv__*", app.ToolRuleMCP)
 	assertRule(t, got, "WebFetch", app.ToolRuleMapped)
-	assertStrings(t, "Generic", withSkill("web_fetch"), got.Generic)
+	assertStrings(t, "Generic", []string{"web_fetch"}, got.Generic)
 	assertStrings(t, "TargetTools", []string{"srv/*"}, got.TargetTools)
 	// web_fetch has no ghcp-cli mapping; the server is never listed as unmapped.
 	assertStrings(t, "Unmapped", []string{"web_fetch"}, got.Unmapped)

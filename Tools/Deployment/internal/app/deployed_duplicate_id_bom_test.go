@@ -1,34 +1,22 @@
 package app_test
 
-// deployed_duplicate_id_bom_test.go verifies the duplicate-id abort when one of the colliding
+// deployed_duplicate_id_bom_test.go verifies the duplicate-id handling when one of the colliding
 // deployed files is BOM-prefixed (and so was previously skipped by the deployed-agent index).
 //
-// Verified behaviours:
-//   - A BOM'd copy declaring the same id as another deployed agent in the agents directory aborts
-//     the run with ErrAmbiguousDeployedID before any planning happens.
-//   - The error names the id and both file paths.
-//   - No workspace file is created, changed or removed.
-//
-// Both Service.DeployAgents and Service.Deploy are covered.
+// Verified behaviours, for deploy, deploy agents, update and workflow update, real and dry:
+//   - A BOM'd copy declaring the same id as the agent's stamped file does not fail the run.
+//   - The agent's plan item reaches the executor as a conflict whose skip reason names the id,
+//     the agent and both file paths: Deploy skips the agent instead of guessing.
+//   - Both files are left byte-identical.
 
 import (
-	"context"
-	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
-	"mosaic-deploy/internal/app"
-	"mosaic-deploy/internal/app/interactiontest"
+	"mosaic-common/agentfields"
+	"mosaic-deploy/internal/domain"
 )
-
-// duplicateIDFiles returns two deployed files declaring id "50": a plain one at the agent's
-// planned name and a BOM-prefixed copy under another name.
-func duplicateIDFiles() (plainName string, plain []byte, bomName string, bom []byte) {
-	body := []byte("---\nid: \"50\"\nversion: \"1.0\"\n---\nbody\n")
-	return "plan-review.md", body, "plan-review-copy.md", append(append([]byte{}, classificationBOM...), body...)
-}
 
 // snapshotDir returns the relative path -> content of every file under root.
 func snapshotDir(t *testing.T, root string) map[string]string {
@@ -68,68 +56,40 @@ func assertUnchanged(t *testing.T, before, after map[string]string) {
 	}
 }
 
-// assertAmbiguousIDError checks the error is ErrAmbiguousDeployedID and names the id and both paths.
-func assertAmbiguousIDError(t *testing.T, err error, id string, names ...string) {
-	t.Helper()
-	if err == nil {
-		t.Fatal("run returned nil error; a duplicate id must abort the run")
-	}
-	if !errors.Is(err, app.ErrAmbiguousDeployedID) {
-		t.Fatalf("error = %v; want it to match ErrAmbiguousDeployedID", err)
-	}
-	if !strings.Contains(err.Error(), id) {
-		t.Errorf("error %q does not name the id %q", err.Error(), id)
-	}
-	for _, n := range names {
-		if !strings.Contains(err.Error(), n) {
-			t.Errorf("error %q does not name the conflicting path %q", err.Error(), n)
+func TestFlows_BOMCopyDeclaringSameIDAsStampedFile_AgentIsSkippedNamingBothFiles(t *testing.T) {
+	forEachFlow(t, func(t *testing.T, f flowRun, dry bool) {
+		defer aiFailOnPanic(t)
+		stamped := flowIDContent(agentfields.VersionStampKeys()[0])
+		bom := string(classificationBOM) + stamped
+
+		p, ws, err := runFlow(t, f, dry, flowSetup{files: func(t *testing.T, dir string) {
+			flowIDFile(t, dir, flowAgentKey+".md", agentfields.VersionStampKeys()[0])
+			writeTempFileMkdir(t, dir, flowAgentKey+"-copy.md", []byte(bom))
+		}})
+
+		if err != nil {
+			t.Fatalf("flow failed: %v; a duplicate id must skip the agent, not fail the run", err)
 		}
-	}
-}
-
-func TestDeployAgents_BOMCopyDeclaringSameIDAsAnotherFile_AbortsWithAmbiguousID(t *testing.T) {
-	// Arrange
-	deps, capExec, workspace := newClassificationDeps(t)
-	plainName, plain, bomName, bom := duplicateIDFiles()
-	dir := filepath.Join(workspace, classificationAgentsDir)
-	writeTempFileMkdir(t, dir, plainName, plain)
-	writeTempFileMkdir(t, dir, bomName, bom)
-	before := snapshotDir(t, workspace)
-	svc := app.New(deps)
-
-	// Act
-	_, err := svc.DeployAgents(context.Background(),
-		classificationRequest(workspace, []string{classificationIDAgent.Key}, []string{}, []string{}))
-
-	// Assert
-	assertAmbiguousIDError(t, err, "50", plainName, bomName)
-	if capExec.capturedPlan != nil {
-		t.Error("executor was reached; the run must abort before planning and writing")
-	}
-	assertUnchanged(t, before, snapshotDir(t, workspace))
-}
-
-func TestDeployNew_BOMCopyDeclaringSameIDAsAnotherFile_AbortsWithAmbiguousID(t *testing.T) {
-	// Arrange - the minimal catalog's workflow references agent "test-runner" (id "1").
-	stub := interactiontest.NewBuilder().Build()
-	deps, workspace := newBaseDeps(t, stub)
-	spy := &spyPlanner{response: newMinimalPlan(workspace)}
-	deps.Planner = spy
-	deps.Registry = newIDAwareRegistry(newIDAwareHarnessModule(classificationAgentsDir))
-	dir := filepath.Join(workspace, classificationAgentsDir)
-	body := []byte("---\nid: \"1\"\nversion: \"1.0\"\n---\nbody\n")
-	writeTempFileMkdir(t, dir, "test-runner.md", body)
-	writeTempFileMkdir(t, dir, "test-runner-copy.md", append(append([]byte{}, classificationBOM...), body...))
-	before := snapshotDir(t, workspace)
-	svc := app.New(deps)
-
-	// Act
-	_, err := svc.DeployNew(context.Background(), newDeployRequest(workspace, "stub-harness", []string{"quick-fix"}))
-
-	// Assert
-	assertAmbiguousIDError(t, err, "1", "test-runner.md", "test-runner-copy.md")
-	if len(spy.capturedInputs) != 0 {
-		t.Error("planner was called; the run must abort before planning")
-	}
-	assertUnchanged(t, before, snapshotDir(t, workspace))
+		if p == nil {
+			t.Fatal("executor was not reached; the run must go on and skip only the agent")
+		}
+		item, ok := findPlanItem(p.Items, flowAgentKey)
+		if !ok {
+			t.Fatalf("plan has no item for %s; the skipped agent must be planned as a skip", flowAgentKey)
+		}
+		if item.Action != domain.ActionConflict {
+			t.Errorf("action = %s, want %s decided skip by Deploy", item.Action, domain.ActionConflict)
+		}
+		srAssertText(t, "skip reason", item.SkipReason, []string{
+			`"` + flowAgentID + `"`, flowAgentKey, aiDecider, aiFix,
+			flowAgentsSubdir + "/" + flowAgentKey + ".md", flowAgentsSubdir + "/" + flowAgentKey + "-copy.md",
+		}, aiForbidden)
+		dir := filepath.Join(ws, flowAgentsSubdir)
+		if got := mustReadFlowFile(t, filepath.Join(dir, flowAgentKey+".md")); got != stamped {
+			t.Errorf("stamped file changed: %q", got)
+		}
+		if got := mustReadFlowFile(t, filepath.Join(dir, flowAgentKey+"-copy.md")); got != bom {
+			t.Errorf("BOM copy changed: %q", got)
+		}
+	})
 }

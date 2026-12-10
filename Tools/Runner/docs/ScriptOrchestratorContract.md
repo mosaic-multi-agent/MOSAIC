@@ -2,7 +2,7 @@
 
 > **Status:** Draft
 > **Created:** 2026-08-15
-> **Last Updated:** 2026-11-09
+> **Last Updated:** 2026-12-07
 > **Scope:** The contract between the Runner (`mosaic-run`) and the script-mode orchestrator agent. Defines when the Runner invokes the orchestrator, what it sends, what it expects back, and the constraints both sides must respect. This is not the orchestrator's internal design (how it reasons about routing) — it is the wire protocol between two systems.
 
 ---
@@ -264,13 +264,13 @@ For pre-consultation (`context: "pre_consultation"`), the orchestrator returns f
 
 ```json
 {
-  "task_description": "Skills are located at .claude/skills/ in the project root. When running Python, always use `py`, never `python`."
+  "task_description": "When running Python, always use `py`, never `python`."
 }
 ```
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `task_description` | string | No | Appended to the generic task description on every auto-routed dispatch. Environment facts that apply to all subagents — skills paths, interpreter aliases, harness quirks — go here. |
+| `task_description` | string | No | Appended to the generic task description on every auto-routed dispatch. Environment facts that apply to all subagents — interpreter aliases, harness quirks — go here. |
 | `constraints` | string | No | Appended to the `constraints` field on every auto-routed dispatch. Scope or deliverable restrictions only, per the protocol's `constraints` definition; never environment facts. Normally absent. |
 
 Both fields are optional. The orchestrator includes only explicit facts that apply to every auto-routed subagent, without rationale or duplication, and returns `{}` when none exist.
@@ -318,6 +318,7 @@ The orchestrator may end the run at pre-consultation, before any workflow dispat
 | Constraint | Rationale |
 |-----------|-----------|
 | May read the full artifact (execution log, current state, workflow notes) | This is how the orchestrator understands the run's history and current position. |
+| Reads no other artifact content except the declared block schedule sections | What an executor reads is defined in `OrchestrationSemantics.md` §5.1 for every executor alike; it routes on status messages and the orchestration artifact, and escalates what they cannot settle. |
 | May write to the Workflow Notes section | This is the orchestrator's scratchpad for recording reasoning across invocations. |
 | Must NOT modify the execution log, current state, artifact registry, or frontmatter | These are managed exclusively by the Runner's artifact store. Concurrent writes would corrupt the artifact. |
 | Exception: while `artifact_damage` is non-null, may edit those sections to repair them, and only to repair them: fix table structure, restore rows and values the evidence (the last-good copy, the dispatch log when one is given, the damaged file in place) supports, and move a misplaced note to Workflow Notes. Never invent a row, status or sequence number the evidence does not support | The Runner is blocked during the consultation, so the edit races nothing. Without the exception the damage could only be fixed by hand. The evidence bound keeps a repair from becoming a rewrite of history; the Runner checks it (§2.5). |
@@ -328,7 +329,7 @@ The orchestrator may end the run at pre-consultation, before any workflow dispat
 |-----------|-----------|
 | Must NOT invoke subagents directly | All subagent dispatch goes through the Runner. The orchestrator DECIDES what runs next; the Runner EXECUTES it. |
 | Must NOT modify project files | The orchestrator is a routing agent, not an execution agent. It reads the artifact for context; it does not touch the codebase. |
-| Judge finished work before repeating it | A consultation can follow a `SUCCESS` because the table's next step already finished (§2.1). Following `On Success` there reruns that work; a creator rewrites approved output that must pass review again. Dispatch it again only when the work since then changed what it depends on; otherwise dispatch the first work not yet finished. This is a Routing Policy judgement and applies to the conversational orchestrator too when a run has been sent back upstream. |
+| Judge finished work before repeating it | A consultation can follow a `SUCCESS` because the table's next step already finished (§2.1). Following `On Success` there reruns that work; a creator rewrites approved output that must pass review again. The judgement is the shared Routing Policy's, defined in `Development/Designs/OrchestrationSemantics.md` §6.4, and applies to the conversational orchestrator too. |
 | Decision continuity must live in the artifact | Record every conclusion or routing decision that a later consultation may need in Workflow Notes. Never rely on memory or conversation history from a previous consultation; the current request's `last_status_message` remains current evidence, not persisted decision state. |
 
 ---
@@ -445,6 +446,7 @@ Considered treating the orchestrator as another row in the routing table (a "met
 
 | Version | Date | Summary |
 |---------|------|---------|
+| 0.11 | 2026-12-07 | §6.2: the orchestrator reads no artifact content beyond the orchestration artifact and the declared block schedule sections (`OrchestrationSemantics.md` §5.1). §6.3 references §6.4 there for the finished-work judgement instead of restating it. Wire schema unchanged. Implementation follow-up: `orchestrator-script` Reading the Evidence and Investigation. |
 | 0.10 | 2026-11-09 | **Artifact repair (implemented, Runner v1.12.0).** A damaged `Orchestration.md` is repaired by the orchestrator inside a regular routing consultation, as a conversational orchestrator does, not in a separate context (§2.1, §2.5). The routing request gains `artifact_damage` (findings, last-good copy path, dispatch log path only when a usable log exists), always present and `null` without damage; the pre-consultation request has no such member (§3.1, §3.2). While it is set the orchestrator may edit Runner-owned sections to repair them, bounded by the evidence (§6.2). The Runner verifies the repair before acting on the reply and discards the reply when the repair is not accepted, at most two consultations per damage occurrence (§7.6). The Runner reads strictly, never writes after a damaged read, checks the artifact after failed consultations too, and keeps a last-good copy (§8). A run whose frontmatter is damaged and has no usable last-good copy gets no repair consultation (§2.5). The reply schema is unchanged. Runner v1.12.0 implements this; the `orchestrator-script` version is set by the separate orchestrator change (pending). |
 | 0.9 | 2026-11-08 | **`HARNESS_ERROR` and `user_message`.** The Runner records an invocation that ended without a usable subagent response as `HARNESS_ERROR` (Runner-recorded only, not a Communication Protocol status) instead of a synthetic `BLOCKED` with `E501`; it is re-dispatched mechanically in Modes 2/3 within its own budget of 3 (§2.3). The request gains `last_status` (the status of the response whose message is in `last_status_message`, `HARNESS_ERROR` for a harness error) and `user_message` (the text the user entered when handing a routing decision over in the manual dialogue; `null` otherwise), both always present (§3.1, §3.2). For a harness error `last_status_message` and `last_error_reason` carry the failure description. The script orchestrator agent must know `HARNESS_ERROR` and `user_message`; the Runner requires `orchestrator-script` v3.5.0, which ships together with Runner 1.11.0. |
 | 0.8 | 2026-10-13 | A pre-consultation reply may be the routing `stop` (§5.1): a decision that ends the run before any dispatch as a consultant stop (exit code 6), leaving the artifact as a pre-consultation failure does. Any other `action`, and a stop with a missing or empty `reason`, is malformed (pre-consultation failure, §7.4). A routing reply with no `action` field is a missing required field and stops at once, not retried (§7.1). A consultation made on resume, a finished-work consultation included, carries `last_status_message: null` (§3.2). §4.2 states that the stop reason is not persisted. No schema field is added. `orchestrator-script` stays at v3.3.0. |

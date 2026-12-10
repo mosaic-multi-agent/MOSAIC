@@ -200,6 +200,22 @@ The update flow updates an existing workspace to the latest agent versions. It:
 | `overwrite` | Replace with the latest version |
 | `backup` | Copy the file to `.mosaic/backups/<path>.<timestamp>.bak`, then overwrite |
 
+`update` on the command line never prompts: without `--conflict` it leaves such files
+unchanged, as `skip` does. Each skipped file gets one "Skipped files" TODO entry. Its
+skip reason (also in `latest.log` and the JSON output) names what is wrong with the
+file (not written by MOSAIC, could not be read, locally modified, or no Deploy record
+of writing it) and what decided the skip (your answer in the TUI, `--conflict skip`,
+a closed prompt, a non-interactive run without `--conflict`, a dry run, or Deploy
+itself).
+
+**Agent id claimed by more than one deployed file:** when two or more files that a
+MOSAIC deploy stamp or a manifest record corroborates declare the same agent id,
+deploy, deploy agents, update and workflows (CLI and TUI) skip only that agent and
+leave all of those files unchanged. The log shows the agent as skipped, and a
+"Skipped files" TODO entry names the agent, the id, every conflicting file and the
+fix (remove or rename the extra file, or give it its own id). The run continues and
+ends as `completed-with-skips` (exit code 2) without a failure report.
+
 **What an update keeps.** Only project and custom regions, models and tool choices survive an update. Edits elsewhere in an agent or skill file are replaced the next time the file is rewritten, and `--conflict` does not protect them. Keep your own content in project and custom regions.
 
 **Hook refresh:** Update also refreshes hook bundles that are already deployed in
@@ -249,7 +265,7 @@ The update flow likewise refreshes catalog-backed infrastructure declarations in
 
 ### Kept custom workflows
 
-`update` and `workflows` keep deployed custom workflows that the catalog stack does not supply. A kept workflow stays in the orchestrator exactly as deployed and is not updated or validated; the run warns `<id> is not in the catalog stack; kept as deployed, not updated or validated.` In the `workflows` checklist these appear with the hint `not in catalog; deployed only` and start unchecked, like deployed catalog workflows: confirming without ticking one removes it, and the run summary names it. `update` keeps all of them. An explicit `--workflows` id the catalog does not supply is accepted only when it names a deployed custom workflow; any other is an unknown-workflow error. These two flows do not show the removed-layer hint for unknown ids; `deploy` does. If a deployed orchestrator file has a line that begins with a workflow tag and carries more content on that line, the update for that file fails and nothing is written.
+`update` and `workflows` keep deployed custom workflows that the catalog stack does not supply. A kept workflow stays in the orchestrator exactly as deployed and is not updated or validated; the run warns `<id> is not in the catalog stack; kept as deployed, not updated or validated.` (also with `--dry-run`). In the `workflows` checklist these appear with the hint `not in catalog; deployed only` and start unchecked, like deployed catalog workflows: confirming without ticking one removes it, and the run summary names it. `update` keeps all of them. An explicit `--workflows` id the catalog does not supply is accepted only when it names a deployed custom workflow; any other is an unknown-workflow error. These two flows do not show the removed-layer hint for unknown ids; `deploy` does. If a deployed orchestrator file has a line that begins with a workflow tag and carries more content on that line, the update for that file fails and nothing is written.
 
 **CLI example:**
 
@@ -613,7 +629,8 @@ tool_destinations:
     - generic: knowledge_base
       destinations:
         - to: main
-          names: ["mcp__mosaic-kb__search"]
+          names:
+            - "mcp__mosaic-kb__search"
 ```
 
 > **Note on defaults:** when this file is absent entirely, only
@@ -655,7 +672,8 @@ tool_destinations:
     - generic: user_interaction
       destinations:
         - to: main
-          names: ["mcp__user-feedback__ask_user_questions"]
+          names:
+            - "mcp__user-feedback__ask_user_questions"
 ```
 
 > **The tool rewrites this file** when it records a selection. All keys,
@@ -913,6 +931,8 @@ After deploy or update, a `MOSAIC-DEPLOYMENT-TODO-<timestamp>.md` file is writte
 to the workspace root.
 It lists every item that needs manual attention: model selections that were
 skipped, unmapped tools, injection sections that need project-specific content,
-hook registration steps, and skipped files. Work through the checklist before
-using the workspace. Deploy and update also print two warnings on the console:
-orchestrator content with no region to go into, and a region a role may not carry.
+hook registration steps, and skipped files (one entry per file, with its skip
+reason). Work through the checklist before using the workspace. Deploy and update
+also print warnings on the console: orchestrator content with no region to go into,
+a region a role may not carry, and kept custom workflows. A `--dry-run` prints the
+same warnings as the real run.

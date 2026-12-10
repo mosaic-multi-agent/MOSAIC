@@ -121,6 +121,7 @@ func newE2ERegressionCatalog() *stubCatalog {
 func e2eRegressionOrchestratorContent() []byte {
 	return []byte("---\n" +
 		"id: \"0\"\n" +
+		"mosaic_harness_version: \"1.0.0\"\n" +
 		"version: \"1.0.0\"\n" +
 		"---\n" +
 		"<AvailableWorkflows type=\"managed\">\n" +
@@ -157,6 +158,7 @@ func e2eRegressionOrchestratorScriptContent() []byte {
 func e2eRegressionPipelineRunnerContent() []byte {
 	return []byte("---\n" +
 		"id: \"10\"\n" +
+		"mosaic_harness_version: \"1.0.0\"\n" +
 		"version: \"1.0.0\"\n" +
 		"---\n" +
 		"<Identity type=\"core\">\n" +
@@ -171,6 +173,7 @@ func e2eRegressionPipelineRunnerContent() []byte {
 func e2eRegressionExtraWorkerContent() []byte {
 	return []byte("---\n" +
 		"id: \"77\"\n" +
+		"mosaic_harness_version: \"1.0.0\"\n" +
 		"version: \"1.0.0\"\n" +
 		"---\n" +
 		"<Identity type=\"core\">\n" +

@@ -58,7 +58,8 @@ OpenCode V1 (`opencode`) and OpenCode V2 (`opencode-v2`) are two separate deploy
       - generic: ask_user
         destinations:
           - to: main
-            names: ["contact-user_*"]
+            names:
+              - "contact-user_*"
   ```
 
   Then list `ask_user` in the tools of the agents that may ask, and redeploy or update. See [Configuration](#configuration) and `Tools/Deployment/docs/configuration.md` for the mapping syntax. In native mode (the V2 TUI) the built-in `question` tool works for the orchestrator and subagents.
@@ -169,6 +170,10 @@ When the tool cannot confirm a file as its own, because it cannot be parsed or h
 | `skip` (default) | File untouched; added to TODO checklist |
 | `overwrite` | Replaced with latest |
 | `backup` | Copied to `.mosaic/backups/<path>.<timestamp>.bak`, then overwritten |
+
+On the command line, a run without `--conflict` cannot ask, so it leaves such files untouched as `skip` does; the TUI asks for each file. Every skipped file gets one "Skipped files" TODO entry, and its skip reason (also in `latest.log` and the JSON output) says what is wrong with the file (not written by MOSAIC, could not be read, locally modified, or no Deploy record of writing it) and what decided the skip: your answer (Skip or Skip all remaining), `--conflict skip`, a prompt closed without an answer, a non-interactive run with no `--conflict` given (use `--conflict overwrite` or `--conflict backup` to replace the file), a dry run (which decides nothing), or Deploy itself.
+
+**An agent id claimed by more than one deployed file.** Deploy finds an agent's deployed file by its numeric id. A file counts as a deployed copy of the agent only when a MOSAIC deploy stamp or a manifest record corroborates it; files that merely share the id do not count. When two or more corroborated files declare the same agent id, Deploy does not guess which one is the deployed copy: it skips only that agent and leaves all of those files unchanged (not written, renamed, removed or backed up). The run log shows the agent as skipped, and the TODO file gets a "Skipped files" entry naming the agent, the id, every conflicting file and the fix: remove or rename the extra file, or give it its own id. The rest of the run continues; it ends as `completed-with-skips` with exit code 2 and writes no failure file. This applies to `deploy`, `deploy agents`, Update and workflow update (Change workflows), in the CLI and the TUI, and a dry run reports the same skip.
 
 **What an update keeps.** Project and custom regions, the frontmatter, models and tool choices belong to you and survive an update. In the tools field, built-in tools follow the catalog (the plan lists those an update adds or removes), tools you added are kept, and custom tools the run produces are added.
 
@@ -722,11 +727,11 @@ Neither config file holds the catalog stack. It is stored per workspace in `.mos
 After every deploy or update, the tool writes `MOSAIC-DEPLOYMENT-TODO-<timestamp>.md` to the workspace root. It lists:
 
 - **Unfilled project regions** — slots you should fill for best agent performance
-- **Skipped files** — files the tool could not confirm as its own, left unchanged
+- **Skipped files** — files left unchanged, one entry per file with the reason for the skip: files the tool could not confirm as its own, and agents whose id is claimed by more than one deployed file (the entry names all conflicting files and how to resolve it; see [Conflict resolution](#conflict-resolution))
 - **Unmapped tools** — generic tools without harness equivalents
 - **Hook registration steps** — manual steps to complete
 
-Deploy and Update also print two warnings on the console: orchestrator content with no region to go into, and a region a role may not carry.
+Deploy and Update also print warnings on the console: orchestrator content with no region to go into, a region a role may not carry, and custom workflows kept as deployed. A dry run (`--dry-run`) prints the same warnings as the real run, including the kept-workflow warning in `update --dry-run`, but writes no TODO file.
 
 Work through this checklist before using the workspace. Filling project regions is the single highest-impact post-deployment action. See the [Agent Customization Guide](AgentCustomizationGuide.md) for how.
 
@@ -741,7 +746,7 @@ Work through this checklist before using the workspace. Filling project regions 
 
 ### Failure file
 
-When `mosaic-deploy` ends with an unexpected failure (exit code 1, a failure while starting up, a TUI that cannot run) or a panic, it writes a failure file named `mosaic-deploy-failure-<UTC time>-<pid>.txt` into the folder that holds the `mosaic-deploy` executable. The file holds the time, the tool version, the command line, the failure message and, for a panic, the stack trace. The failure message is also shown on screen, followed by the line `failure report written to <path>` naming the file; the file is skipped silently when that folder cannot be written. On Windows, a TUI start (for example a double-click) then waits for Enter so the message stays readable. Success, exit code 2 (completed with skips), exit code 3 (invalid arguments) and a TUI interrupted by a signal write no failure file.
+When `mosaic-deploy` ends with an unexpected failure (exit code 1, a failure while starting up, a TUI that cannot run) or a panic, it writes a failure file named `mosaic-deploy-failure-<UTC time>-<pid>.txt` into the folder that holds the `mosaic-deploy` executable. The file holds the time, the tool version, the command line, the failure message and, for a panic, the stack trace. The failure message is also shown on screen, followed by the line `failure report written to <path>` naming the file; the file is skipped silently when that folder cannot be written. On Windows, a TUI start (for example a double-click) then waits for Enter so the message stays readable. Success, exit code 2 (completed with skips, including an agent skipped because its id is claimed by more than one deployed file), exit code 3 (invalid arguments) and a TUI interrupted by a signal write no failure file.
 
 ---
 
@@ -751,7 +756,7 @@ When `mosaic-deploy` ends with an unexpected failure (exit code 1, a failure whi
 |------|---------|
 | 0 | Success |
 | 1 | Unrecoverable error |
-| 2 | Completed with skips (check TODO file) |
+| 2 | Completed with skips (`completed-with-skips`; check the "Skipped files" in the TODO file). Also used when an agent is skipped because its id is claimed by more than one deployed file (Deploy 1.15.0 and earlier exited with 1 in that case) |
 | 3 | Invalid arguments |
 
 ---
@@ -771,6 +776,7 @@ When `mosaic-deploy` ends with an unexpected failure (exit code 1, a failure whi
 | "catalog layer ... has no valid identity" | The folder given to `--catalog-folder` has no valid `catalog-identity.yaml` at its root. See the identity section of `Catalog/CatalogFilesFormat.md`. |
 | "two catalog layers share a catalog id" | Two layers declare the same `id`. Give each catalog a unique id. |
 | "numeric agent id used by two different agents" | Two agents that both win in the stack share a numeric `id`. Renumber one, or leave the clashing catalog (for example the AgentTest catalog) out of the stack. After a MOSAIC update, renumber your own agent to 1000 or more. |
+| An agent is skipped with "<N> deployed files declare agent id ..." (exit code 2) | Two or more files corroborated as deployed copies (by a MOSAIC deploy stamp or a manifest record) declare the same agent id, so Deploy left them all unchanged. Remove or rename the extra file, or give it its own id, then run again. The TODO entry lists every conflicting file. See [Conflict resolution](#conflict-resolution). |
 | "catalog layer supplies only one orchestrator file" | A layer has `orchestrator.md` or `orchestrator-script.md` but not both. Supply both or neither. |
 | "no catalog layer supplies ..." | No layer has `CommunicationProtocol.md`, `DeployedSections.md` or the harness's `HarnessInjections/<Harness>/`. A catalog used without the default layer must carry its own copies. |
 | "persisted catalog layer no longer resolves" | A layer stored with the workspace moved or changed id. Pass new stack flags (they replace the persisted stack), or `--include-default-catalog` alone to return to the default catalog. |

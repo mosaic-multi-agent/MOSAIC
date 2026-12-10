@@ -153,18 +153,21 @@ log_retention_runs: 0
 #       - generic: knowledge_base
 #         destinations:
 #           - to: main
-#             names: ["mcp__mosaic-kb__search"]
+#             names:
+#               - "mcp__mosaic-kb__search"
 #
 #       # 2. Override a built-in mapping and fan it out to two destinations:
 #       #    the normal tools key plus a separate field (generic to:field example).
 #       - generic: user_interaction
 #         destinations:
 #           - to: main
-#             names: ["AskUserQuestion"]
+#             names:
+#               - "AskUserQuestion"
 #           - to: field
 #             field: extra_servers
 #             format: list-block
-#             names: ["human-in-the-loop"]
+#             names:
+#               - "human-in-the-loop"
 #
 #       # 3. A field destination rendered as one comma-separated scalar.
 #       - generic: browser
@@ -173,7 +176,9 @@ log_retention_runs: 0
 #             field: extra_tools
 #             format: scalar
 #             separator: ", "
-#             names: ["playwright", "fetch"]
+#             names:
+#               - "playwright"
+#               - "fetch"
 #
 #     opencode:
 #       # 4. Declare a tool unsupported on this harness: no output, no prompt.

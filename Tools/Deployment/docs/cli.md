@@ -165,6 +165,10 @@ An old single-harness manifest (schema `1`) is converted when it is read and wri
 - any other entry takes the old `harness_id` when that harness deploys to the entry's path (this is how `.github/` entries are attributed to `ghcp-cli` or `vscode-ghcp`);
 - an entry that cannot be attributed is dropped and reported; its file is left untouched and counts as unrecorded, so the next run may ask the `--conflict` question for it.
 
+### Files that share an agent's id
+
+A file whose numeric id matches a catalog agent counts as that agent's deployed copy only when a MOSAIC deploy stamp or a manifest record corroborates it. Any other file is a foreign file: it is left alone, and a warning in `latest.log`, `history.log` and the TODO file names it when it shares an id with an agent the run handles. A hand-made file at an agent's own file name goes through the `--conflict` question instead of being overwritten. Prompts and dry-run output name the file that is on disk.
+
 ### Orchestrator declaration refresh
 
 Update also refreshes catalog-backed infrastructure agent declarations in the orchestrator (`orchestrator.md`, `orchestrator-script.md`) when their version, class, triggers or on-failure changed in the catalog. It never adds new declarations and never touches hand-added ones. An orchestrator with current declarations is left unchanged.

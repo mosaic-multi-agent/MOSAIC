@@ -37,7 +37,8 @@ package app_test
 //     LIMITS and must not be modified.
 //   - The committed golden files under testdata/seam-baseline/ are OFF LIMITS and must
 //     not be regenerated to make a comparison pass. The baseline is the pre-seam record
-//     and must remain unchanged for the comparison to mean anything.
+//     and must remain unchanged for the comparison to mean anything. The one exception is
+//     the Claude Code baselines: they are regenerated for the skill-to-Skill mapping.
 //
 // # Inputs
 //

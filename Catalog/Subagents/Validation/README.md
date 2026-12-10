@@ -21,7 +21,6 @@ Validation agents are gatekeepers that ensure quality before proceeding to the n
 | 45 | [test-scenario-review](./test-scenario-review.md) | 1.1.1 | Reviews a test scenario space for coverage completeness, traceability to the resolved requirement, and correctness against the research dossier |
 | 47 | [test-case-review](./test-case-review.md) | 1.2.0 | Reviews abstract test cases for format conformance, faithfulness to the approved scenario model, and traceability back to the requirement |
 | 49 | [requirements-testability-review](./requirements-testability-review.md) | 1.2.0 | Judges whether a requirement resolved into a research dossier is complete, unambiguous and testable enough for test scenarios to be derived from it |
-
 ## What Validation Agents Do
 
 - Evaluate completeness and consistency

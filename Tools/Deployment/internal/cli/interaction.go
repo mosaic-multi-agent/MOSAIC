@@ -61,7 +61,12 @@ func (n *nonInteractive) lookup(id domain.QuestionID, subject string) (string, b
 }
 
 // recordSkip adds a GapSkippedFile entry to the todo collector for an unresolvable question.
+// The local-modification question adds none: the service records the skipped file itself,
+// with a reason naming why it was skipped.
 func (n *nonInteractive) recordSkip(id domain.QuestionID, subject string) {
+	if id == domain.QLocalModification {
+		return
+	}
 	detail := fmt.Sprintf("question %q (subject %q) had no pre-answer in non-interactive mode", id, subject)
 	n.todos.AddGap(domain.Gap{
 		Kind:    domain.GapSkippedFile,

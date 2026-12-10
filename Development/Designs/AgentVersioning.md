@@ -2,7 +2,7 @@
 
 > **Status:** Design Doc
 > **Created:** 2026-02-04
-> **Last Updated:** 2026-08-20
+> **Last Updated:** 2026-12-08
 > **Supersedes:** firstGeneration `Development/Designs/AgentVersioning.md` (2026-04-23)
 
 ## Version Schema
@@ -189,9 +189,14 @@ The current deployment implementation follows this design:
 | Protocol contract change | X |
 | Artifact contract change (new/renamed input or output) | X |
 | Process logic change (steps, conditions, instructions) | Y |
-| Scope change (added/removed capabilities) | Y |
+| Scope, goal or litmus-test change (added/removed capabilities, a changed purpose) | Y |
 | Constraint change (new rule, relaxed rule) | Y |
-| Typo fix, rewording, formatting | Z |
+| New project or managed region added to the file | Y |
+| Typo fix, rewording, formatting, a corrected example | Z |
+
+A scope or goal change is X only when it breaks a workflow that routes to the agent as that workflow is written, for example a removed capability a routing row depends on. Content arriving in a managed region never bumps an agent's `version` (`AgentTemplateArchitecture.md` §3.4).
+
+This table is the single source of the bump rules for generic source files. Other documents and agents reference it; they do not restate it.
 
 ### Harness Descriptor `transform_version`
 

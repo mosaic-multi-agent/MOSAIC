@@ -101,10 +101,8 @@ func deployHooks(ctx context.Context, s *service, req DeployHooksRequest) (domai
 	if pathErr != nil {
 		return domain.RunSummary{}, pathErr
 	}
-	deployedState, err := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, nil, deployedAgentIndex, probeAgentByKey, nil, module.Descriptor())
-	if err != nil {
-		return domain.RunSummary{}, err
-	}
+	idEvidence := newIDMatchEvidence(reconciled, module.Ref().ID)
+	deployedState, _ := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, nil, deployedAgentIndex, idEvidence, probeAgentByKey, nil, module.Descriptor())
 
 	toolMappingsVersion, err := s.toolSettingsStamp(module)
 	if err != nil {
@@ -147,34 +145,9 @@ func deployHooks(ctx context.Context, s *service, req DeployHooksRequest) (domai
 		s.deps.Todo.AddGap(g)
 	}
 
-	conflicts := map[string]domain.ConflictDecision{}
-	var latchedDecision domain.ConflictDecision
-	applyToAllLatch := false
-	for _, item := range p.Items {
-		if item.Action != domain.ActionConflict {
-			continue
-		}
-		var decision domain.ConflictDecision
-		if req.ConflictDefault != "" {
-			decision = req.ConflictDefault
-		} else if applyToAllLatch {
-			decision = latchedDecision
-		} else {
-			var setLatch bool
-			decision, setLatch = s.askLocalModification(ctx, item)
-			if setLatch {
-				applyToAllLatch = true
-				latchedDecision = decision
-			}
-		}
-		conflicts[item.TargetPath] = decision
-		if decision == domain.DecisionSkip {
-			s.deps.Todo.AddGap(domain.Gap{
-				Kind: domain.GapSkippedFile, Subject: item.Ref.Key,
-				Detail: "file was locally modified and the user chose to skip it",
-			})
-		}
-	}
+	conflicts := s.decideConflicts(ctx, p.Items, conflictDecisionInput{
+		Default: req.ConflictDefault, DryRun: req.DryRun, States: deployedState,
+	})
 
 	report := s.conflictReportFor(module.Ref().ID, nil, s.deployedWorkflowIDs(module, workspace, scope, true), req.AutoConfirmPlan)
 	p.ConflictReport = report
@@ -200,6 +173,7 @@ func deployHooks(ctx context.Context, s *service, req DeployHooksRequest) (domai
 		VersionStamps: s.withProvenance(buildVersionStamps(probeSet.Agents, probeSet.Skills, probeSet.Hooks, p.Items, module.Descriptor(), toolMappingsVersion), p.Items),
 		Hooks:         buildHookPlans(module, probeSet.Hooks, scope),
 		TodoItems:     s.deps.Todo.Items,
+		RunEvents:     s.foreignIDRunEvents(plannedPaths, probeAgentByKey, deployedAgentIndex, idEvidence),
 		TodoMeta: todo.Meta{
 			Harness: harnessRef.DisplayName, WorkspacePath: workspace, DeploymentRoot: workspace,
 			GeneratedAt: now, Mode: domain.ModeDeployHooks,

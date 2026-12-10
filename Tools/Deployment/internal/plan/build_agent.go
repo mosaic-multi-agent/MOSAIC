@@ -68,6 +68,13 @@ func classifyAgentItem(
 		return item
 	}
 
+	// A state read from a file under another name: the item names the file on disk, and its
+	// first reason says so. The write target stays the planned path.
+	if deployed.ExistingPath != "" {
+		item.ExistingPath = deployed.ExistingPath
+		item.AddReason("deployed file found by id at " + deployed.ExistingPath)
+	}
+
 	// Step 1b: File exists but frontmatter could not be parsed. Classify as CONFLICT with a
 	// distinct reason before reaching the manifest-availability or hash-mismatch checks.
 	// Without this early exit, the file would fall through to the manifest-availability check

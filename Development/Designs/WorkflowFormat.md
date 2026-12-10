@@ -1,9 +1,9 @@
 # Workflow Format
 
 > **Status:** Final
-> **Version:** 2.16
+> **Version:** 2.17
 > **Created:** 2026-10-09
-> **Last Updated:** 2026-10-10
+> **Last Updated:** 2026-12-07
 > **Scope:** The schema of a workflow definition file — `Catalog/Workflows/{Category}/{id}.md`. Defines the frontmatter, the `<Workflow>` region, the routing table and the meaning of every cell notation, blocks (nested included), the parallel (fork / join) and group extensions, the contract with block schedules, the rules that make a workflow valid, and the free-form sections that follow the region. This is the authoring reference for anyone writing a workflow, with or without the workflow-creator agent.
 
 ---
@@ -54,7 +54,7 @@ A workflow is a configuration table. The orchestrator carries no workflow-specif
 
 This document defines what a workflow file means. It does not define how a particular executor implements that meaning, which shapes it supports, or how it recovers when routing fails; those are executor concerns, documented with each executor.
 
-**The rules bind tables, not executors.** Every rule here restricts what a workflow may declare and what its tables mean. None restricts what an executor may decide beyond the table: routing an executor chooses from its own policy — re-targeting findings upstream, calling back to a block schedule's producer, escalating to the user — is that executor's concern, and the scope, branch and target rules (§6.5, §7, §10) say nothing about it. Wherever this document says routing goes, stays or never leaves somewhere, it means the routes the table declares. **The table defines the happy path** — where the run goes on `SUCCESS` — and, in `On Findings`, a suggested fix target. Everything off the happy path, including where findings actually go and how the run continues after a fix, is the executor's decision. The most common case is routine, not exceptional: an agent inside a block reports that the plan itself is wrong, and the orchestrator sends the work to the planner outside the block — a route no table declares, and none needs to. An executor's obligations here are about the table: read it as defined, check it against §10, and refuse what it does not support.
+**The rules bind tables, not executors.** Every rule here restricts what a workflow may declare and what its tables mean. None restricts what an executor may decide beyond the table: routing an executor chooses from its own policy — re-targeting findings upstream, calling back to a block schedule's producer, escalating to the user — is that executor's concern, and the scope, branch and target rules (§6.5, §7, §10) say nothing about it. Wherever this document says routing goes, stays or never leaves somewhere, it means the routes the table declares. **The table defines the happy path** — where the run goes on `SUCCESS` — and, in `On Findings`, a suggested fix target. Everything off the happy path, including where findings actually go and how the run continues after a fix, is the executor's decision, made under the Routing Policy every executor shares (`OrchestrationSemantics.md` §6). The most common case is routine, not exceptional: an agent inside a block reports that the plan itself is wrong, and the orchestrator sends the work to the planner outside the block — a route no table declares, and none needs to. An executor's obligations here are about the table: read it as defined, check it against §10, and refuse what it does not support.
 
 What this document does **not** define:
 
@@ -65,8 +65,9 @@ What this document does **not** define:
 | Agent naming patterns (creator/reviewer pairs, `-audit`, `-research`) | `OrchestrationSemantics.md` §3 |
 | Status codes the routing columns react to | `CommunicationProtocol.md` |
 | Region tag syntax shared by all catalog files | `Catalog/CatalogFilesFormat.md` |
-| Reusable workflow shapes and why they work | `Catalog/Workflows/WorkflowPatterns.md` |
-| What a specific executor supports, and how it routes and recovers | That executor's design document |
+| Reusable workflow shapes and why they work | The `mosaic-workflow-design` skill (`Catalog/Skills/mosaic-workflow-design/`) |
+| How an executor routes off the happy path: sending work back, returning from it, quality and approval gates, limits, escalation | `OrchestrationSemantics.md` §6 |
+| What a specific executor supports, and its own mechanics and recovery | That executor's design document |
 
 ## 2. Design Principles
 
@@ -84,7 +85,6 @@ What this document does **not** define:
 ```
 Catalog/Workflows/
   Index.md                  ← registry (human lookup table)
-  WorkflowPatterns.md       ← pattern reference
   {Category}/
     {id}.md                 ← one workflow per file
 ```
@@ -504,7 +504,7 @@ Extra columns are ignored — a block schedule lives in a run artifact, and its 
 
   A change may reorder rows, as long as every `Depends On` still names only rows above it (V4). R2 checks what the block schedule shows; keeping a completed iteration's per-iteration artifacts unchanged is a duty of whoever writes them, which no rule can check from the schedule.
 
-  Where a reworked iteration resumes — which of its rows run again — is not defined by the format; the executor decides. The block schedule is what its source holds when it is read, so a change takes effect once the source has been written.
+  Where a reworked iteration resumes — which of its rows run again — is not defined by the format; executors decide it under the shared routing policy (`OrchestrationSemantics.md` §6.4). The block schedule is what its source holds when it is read, so a change takes effect once the source has been written.
 
 ## 10. Validity Rules
 
@@ -738,6 +738,7 @@ A workflow without a join drops the `Waits For` column (§6.1, T13). A workflow 
 
 | Version | Date | Summary |
 |---------|------|---------|
+| 2.17 | 2026-12-07 | **Off-path routing has a design source.** §1 points to `OrchestrationSemantics.md` §6, the Routing Policy every executor shares, for how a run goes off the happy path and back; an executor's own design document keeps what it supports and its mechanics. No change to the format or any rule. §9.3 points there for where a reworked iteration resumes. |
 | 2.16 | 2026-10-10 | **"Value table" renamed "block schedule"**: the run-artifact table listing a block's values, their order (`Depends On`), `Approach` and `HITL`. "Value-table source" is now "schedule source". §9 is now *Block Schedules* and §9.2 *The block schedule*; the V rules keep their letter. **Kebab-case defined** (§6.3): runs of lowercase letters and digits joined by single `-`, starting with a letter, so `-` is never an agent id (T6, §4 `id`). **Nested isolation is a rule** (§6.7): a per-value artifact of an inner block fills in every enclosing block too (A16 added); A14 checks every block the row belongs to. **`*` stays within one path segment** (§6.7), for executor file listing and A13 matching alike. **Values compared ignoring case** (§9.2): in `Depends On` (V4), uniqueness and schedule changes; a started value cannot be renamed, not even by case (§9.3, R2). **Completed values freeze only the format's columns** (§9.3, R2): a producer may still edit its own columns. **"Value" retired as a term:** a block runs one **iteration** per block-schedule row, and each iteration has an **ID** (`2`, `Acme`) — fill-ins, paths and `Instance` carry IDs; "per-value artifact" is now "per-iteration artifact". **Instance** means one execution of a row — one subagent dispatch, a re-run after a fix included (§6.8). Generic uses of "value" (cells, `On Success` entries, `Row` numbers) reworded. §8.5 is now *How iterations appear in a run*: the run records them in the `Iteration` field (replacing `Stage` in `OrchestrationArtifactFormat.md` 3.0), and "instance" names one execution, the protocol's `agent_instance_id`. Existing rule IDs keep their meaning. **R1 moved to V6** (checkable when the schedule is read); R1 retired. §4 `referenced_agents` reads from the `Subagent` column, matching F4. §11.2: deployment edits do not make a different version. §5 cites `CommunicationProtocol.md` for ASCII. **Every block is entered** (§6.5, A15): a block never entered from the scope containing it is invalid, even though its rows are reachable within their own scope. **An iteration starts at its block's first row** (§6.5), so an enclosing block whose first rows belong to an inner block starts by entering it. **Empty `Depends On` is invalid** (§9.2, V4): write `-` for none. T6 no longer mentions block references, which are not targets. §6.8: an instance runs only in iterations that run its group; fill-ins also appear in a blocks-table `Source`. Wording: a seed *without a wildcard* is required (§6.7); a fork inside a branch that closes with `COMPLETE` ends the branch too (§7.3); a block-schedule change may reorder rows within V4, and the freeze of a completed iteration's per-iteration artifacts is a writer's duty no rule checks (§9.3); T5 covers a fork's entries. Status set to Final. |
 | 2.15 | 2026-10-10 | **Tokens tightened:** values, group tokens and approach tokens start with a letter or digit, so none can be `-`, the "none" marker (§8.1, §8.2, §9.2; P2, P7, V2); phase names start with a letter (§6.2, P12); every "letters and digits" is ASCII (§5). **Values are unique ignoring case** (§9.2, V2): they appear in paths on case-insensitive file systems. **No duplicate entries:** a fork's targets are distinct (§6.5, §7.1), a join lists each row once (§7.2, T14 added), `Depends On` names each value once (§9.2, V4). **Wildcard seeds** (§6.7): match whatever the user has supplied, possibly nothing; literal seeds stay required. **Value-table lookup** (§9.1, V1): exactly one `## {Section}` heading; the table must come before the next level-1 or level-2 heading. **Region tables** (§5, T1): only the routing, blocks and approach tables. **Branches** (§7.1): a closing join is not on the branches it closes. **Scopes** (§6.5): entering a child block and returning from its exit is how work crosses scopes. `artifacts` is in any order (§4, F5). §6.4 no longer repeats HITL placement guidance from `WorkflowPatterns.md`. Table of contents added. |
 | 2.14 | 2026-10-10 | **Targets defined** (§6.3): a target is an entry that names a row; `COMPLETE`, `NEXT` and block references are not targets. **Fill-in placement** (§6.8): the Input/Output-only rule applies to the routing table; the blocks table's `Source` may fill in enclosing blocks. §6.5 `On Success` stand-ins written in italics, not braces, so they do not read as fill-ins. **Whitespace and columns unified** (§5): every heading, cell and comma-separated entry is trimmed; the routing, blocks and approach tables have no extra columns (P4, P6); value tables still ignore extra columns. §6.7: rows of another block listed among rows that may read a block's artifacts by wildcard. §9.1: a non-nested `Source` is "a literal path (no fill-in)". **Rows after a block** (§6.7, A13): a row reached through a block's exit counts as coming after every row of the block; its Inputs from the block may match nothing. **A fork never lists its own closing join** (§7.3, B2): every branch has at least one row. **`artifacts` includes block sources** (§4, F5): every `Source` in the blocks table is listed, so a seed that no row reads (`Plan.md` in `implementation-only`) still appears. |

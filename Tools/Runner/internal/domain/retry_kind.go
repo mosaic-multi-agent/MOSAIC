@@ -15,4 +15,8 @@ const (
 	// RetryHarnessError marks the engine's mechanical re-dispatch after a
 	// HARNESS_ERROR attempt. Mechanical: the anti-loop guard does not count it.
 	RetryHarnessError RetryKind = "harness-error"
+	// RetryRawTextBypass marks the immediate one-shot re-run of a dispatch whose
+	// answer was unparseable or empty. It is never an engine step; it labels the
+	// retry a pending in-run request replaces.
+	RetryRawTextBypass RetryKind = "raw-text-bypass"
 )

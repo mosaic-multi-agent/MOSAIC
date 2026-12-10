@@ -94,6 +94,14 @@ type ExecRequest struct {
 	RetireHarness string
 	// ManifestMeta carries the manifest-level data this run supplies; see ManifestMeta.
 	ManifestMeta ManifestMeta
+	// RunEvents are events the app collected before Execute. The executor writes each through
+	// Logger.Event immediately after StartRun, in order, before any action line, in real runs,
+	// dry runs and runs that are later reverted. An event with a zero Time is written with the
+	// run's start time. Nil: nothing extra is logged.
+	RunEvents []logging.Event
+	// ListFailedAgents also lists an agent whose write failed under "Skipped files" in the
+	// TODO, with the error as its reason: the agent is not deployed.
+	ListFailedAgents bool
 	// AgentOwnedContent computes the Deploy-owned content record of the bytes the executor
 	// writes (or, in a dry run, would write) for an agent item.
 	//
@@ -260,14 +268,16 @@ func (e *executor) Execute(ctx context.Context, req ExecRequest) (ExecResult, er
 	}
 
 	// Log the run start after the deployment root is known.
+	runStarted := time.Now()
 	e.log.StartRun(logging.RunContext{
-		StartedAt:      time.Now(),
+		StartedAt:      runStarted,
 		Mode:           req.Plan.Mode,
 		Harness:        req.Plan.Harness,
 		WorkspacePath:  req.Plan.WorkspacePath,
 		DeploymentRoot: deployRoot,
 		Fallback:       fallback,
 	})
+	writeRunEvents(e.log, req.RunEvents, runStarted)
 
 	// Accumulate executor-generated gaps for the TODO file and the injected collector.
 	var execGaps []domain.Gap
@@ -354,12 +364,21 @@ func (e *executor) Execute(ctx context.Context, req ExecRequest) (ExecResult, er
 		}
 
 		// A skipped conflict file is reported to the TODO collector.
+		completeRecord(&ar, item, deployRoot, req.DryRun)
+		if entry == nil {
+			if kept, ok := keptEntry(ar, item, snap.Manifest.ForHarness(runHarness)); ok {
+				entry = &kept
+			}
+		}
 		if ar.Taken == domain.TakenSkipped {
 			addGap(domain.Gap{
 				Kind:    domain.GapSkippedFile,
 				Subject: item.Ref.Key,
-				Detail:  "file was locally modified and the user chose to skip it",
+				Detail:  skipGapDetail(item),
 			})
+		}
+		if gap, ok := failedAgentGap(req, ar, item); ok {
+			addGap(gap)
 		}
 
 		e.log.Action(ar)

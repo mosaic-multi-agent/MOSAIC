@@ -28,6 +28,11 @@ const (
 	// GapParkedCustomRegion, which covers the schema-reorder case.
 	GapCustomRegionFallthrough GapKind = "custom-region-fallthrough"
 
+	// GapForeignIDClash reports a file in the agents folder that carries a catalog agent's numeric
+	// id without being that agent's deployed copy. Subject: the foreign file's path; Owner: the
+	// agent key; Detail: the warning text. Todo category: TodoManual. Never changes the outcome.
+	GapForeignIDClash GapKind = "foreign-id-clash"
+
 	// GapInjectionReparented reports a source injection region that existed in the
 	// previously deployed file and now sits under a different parent. Advisory only: content
 	// is preserved verbatim at the new location and the transform is unaffected. One gap is

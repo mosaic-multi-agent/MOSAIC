@@ -1,0 +1,14 @@
+schema_version: "1"
+id: bystander-hook
+version: 1.0.0
+description: >-
+  Fixture hook bundle deployed next to an agent whose id is ambiguous; it must
+  be handled as if the duplicate were not there.
+
+variants:
+  claude-code:
+    supported: true
+    files:
+      - source: adapter.py
+        target: adapter.py
+    registration: []

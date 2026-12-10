@@ -5,6 +5,7 @@ package config_test
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -34,7 +35,9 @@ const commentedConfig = "# top comment\n" +
 const addedClaudeEntry = "    - generic: pr_comments_read\n" +
 	"      destinations:\n" +
 	"        - to: main\n" +
-	"          names: [\"mcp__github__get_pr\", \"mcp__jira__*\"]\n"
+	"          names:\n" +
+	"            - \"mcp__github__get_pr\"\n" +
+	"            - \"mcp__jira__*\"\n"
 
 func newRootWithConfig(t *testing.T, content string) (string, config.UserConfigStore) {
 	t.Helper()
@@ -96,8 +99,11 @@ func TestPutToolDestination_ReplaceSameGeneric_ReplacesOnlyThatEntry(t *testing.
 			t.Errorf("%q outside the replaced entry was lost:\n%s", kept, got)
 		}
 	}
-	if strings.Contains(got, `["Read"]`) {
+	if strings.Contains(got, `"Read"`) {
 		t.Errorf("the replaced entry's old names are still in the file:\n%s", got)
+	}
+	if !strings.Contains(got, "          names:\n            - \"Grep\"\n") {
+		t.Errorf("the replaced entry's names are not in block style:\n%s", got)
 	}
 }
 
@@ -110,7 +116,7 @@ func TestPutToolDestination_ReplaceSecondOfTwoEntries_LeavesFirstEntryAndItsComm
 	mustPut(t, store, "claude-code", mainMapping("b", "z"))
 
 	want := "tool_destinations:\n  claude-code:\n" + first +
-		"    - generic: b\n      destinations:\n        - to: main\n          names: [\"z\"]\n" + "# tail\n"
+		"    - generic: b\n      destinations:\n        - to: main\n          names:\n            - \"z\"\n" + "# tail\n"
 	if got := readSavedUserConfig(t, root); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
@@ -237,6 +243,10 @@ func TestPutToolDestination_ExistingIndentStep_IsReusedForTheNewEntry(t *testing
 		t.Errorf("new entry does not use the 4-space step of the existing block:\n%s", got)
 	}
 	assertMainNames(t, mustLoad(t, store), "claude-code", "b", "y")
+	newEntry := got[len(content):]
+	if !regexp.MustCompile(`(?m)^ +names:\n +- "y"\n$`).MatchString(newEntry) {
+		t.Errorf("new entry names are not a block list with deeper-indented items:\n%s", newEntry)
+	}
 }
 
 func TestPutToolDestination_FieldDestination_WritesKeysInOrderAndLoadsBack(t *testing.T) {
@@ -248,12 +258,15 @@ func TestPutToolDestination_FieldDestination_WritesKeysInOrderAndLoadsBack(t *te
 	mustPut(t, store, "claude-code", m)
 
 	got := readSavedUserConfig(t, root)
-	want := "          names: [\"a\"]\n" +
+	want := "          names:\n" +
+		"            - \"a\"\n" +
 		"        - to: field\n" +
 		"          field: tools_extra\n" +
 		"          format: scalar\n" +
 		"          separator: \";\"\n" +
-		"          names: [\"b\", \"c\"]\n"
+		"          names:\n" +
+		"            - \"b\"\n" +
+		"            - \"c\"\n"
 	if !strings.Contains(got, want) {
 		t.Errorf("field destination not rendered as the documented entry format:\n%s", got)
 	}
@@ -318,7 +331,7 @@ const twoEntries = "tool_destinations:\n  claude-code:\n" +
 	"# tail\n"
 
 const twoEntriesFirstReplaced = "tool_destinations:\n  claude-code:\n" +
-	"    - generic: a\n      destinations:\n        - to: main\n          names: [\"z\"]\n" +
+	"    - generic: a\n      destinations:\n        - to: main\n          names:\n            - \"z\"\n" +
 	"    - generic: b\n      destinations:\n        - to: main\n          names: [\"y\"]\n" +
 	"# tail\n"
 

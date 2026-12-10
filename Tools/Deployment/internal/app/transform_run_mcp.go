@@ -68,7 +68,7 @@ func (r *transformRun) resolveMCPSplits(ctx context.Context) error {
 func (r *transformRun) askMCPSplit(ctx context.Context, amb AmbiguousName) (string, domain.AnswerStatus, error) {
 	options := make([]domain.Option, len(amb.Splits))
 	for i, split := range amb.Splits {
-		options[i] = domain.Option{ID: split.Server, Label: split.Server + " / " + split.Tool}
+		options[i] = domain.Option{ID: split.Server, Label: "server: " + split.Server + ", tool: " + split.Tool}
 	}
 	ans, err := r.s.deps.Interaction.SelectOne(ctx, domain.ChoiceQuestion{
 		Question: domain.Question{

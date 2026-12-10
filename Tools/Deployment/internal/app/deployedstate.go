@@ -244,34 +244,23 @@ func probeDeployedState(
 // Seed entries are always reused verbatim and bypass both name-based and id-based probing;
 // this preserves the orchestrator's single-read invariant in the update and workflow-update flows.
 //
-// Returns an error if resolveDeployedPath encounters two or more deployed files with the same id.
-// buildParseFailedPaths extracts the target paths of scan matches that have ParseFailed=true.
-// Returns nil when no entries are parse-failed, so the map is only allocated when needed.
-// The implementation agent must call this at the Update flow call site.
-func buildParseFailedPaths(matched []ScannedAgentMatch) map[string]bool {
-	var result map[string]bool
-	for _, m := range matched {
-		if m.ParseFailed {
-			if result == nil {
-				result = make(map[string]bool)
-			}
-			result[m.TargetPath] = true
-		}
-	}
-	return result
-}
-
+// It returns one state per planned path and the agents whose id two or more corroborated
+// deployed files declare, keyed by planned path. An ambiguous agent's planned path gets a
+// present state (never "not deployed -> create"); the probe never fails and never stops at an
+// ambiguous agent.
 func probeDeployedStateWithIndex(
 	workspace string,
 	paths plan.PlannedPaths,
 	modelKey string,
 	seed map[string]domain.DeployedArtifactState,
 	index DeployedAgentIndex,
+	ev idMatchEvidence,
 	agentByKey map[string]domain.Agent,
 	parseFailedPaths map[string]bool,
 	src *domain.HarnessDescriptor,
-) (map[string]domain.DeployedArtifactState, error) {
+) (map[string]domain.DeployedArtifactState, ambiguousDeployedAgents) {
 	result := make(map[string]domain.DeployedArtifactState, len(paths))
+	var amb ambiguousDeployedAgents
 
 	// Build a set of all target paths that are already claimed by some indexed file.
 	// A "claimed" path is one where a deployed file carries a mosaic_id stamp, so it
@@ -304,11 +293,16 @@ func probeDeployedStateWithIndex(
 		// Id-based resolution: only for agent artifacts when the index is active.
 		if index != nil && pp.Ref.Kind == domain.ArtifactAgent {
 			if agent, ok := agentByKey[pp.Ref.Key]; ok && agent.NumericID != "" {
-				resolved, err := resolveDeployedPath(agent, index, pp.TargetPath)
-				if err != nil {
-					return nil, err
-				}
-				if resolved == "" {
+				resolved, conflicting := resolveDeployedPath(agent, index, ev, pp.TargetPath)
+				if len(conflicting) > 0 {
+					// Ambiguous id: no file is picked; the agent is reported so the run skips it.
+					amb = amb.with(agent, pp.TargetPath, conflicting)
+					result[pp.TargetPath] = ambiguousAgentState()
+				} else if isSameNameForeignFile(agent, index, ev, pp.TargetPath) {
+					// An uncorroborated file with the agent's id at its own file name: a file of
+					// unknown origin at the target path, so the user is asked before it is replaced.
+					result[pp.TargetPath] = probeSameNameForeignFile(workspace, pp.TargetPath, modelKey, src)
+				} else if resolved == "" {
 					// Agent has a numeric id but no deployed file matches in the index:
 					// probe the planned path (see probeAgentAtPlannedPath for the rules).
 					result[pp.TargetPath] = probeAgentAtPlannedPath(workspace, pp.TargetPath, modelKey, src,
@@ -320,7 +314,11 @@ func probeDeployedStateWithIndex(
 						claimedPaths[filepath.FromSlash(pp.TargetPath)], parseFailedPaths[pp.TargetPath])
 				} else {
 					// Probe at the id-resolved path (may differ from planned path if renamed).
-					result[pp.TargetPath] = probeDeployedArtifact(workspace, resolved, modelKey, pp.Ref.Kind, src)
+					state := probeDeployedArtifact(workspace, resolved, modelKey, pp.Ref.Kind, src)
+					if filepath.FromSlash(resolved) != filepath.FromSlash(pp.TargetPath) {
+						state.ExistingPath = resolved
+					}
+					result[pp.TargetPath] = state
 				}
 				continue
 			}
@@ -330,7 +328,23 @@ func probeDeployedStateWithIndex(
 		result[pp.TargetPath] = probeDeployedArtifact(workspace, pp.TargetPath, modelKey, pp.Ref.Kind, src)
 	}
 
-	return result, nil
+	return result, amb
+}
+
+// buildParseFailedPaths extracts the target paths of scan matches that have ParseFailed=true.
+// Returns nil when no entries are parse-failed, so the map is only allocated when needed.
+// The implementation agent must call this at the Update flow call site.
+func buildParseFailedPaths(matched []ScannedAgentMatch) map[string]bool {
+	var result map[string]bool
+	for _, m := range matched {
+		if m.ParseFailed {
+			if result == nil {
+				result = make(map[string]bool)
+			}
+			result[m.TargetPath] = true
+		}
+	}
+	return result
 }
 
 // extractDeployedWorkflows parses a DEPLOYED agent file for `Workflow:<id>` managed regions

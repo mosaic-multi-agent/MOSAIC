@@ -28,7 +28,7 @@ func (s *service) deployedHookIDs(module domain.HarnessModule, workspace string,
 }
 
 // holdBackSkippedHookBundles removes, from the plan, the files of every hook bundle that has a
-// conflicting file the user chose to skip, except that conflicting file itself: a bundle with a
+// conflicting file decided skip, except that conflicting file itself: a bundle with a
 // declined file is left as the user has it, not completed around it.
 func holdBackSkippedHookBundles(p *domain.Plan, conflicts map[string]domain.ConflictDecision) {
 	skipped := map[string]bool{}

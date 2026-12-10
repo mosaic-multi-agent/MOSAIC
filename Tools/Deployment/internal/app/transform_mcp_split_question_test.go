@@ -42,19 +42,38 @@ func TestTransformMcpSplit_AmbiguousNameIsAskedWithTheFirstUnderscoreSplitFirst(
 	r.mustRun(r.request())
 
 	q := trTrackerQuestion(t, r)
-	var ids, labels []string
+	var ids []string
 	for _, o := range q.Options {
 		ids = append(ids, o.ID)
-		labels = append(labels, o.Label)
 	}
 	if want := []string{"tracker", "tracker_get"}; !slices.Equal(ids, want) {
 		t.Errorf("option ids = %q, want %q (shortest server first)", ids, want)
 	}
-	if want := []string{"tracker / get_issue", "tracker_get / issue"}; !slices.Equal(labels, want) {
-		t.Errorf("option labels = %q, want %q", labels, want)
+	if q.DefaultOptionID != "tracker" {
+		t.Errorf("default option = %q, want the first option %q", q.DefaultOptionID, "tracker")
 	}
 	if !q.AllowSkip || !q.AllowSkipAll {
 		t.Errorf("the question must allow skip and skip-all, got AllowSkip=%v AllowSkipAll=%v", q.AllowSkip, q.AllowSkipAll)
+	}
+}
+
+func TestTransformMcpSplit_EachOptionLabelStatesWhichPartIsTheServerAndWhichTheTool(t *testing.T) {
+	r := trMCPRun(t, nil)
+	trDeclareAzure(t, r)
+
+	r.mustRun(r.request())
+
+	q := trTrackerQuestion(t, r)
+	if len(q.Options) != 2 {
+		t.Fatalf("options = %d, want one per split (2)", len(q.Options))
+	}
+	for i, want := range []struct{ server, tool string }{{"tracker", "get_issue"}, {"tracker_get", "issue"}} {
+		label := q.Options[i].Label
+		serverAt := strings.Index(label, "server: "+want.server)
+		toolAt := strings.LastIndex(label, "tool: "+want.tool)
+		if serverAt < 0 || toolAt < 0 || serverAt >= toolAt {
+			t.Errorf("option %d label %q must contain %q followed later by %q", i, label, "server: "+want.server, "tool: "+want.tool)
+		}
 	}
 }
 

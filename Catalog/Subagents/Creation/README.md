@@ -15,7 +15,6 @@ Creation agents write actual project files - source code and test code. They tra
 | 25 | [knowledge-base-index-assembler](./knowledge-base-index-assembler.md) | 2.3.0 | Creates top-level Index.md in the KB output path from completed KB documents |
 | 67 | [knowledge-base-duplicate-merger](./knowledge-base-duplicate-merger.md) | 1.0.2 | Merges KB documents that independently generated branches wrote on the same topic, keeping every branch's perspective, and repoints schedules, flags and references to the survivor |
 | 46 | [test-case-writer](./test-case-writer.md) | 1.1.0 | Renders an approved test scenario model into abstract test cases in the project's domain vocabulary and test-case format |
-
 ## TDD Phases
 
 | Phase | Agent | Creates |

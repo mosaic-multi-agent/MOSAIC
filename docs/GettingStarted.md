@@ -212,5 +212,5 @@ You've deployed, run workflows, and seen the orchestration in action. Here's wha
 | Read token, cost, context and compaction views; configure pricing | [LogAnalyzer Guide](LogAnalyzerGuide.md) |
 | Customize agents for your codebase | [Agent Customization Guide](AgentCustomizationGuide.md) |
 | Browse available workflows | `Catalog/Workflows/Index.md` |
-| Create your own subagents or workflows | Open your harness in the MOSAIC repository root (not your project workspace) and use `subagent-creator` to design agents or `workflow-creator` to author workflows — they ship there ready to use. Then deploy the result with `mosaic-deploy` |
+| Create your own subagents or workflows | Open your harness in the MOSAIC repository root (not your project workspace) and use `subagent-creator` to design agents or `workflow-creator` to author workflows — they ship there ready to use. For a larger piece of work, run the `workflow-build` workflow instead: it designs the workflow with you and builds every subagent it needs through review loops, at a higher cost. `workflow-audit` audits an existing workflow and writes the requirements for a `workflow-build` run that fixes it. Then deploy the result with `mosaic-deploy` |
 | Understand the full architecture | `README.md` at the repository root |

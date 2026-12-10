@@ -467,11 +467,13 @@ func TestUpdateWorkflows_SuccessfulRun_ExistingAgentFileNotInPlan(t *testing.T) 
 		t.Fatal("executor was not called")
 	}
 	for _, item := range spy.capturedReq.Plan.Items {
-		if item.Ref.Kind == domain.ArtifactAgent && item.Ref.Key == "test-runner" {
+		// A kept agent is carried as an unchanged item so the run accounts for it; any other
+		// action would make the executor write or version-stamp the already-deployed file.
+		if item.Ref.Kind == domain.ArtifactAgent && item.Ref.Key == "test-runner" && item.Action != domain.ActionUnchanged {
 			t.Errorf("executor received plan item for already-deployed agent \"test-runner\" "+
-				"(action=%s); already-deployed agents must never be planned, written, or version-stamped — "+
-				"this is the UpdateWorkflows invariant that makes already-deployed files byte-identical "+
-				"before and after a successful run", item.Action)
+				"(action=%s); already-deployed agents must only be carried as unchanged, never written "+
+				"or version-stamped — this is the UpdateWorkflows invariant that makes already-deployed "+
+				"files byte-identical before and after a successful run", item.Action)
 		}
 	}
 }

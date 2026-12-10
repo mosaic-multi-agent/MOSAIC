@@ -60,10 +60,14 @@ func TestGhcpFlows_MigrationOfAnAgentWithExistingFile_KeepsThePlannersReasons(t 
 						t.Fatalf("Reasons = %q, want the planner's reason and the migration reason", it.Reasons)
 					}
 					legacyRel := gamRel(key, ".md")
-					if !strings.Contains(it.Reasons[len(it.Reasons)-1], legacyRel) {
-						t.Errorf("Reasons = %q, want the migration reason (naming %s) added last", it.Reasons, legacyRel)
+					at := gmeMigrationReasonIndex(it, legacyRel)
+					if at < 0 {
+						t.Fatalf("Reasons = %q, want the migration reason (naming %s)", it.Reasons, legacyRel)
 					}
-					if strings.Contains(it.Reasons[0], legacyRel) {
+					if !gmeOnlySkipReasonFollows(it, at) {
+						t.Errorf("Reasons = %q, want the migration reason added after the planner's reasons, followed by nothing but a skip reason", it.Reasons)
+					}
+					if at == 0 || strings.Contains(it.Reasons[0], legacyRel) {
 						t.Errorf("Reasons = %q, the planner's own reason was replaced by the migration reason", it.Reasons)
 					}
 				})
@@ -97,7 +101,7 @@ func TestGhcpFlows_MigrationTexts_DoNotSpeakAboutBackups(t *testing.T) {
 					t.Fatalf("plan has no item for %s", gamRel(key, ".agent.md"))
 				}
 				legacyRel := gamRel(key, ".md")
-				if len(migrated.Reasons) == 0 || !strings.Contains(migrated.Reasons[len(migrated.Reasons)-1], legacyRel) {
+				if gmeMigrationReasonIndex(migrated, legacyRel) < 0 {
 					t.Fatalf("Reasons = %q, want the migration reason (naming %s) recorded before checking its wording", migrated.Reasons, legacyRel)
 				}
 				for _, it := range p.Items {
