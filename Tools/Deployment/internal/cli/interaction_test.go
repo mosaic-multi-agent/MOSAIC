@@ -39,8 +39,9 @@ package cli_test
 //   - QAgentModel answers are keyed by agent key (the Question.Subject).
 //
 // Locally-modified file handling (T19.4):
-//   - Without --conflict, UpdateRequest.ConflictDefault is domain.DecisionSkip (the safe
-//     default; skip protects against accidental overwrite).
+//   - Without --conflict, UpdateRequest.ConflictDefault is empty: the service asks through the
+//     non-interactive interaction, which cannot answer, so conflict files are still skipped and
+//     the skip reason names the real cause.
 //   - --conflict skip explicitly sets domain.DecisionSkip.
 //   - --conflict overwrite sets domain.DecisionOverwrite.
 //   - --conflict backup sets domain.DecisionBackupThenOverwrite.
@@ -555,10 +556,9 @@ func TestNewInteraction_Review_NoPreAnswer_SkipsRun(t *testing.T) {
 // Locally-modified handling (T19.4): --conflict flag on update subcommand
 // ---------------------------------------------------------------------------
 
-// TestRun_UpdateSubcommand_ConflictDefault_IsSkip verifies that when --conflict is absent,
-// UpdateRequest.ConflictDefault is DecisionSkip — the safe default that prevents accidental
-// overwrites of locally-modified files.
-func TestRun_UpdateSubcommand_ConflictDefault_IsSkip(t *testing.T) {
+// TestRun_UpdateSubcommand_ConflictDefault_IsUnset verifies that when --conflict is absent,
+// UpdateRequest.ConflictDefault is empty, so an absent option is not reported as --conflict skip.
+func TestRun_UpdateSubcommand_ConflictDefault_IsUnset(t *testing.T) {
 	// Arrange
 	workspace := t.TempDir()
 	svc := &spyService{
@@ -577,8 +577,8 @@ func TestRun_UpdateSubcommand_ConflictDefault_IsSkip(t *testing.T) {
 	if svc.updateReq == nil {
 		t.Fatal("Update was not called")
 	}
-	if svc.updateReq.ConflictDefault != domain.DecisionSkip {
-		t.Errorf("ConflictDefault = %q, want %q (DecisionSkip is the safe default)", svc.updateReq.ConflictDefault, domain.DecisionSkip)
+	if svc.updateReq.ConflictDefault != "" {
+		t.Errorf("ConflictDefault = %q, want empty: no --conflict was given", svc.updateReq.ConflictDefault)
 	}
 }
 

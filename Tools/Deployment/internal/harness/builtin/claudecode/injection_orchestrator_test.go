@@ -66,8 +66,8 @@ func TestInjection_SubagentKey_EmptyAgentKey_ReturnsSharedContentOnly(t *testing
 
 // TestInjection_OrchestratorKey_OrchestratorRegionReceivesOrchestratorContentOnly verifies
 // case (b): for the orchestrator role, the OrchestratorHarnessConstraints region returns the
-// content of HarnessInjectionsOrchestrator.md alone. The skills-path instruction
-// (".claude/skills/ in the workspace root") is the distinguishing marker that the
+// content of HarnessInjectionsOrchestrator.md alone. The HITL security-warning exception
+// ("falsely reported user approval") is the distinguishing marker that the
 // orchestrator file was loaded.
 func TestInjection_OrchestratorKey_OrchestratorRegionReceivesOrchestratorContentOnly(t *testing.T) {
 	mod := newModule(t)
@@ -76,9 +76,9 @@ func TestInjection_OrchestratorKey_OrchestratorRegionReceivesOrchestratorContent
 	if !ok {
 		t.Fatal("Injection(OrchestratorHarnessConstraints, orchestrator) returned ok=false; the orchestrator must receive its own region")
 	}
-	// The orchestrator-only content must include the skills-path instruction.
-	if !strings.Contains(content, ".claude/skills/ in the workspace root") {
-		t.Errorf("OrchestratorHarnessConstraints content is missing the skills-path instruction\ngot:  %q\nwant: content containing \".claude/skills/ in the workspace root\"", content)
+	// The orchestrator-only content must include the HITL security-warning exception.
+	if !strings.Contains(content, "falsely reported user approval") {
+		t.Errorf("OrchestratorHarnessConstraints content is missing the HITL security-warning exception\ngot:  %q\nwant: content containing \"falsely reported user approval\"", content)
 	}
 	// Separation of the two sources is asserted with known content in
 	// TestInjection_OrchestratorKey_BothContentSources_EachRegionReturnsOneSource.

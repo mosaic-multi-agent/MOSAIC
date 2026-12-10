@@ -15,9 +15,10 @@ func TestConvertDeployedTools_ClaudeCodeSourceMappedToGenerics(t *testing.T) {
 	got := convertTools(t, harnessClaude, harnessOpen,
 		[]string{"Read", "Edit", "Bash", "Glob", "Grep", "AskUserQuestion", "Task"})
 
-	assertStrings(t, "Generic", withSkill(
+	// Claude Code writes Skill itself, so no skill access is implied when it is absent.
+	assertStrings(t, "Generic", []string{
 		"file_read", "file_edit", "terminal", "file_search", "content_search", "subagent",
-	), got.Generic)
+	}, got.Generic)
 	assertStrings(t, "TargetTools", nil, got.TargetTools)
 	assertStrings(t, "Dropped", []string{"AskUserQuestion"}, droppedNames(got))
 	assertStrings(t, "Unmapped", nil, got.Unmapped)
@@ -35,7 +36,7 @@ func TestConvertDeployedTools_ClaudeCodeAskUserQuestionIsKeptForClaudeTargetOnly
 
 	dropped := convertTools(t, harnessClaude, harnessOpen, []string{"Read", "AskUserQuestion"})
 	assertStrings(t, "Dropped on other target", []string{"AskUserQuestion"}, droppedNames(dropped))
-	assertStrings(t, "Generic on other target", withSkill("file_read"), dropped.Generic)
+	assertStrings(t, "Generic on other target", []string{"file_read"}, dropped.Generic)
 }
 
 func TestConvertDeployedTools_OpenCodePermissionSourceMappedToGenerics(t *testing.T) {

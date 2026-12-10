@@ -707,57 +707,6 @@ func (s *service) notifyPersistFailure(ctx context.Context, err error) {
 }
 
 // ---------------------------------------------------------------------------
-// Locally-modified file prompting (update flow)
-// ---------------------------------------------------------------------------
-
-// askLocalModification prompts for the per-file decision on a locally-modified artifact.
-// When applyToAll is true in the returned values, the caller must use the returned decision
-// for all remaining conflict items without asking again.
-//
-// The question presents six options: three per-file decisions (Overwrite, Skip,
-// Backup-then-overwrite) and three apply-to-all variants whose Option.ID carries the
-// prefix "all:" (e.g., "all:overwrite"). When the user selects a compound option the answer
-// arrives as Answered with the compound OptionID; the prefix is stripped to extract the
-// ConflictDecision and applyToAll is returned as true.
-//
-// Any non-Answered outcome (SkippedOne, Cancelled, error) defaults to DecisionSkip with
-// applyToAll=false, the safest choice: it never discards local edits without explicit consent.
-func (s *service) askLocalModification(ctx context.Context, item domain.PlanItem) (decision domain.ConflictDecision, applyToAll bool) {
-	opts := []domain.Option{
-		{ID: string(domain.DecisionOverwrite), Label: "Overwrite"},
-		{ID: string(domain.DecisionSkip), Label: "Skip"},
-		{ID: string(domain.DecisionBackupThenOverwrite), Label: "Back up then overwrite"},
-		{ID: "all:overwrite", Label: "Overwrite all remaining", Group: "Apply to all"},
-		{ID: "all:skip", Label: "Skip all remaining", Group: "Apply to all"},
-		{ID: "all:backup-then-overwrite", Label: "Back up then overwrite all remaining", Group: "Apply to all"},
-	}
-	q := domain.ChoiceQuestion{
-		Question: domain.Question{
-			ID: domain.QLocalModification, Subject: item.PathOnDisk(),
-			Title: localModificationTitle(item), AllowSkip: true,
-		},
-		Options: opts,
-	}
-	ans, err := s.deps.Interaction.SelectOne(ctx, q)
-	if err != nil || ans.Status != domain.Answered {
-		return domain.DecisionSkip, false
-	}
-	optID := ans.OptionID
-	if strings.HasPrefix(optID, "all:") {
-		remainder := strings.TrimPrefix(optID, "all:")
-		d := domain.ConflictDecision(remainder)
-		if d == "" {
-			d = domain.DecisionSkip
-		}
-		return d, true
-	}
-	if d := domain.ConflictDecision(optID); d != "" {
-		return d, false
-	}
-	return domain.DecisionSkip, false
-}
-
-// ---------------------------------------------------------------------------
 // Content generation and supporting helpers
 // ---------------------------------------------------------------------------
 

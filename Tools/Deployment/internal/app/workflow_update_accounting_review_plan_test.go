@@ -6,7 +6,7 @@ package app_test
 //
 // Verified behaviours:
 //   - The review screen shows the not-deployed agent of the real plan as a conflict and carries
-//     the "not deployed" reason of that plan.
+//     the skip reason of that plan, which says the file was not written by MOSAIC.
 //   - The review screen shows the kept agent of the real plan as unchanged.
 
 import (
@@ -54,8 +54,8 @@ func TestReviewScreen_RealWorkflowUpdatePlan_ShowsNotDeployedAgentAsConflictWith
 			t.Errorf("review lacks the plan reason %q:\n%s", reason, view)
 		}
 	}
-	if !strings.Contains(strings.ToLower(strings.Join(reasons, " ")), "not deployed") {
-		t.Errorf("plan reasons %q do not say the agent is not deployed", reasons)
+	if !strings.Contains(strings.Join(reasons, " "), "not written by MOSAIC") {
+		t.Errorf("plan reasons %q do not say the file was not written by MOSAIC", reasons)
 	}
 }
 

@@ -15,9 +15,10 @@ import (
 // wantTools is the target tool set a fully stamped fixture converts to, per pair.
 var wantTools = map[string][]string{
 	"opencode-to-claude": {"Bash", "Grep", "Read"},
-	// Skill access is explicit on OpenCode; the search tool also brings the target's by-convention
-	// companion (list / search/listDirectory), as a fresh deploy writes it.
-	"claude-to-opencode": {"bash", "grep", "list", "read", "skill"},
+	// The Claude Code fixture carries no Skill, so no skill access is written; the search tool
+	// brings the target's by-convention companion (list / search/listDirectory), as a fresh
+	// deploy writes it.
+	"claude-to-opencode": {"bash", "grep", "list", "read"},
 	"claude-to-vscode":   {"execute/runInTerminal", "read/readFile", "search/listDirectory", "search/textSearch"},
 	"ghcpcli-to-claude":  {"Bash", "Read"},
 }

@@ -124,8 +124,10 @@ func assertStrings(t *testing.T, what string, want, got []string) {
 }
 
 // withSkill returns the expected Generic list for a non-orchestrator converted from a
-// harness that grants skills implicitly (Claude Code, VS Code GHCP) to one that writes
-// skill access explicitly (OpenCode, GHCP CLI): the listed generics plus a trailing skill.
+// harness that grants skills implicitly (VS Code GHCP) to one that writes skill access
+// explicitly (OpenCode, GHCP CLI): the listed generics plus a trailing skill. Claude Code is
+// not such a source; it writes Skill into its tools, so it grants skill access only when
+// the deployed tools contain it.
 func withSkill(generics ...string) []string {
 	return append(append([]string(nil), generics...), "skill")
 }

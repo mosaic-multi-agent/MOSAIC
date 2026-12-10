@@ -79,6 +79,13 @@ func waWorkspace(t *testing.T, harness string) string {
 // interaction; collector receives the run's TODO collector when not nil.
 func waService(t *testing.T, logDir string, in domain.Interaction, collector *todo.Collector) app.Service {
 	t.Helper()
+	return parityServiceWith(t, waDeps(t, logDir, in, collector))
+}
+
+// waDeps wires the account catalog, the real logger (writing to logDir) and executor into a
+// service; in and collector behave as in waService.
+func waDeps(t *testing.T, logDir string, in domain.Interaction, collector *todo.Collector) func(*app.Deps) {
+	t.Helper()
 	root, err := filepath.Abs(filepath.Join("testdata", "workflowaccount", "catalog"))
 	if err != nil {
 		t.Fatalf("resolve catalog root: %v", err)
@@ -87,7 +94,7 @@ func waService(t *testing.T, logDir string, in domain.Interaction, collector *to
 	if err != nil {
 		t.Fatalf("load account catalog: %v", err)
 	}
-	return parityServiceWith(t, func(d *app.Deps) {
+	return func(d *app.Deps) {
 		d.Catalog = cat
 		logger := logging.New(t.TempDir(), config.DefaultToolConfig(), logging.WithLogDir(logDir))
 		d.Logger = logger
@@ -98,7 +105,7 @@ func waService(t *testing.T, logDir string, in domain.Interaction, collector *to
 		if collector != nil {
 			*collector = d.Todo
 		}
-	})
+	}
 }
 
 // waPromptSubjects are the question subjects the conflict prompt of the subagent may carry (the

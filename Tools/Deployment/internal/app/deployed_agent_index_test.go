@@ -23,7 +23,8 @@ package app
 //   - An agent with NumericID matched by exactly one index entry returns that entry's path.
 //   - An agent with NumericID that has zero index entries returns "", nil (not deployed).
 //     No name-based fallback path is returned.
-//   - An agent with NumericID that has more than one index entry returns ErrAmbiguousDeployedID.
+//   - An agent with NumericID that has more than one index entry returns no path and every
+//     colliding path.
 //   - An agent with an empty NumericID (utility, orchestrator) returns fallbackPath.
 //
 // Collision detection:
@@ -35,9 +36,9 @@ package app
 //     not-deployed, and no-id agents.
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"mosaic-deploy/internal/domain"
@@ -420,10 +421,11 @@ func TestBuildDeployedAgentIndex_TwoFilesWithSameID_BothIndexed(t *testing.T) {
 	}
 }
 
-// TestResolveDeployedPath_AmbiguousID_ReturnsErrAmbiguousDeployedID verifies that when the
-// index contains two or more entries for a given id, resolveDeployedPath returns
-// ErrAmbiguousDeployedID. The run must not silently pick one of the colliding files.
-func TestResolveDeployedPath_AmbiguousID_ReturnsErrAmbiguousDeployedID(t *testing.T) {
+// TestResolveDeployedPath_AmbiguousID_ReturnsNoPathAndEveryCollidingPath verifies that when the
+// index contains two or more entries for a given id, resolveDeployedPath resolves no path and
+// returns every colliding path in index order. The run must not silently pick one of them.
+func TestResolveDeployedPath_AmbiguousID_ReturnsNoPathAndEveryCollidingPath(t *testing.T) {
+	defer failOnPanic(t)
 	// Arrange — index with two entries for the same id (collision).
 	agent := domain.Agent{Key: "my-agent", NumericID: "12"}
 	index := DeployedAgentIndex{
@@ -434,14 +436,14 @@ func TestResolveDeployedPath_AmbiguousID_ReturnsErrAmbiguousDeployedID(t *testin
 	}
 
 	// Act
-	_, err := resolveDeployedPath(agent, index, idMatchEvidence{}, ".mosaic/my-agent.md")
+	path, ambiguous := resolveDeployedPath(agent, index, idMatchEvidence{}, ".mosaic/my-agent.md")
 
 	// Assert
-	if err == nil {
-		t.Fatal("resolveDeployedPath returned nil error for an ambiguous id; expected ErrAmbiguousDeployedID")
+	if path != "" {
+		t.Errorf("resolveDeployedPath path = %q for an ambiguous id; want \"\" (no file is picked)", path)
 	}
-	if !errors.Is(err, ErrAmbiguousDeployedID) {
-		t.Errorf("resolveDeployedPath error = %v; want an error wrapping ErrAmbiguousDeployedID", err)
+	if want := []string{".mosaic/alpha.md", ".mosaic/beta.md"}; !slices.Equal(ambiguous, want) {
+		t.Errorf("resolveDeployedPath ambiguous = %q; want every colliding path in index order %q", ambiguous, want)
 	}
 }
 

@@ -9,8 +9,9 @@ package app_test
 //   - A foreign file (plain id, no stamp, no record) under another name does not make the
 //     agent deployed: the agent is planned as a create under its own name, the foreign file has
 //     no plan item and is byte-identical afterwards.
-//   - A foreign file next to a stamped renamed copy of the same id raises no ambiguous-id error
-//     and the agent is found at the renamed copy (not a create).
+//   - A foreign file next to a stamped renamed copy of the same id is no ambiguity: the run
+//     does not fail, the agent is found at the renamed copy (not a create) and is not skipped
+//     as ambiguous.
 //   - A renamed agent whose manifest record points at a vanished path is still found by id.
 //   - A stamped file without a manifest is still found by id.
 //
@@ -19,9 +20,9 @@ package app_test
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"mosaic-common/agentfields"
@@ -214,26 +215,11 @@ func TestFlows_ForeignFileNextToStampedRenamedCopy_IsNotAmbiguous(t *testing.T) 
 			flowIDFile(t, dir, "renamed.md", agentfields.VersionStampKeys()[0])
 		}})
 
-		if errors.Is(err, app.ErrAmbiguousDeployedID) {
-			t.Fatalf("flow failed with the ambiguous-id error: %v; a foreign file must not count", err)
-		}
 		if err != nil {
-			t.Fatalf("flow failed: %v", err)
+			t.Fatalf("flow failed: %v; a foreign file must not count towards an ambiguous id", err)
 		}
 		assertAgentNotCreated(t, p, "found at the stamped renamed copy")
-	})
-}
-
-func TestFlows_TwoStampedCopiesOfOneID_StillFailAsAmbiguous(t *testing.T) {
-	forEachFlow(t, func(t *testing.T, f flowRun, dry bool) {
-		_, _, err := runFlow(t, f, dry, flowSetup{files: func(t *testing.T, dir string) {
-			flowIDFile(t, dir, "one.md", agentfields.VersionStampKeys()[0])
-			flowIDFile(t, dir, "two.md", agentfields.VersionStampKeys()[0])
-		}})
-
-		if !errors.Is(err, app.ErrAmbiguousDeployedID) {
-			t.Errorf("err = %v, want ErrAmbiguousDeployedID for two corroborated files", err)
-		}
+		assertAgentNotSkippedAsAmbiguous(t, p)
 	})
 }
 
@@ -264,6 +250,14 @@ func TestFlows_StampedFileWithoutManifest_IsFoundByID(t *testing.T) {
 		}
 		assertAgentNotCreated(t, p, "found by id at the stamped file")
 	})
+}
+
+// assertAgentNotSkippedAsAmbiguous fails when the plan skips the flow agent for an ambiguous id.
+func assertAgentNotSkippedAsAmbiguous(t *testing.T, p *domain.Plan) {
+	t.Helper()
+	if item, ok := findPlanItem(p.Items, flowAgentKey); ok && strings.Contains(item.SkipReason, aiFix) {
+		t.Errorf("agent skipped as ambiguous (%q); a foreign file must not count", item.SkipReason)
+	}
 }
 
 // assertAgentNotCreated fails when the plan creates the flow agent. An agent that is found as

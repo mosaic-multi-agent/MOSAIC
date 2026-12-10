@@ -85,16 +85,57 @@ func TestRebuild_KeptToolFollowsMappedToolsAndCustomServerUsesTargetForm(t *test
 	}
 }
 
-func TestRebuild_SkillAccessIsAddedForSubagentButNotOrchestrator(t *testing.T) {
+// withClaudeSkill adds Skill to the tools line of the Claude Code fixtures.
+var withClaudeSkill = withSourceEdit(replaceText("tools: Read, Grep", "tools: Read, Grep, Skill"))
+
+func TestRebuild_ClaudeSubagentWithSkillGetsSkillAccessOnOpenCode(t *testing.T) {
 	p := rbPairs[1] // Claude Code to OpenCode
 
-	_, outSub := rbRebuild(t, rbInput(t, p, true))
-	_, outOrch := rbRebuild(t, rbInput(t, p, true, withFileName("orchestrator.md")))
+	_, out := rbRebuild(t, rbInput(t, p, true, withClaudeSkill))
 
-	if !containsString(rbToolNames(t, outSub, "permission"), "skill") {
-		t.Errorf("a subagent must get skill access:\n%s", outSub)
+	if !containsString(rbToolNames(t, out, "permission"), "skill") {
+		t.Errorf("a Claude Code subagent with Skill must get skill access:\n%s", out)
 	}
-	if containsString(rbToolNames(t, outOrch, "permission"), "skill") {
-		t.Errorf("an orchestrator must not get skill access:\n%s", outOrch)
+}
+
+func TestRebuild_ClaudeSubagentWithoutSkillGetsNoSkillAccess(t *testing.T) {
+	p := rbPairs[1] // Claude Code to OpenCode
+
+	_, out := rbRebuild(t, rbInput(t, p, true))
+
+	if containsString(rbToolNames(t, out, "permission"), "skill") {
+		t.Errorf("a Claude Code subagent deployed without Skill must not gain skill access:\n%s", out)
+	}
+}
+
+func TestRebuild_ClaudeOrchestratorNeverGetsSkillAccess(t *testing.T) {
+	p := rbPairs[1] // Claude Code to OpenCode
+
+	_, out := rbRebuild(t, rbInput(t, p, true, withFileName("orchestrator.md")))
+
+	if containsString(rbToolNames(t, out, "permission"), "skill") {
+		t.Errorf("an orchestrator must not get skill access:\n%s", out)
+	}
+}
+
+func TestRebuild_SkillAccessOnOpenCodeIsWrittenAsSkillOnClaudeCodeTarget(t *testing.T) {
+	p := rbPairs[0] // OpenCode to Claude Code
+	grantSkill := withSourceEdit(replaceText("  bash: allow\n", "  bash: allow\n  skill: allow\n"))
+
+	_, out := rbRebuild(t, rbInput(t, p, false, grantSkill))
+
+	names := splitToolScalar(t, out, "tools")
+	if countName(names, "Skill") != 1 {
+		t.Errorf("Skill must be written once on the Claude Code target, got %v", names)
+	}
+}
+
+func TestRebuild_NoSkillAccessOnSourceWritesNoSkillOnClaudeCodeTarget(t *testing.T) {
+	p := rbPairs[0] // OpenCode to Claude Code
+
+	_, out := rbRebuild(t, rbInput(t, p, false))
+
+	if names := splitToolScalar(t, out, "tools"); countName(names, "Skill") != 0 {
+		t.Errorf("Skill must not be written when the source grants no skill access, got %v", names)
 	}
 }

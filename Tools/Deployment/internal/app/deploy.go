@@ -188,10 +188,7 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 		return domain.RunSummary{}, pathErr
 	}
 	idEvidence := newIDMatchEvidence(reconciled, module.Ref().ID)
-	deployedState, err := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, nil, deployedAgentIndex, idEvidence, probeAgentByKey, nil, module.Descriptor())
-	if err != nil {
-		return domain.RunSummary{}, err
-	}
+	deployedState, ambiguous := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, nil, deployedAgentIndex, idEvidence, probeAgentByKey, nil, module.Descriptor())
 	s.logProbeDecodeNotices(deployedState)
 	legacyAgentPaths := applyRecordedLegacyAgents(workspace, module, snap, plannedPaths, deployedState)
 	askAgents, migratingAgents := splitMigratingAgents(nonInfraProbeAgents, plannedPaths, legacyAgentPaths)
@@ -279,38 +276,15 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 	}
 	migrateLegacyGhcpAgents(&p, snap)
 	reconciled.attachTo(&p)
+	preset := map[string]domain.ConflictDecision{}
+	skipAmbiguousAgents(&p, ambiguous, preset)
 	for _, g := range p.Gaps {
 		s.deps.Todo.AddGap(g)
 	}
 
-	conflicts := map[string]domain.ConflictDecision{}
-	var latchedDecision domain.ConflictDecision
-	applyToAllLatch := false
-	for _, item := range p.Items {
-		if item.Action != domain.ActionConflict {
-			continue
-		}
-		var decision domain.ConflictDecision
-		if req.ConflictDefault != "" {
-			decision = req.ConflictDefault
-		} else if applyToAllLatch {
-			decision = latchedDecision
-		} else {
-			var setLatch bool
-			decision, setLatch = s.askLocalModification(ctx, item)
-			if setLatch {
-				applyToAllLatch = true
-				latchedDecision = decision
-			}
-		}
-		conflicts[item.TargetPath] = decision
-		if decision == domain.DecisionSkip {
-			s.deps.Todo.AddGap(domain.Gap{
-				Kind: domain.GapSkippedFile, Subject: item.Ref.Key,
-				Detail: "file was locally modified and the user chose to skip it",
-			})
-		}
-	}
+	conflicts := s.decideConflicts(ctx, p.Items, conflictDecisionInput{
+		Preset: preset, Default: req.ConflictDefault, DryRun: req.DryRun, States: deployedState,
+	})
 
 	report := s.conflictReportFor(module.Ref().ID, workflowIDs, s.plannedWorkflowIDs(plannedPaths, deployedState), req.AutoConfirmPlan)
 	// Review is always shown (it is the final step of both documented flows); AutoConfirmPlan

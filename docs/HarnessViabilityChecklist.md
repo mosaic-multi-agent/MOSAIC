@@ -131,7 +131,7 @@ Some MOSAIC workflows (kb-generation) dispatch parallel stages.
 
 | Harness | Result | Notes |
 |---------|--------|-------|
-| Claude Code | Auto-loaded | `.claude/skills/` contents injected into context |
+| Claude Code | Tool-based | Subagents that declare the `skill` tool get `Skill` in their `tools:` allowlist and invoke skills by name; orchestrators load no skills |
 | Codex CLI | Manual read | Agent must explicitly read from `.agents/skills/` |
 | OpenCode V2 | Tool-based | Skills in `.opencode/skills`, loaded through the `skill` tool |
 

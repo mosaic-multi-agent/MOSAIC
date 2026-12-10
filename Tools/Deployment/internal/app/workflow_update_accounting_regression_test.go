@@ -7,16 +7,12 @@ package app_test
 // Verified behaviours:
 //   - Deploy over a workspace that already holds the agent keeps its outcome: success when the
 //     agent is current, stale or locally modified (backed up and replaced), completed-with-skips
-//     when a file of unknown origin is skipped. The
-//     JSON document of the run carries no Reason on any action record.
-//   - Deploy never records a skip reason: a skipped conflict has no Reason.
-//
-// These are regression tests: they pass before the accounting exists and must keep passing.
+//     when a file of unknown origin is skipped.
+//   - Only a skipped record carries a reason: a run without a skip carries no Reason anywhere
+//     in its JSON document, and the skipped conflict's record carries a non-empty Reason.
 
 import (
 	"context"
-	"encoding/json"
-	"strings"
 	"testing"
 
 	"mosaic-deploy/internal/app"
@@ -59,7 +55,7 @@ func waRedeploy(t *testing.T, ws string, conflict domain.ConflictDecision) (doma
 		ConflictDefault: conflict})
 }
 
-func TestDeploy_OutcomeOverDeployedAgent_IsUnchangedAndCarriesNoReason(t *testing.T) {
+func TestDeploy_OutcomeOverDeployedAgent_IsUnchangedAndOnlySkippedRecordsCarryAReason(t *testing.T) {
 	cases := []struct {
 		name   string
 		change func(t *testing.T, ws string)
@@ -83,18 +79,7 @@ func TestDeploy_OutcomeOverDeployedAgent_IsUnchangedAndCarriesNoReason(t *testin
 			if sum.Outcome != c.want {
 				t.Errorf("deploy outcome = %q, want %q (unchanged by workflow-update accounting)", sum.Outcome, c.want)
 			}
-			doc, merr := json.Marshal(sum)
-			if merr != nil {
-				t.Fatalf("marshal summary: %v", merr)
-			}
-			if strings.Contains(string(doc), `"Reason"`) {
-				t.Errorf("deploy JSON document carries a Reason field: %s", doc)
-			}
-			for _, ar := range sum.Actions {
-				if ar.Reason != "" {
-					t.Errorf("deploy action %s has Reason %q, want none", ar.Ref, ar.Reason)
-				}
-			}
+			waAssertReasonOnlyWhenSkipped(t, sum, c.want == domain.OutcomeCompletedWithGaps)
 		})
 	}
 }

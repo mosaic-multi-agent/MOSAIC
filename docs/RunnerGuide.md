@@ -140,7 +140,7 @@ The guidance is saved as plain text in `Orchestration-{run_id}/RunnerGuidance.tx
 ./mosaic-run run   --mode auto   --pre-consult=false   ...
 ```
 
-**What it fixes:** Subagents not knowing project-specific conventions (e.g., "use `py` not `python`", "skills are at `.claude/skills/`"). It does NOT fix the per-dispatch intelligence gap — that's the fundamental trade-off of auto modes.
+**What it fixes:** Subagents not knowing project-specific conventions (e.g., "use `py` not `python`", "the build tool lives in `tools/bin`"). It does NOT fix the per-dispatch intelligence gap — that's the fundamental trade-off of auto modes.
 
 **Not needed in orchestrated mode** — the orchestrator already includes environment context in every crafted dispatch.
 

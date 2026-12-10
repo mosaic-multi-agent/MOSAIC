@@ -100,8 +100,9 @@ type PlanItem struct {
 	ExistingPath string
 
 	// SkipReason is the reason recorded when this item ends skipped: copied to
-	// ActionRecord.Reason and used as the Detail of its "Skipped files" gap. "" keeps today's
-	// texts. Set only by workflow update.
+	// ActionRecord.Reason and used as the Detail of its "Skipped files" gap. Set by the app's
+	// conflict-decision step for every conflict item decided skip, and before it for skips Deploy
+	// decides itself (unreadable required agent in workflow update).
 	SkipReason string
 }
 

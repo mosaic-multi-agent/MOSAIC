@@ -1,17 +1,15 @@
 package app_test
 
 // workflow_update_accounting_other_flows_test.go guards that the agents, hooks and update flows
-// keep their outcome over a workspace that already holds a deployed agent, and that none of them
-// records a skip reason (the reason is a workflow-update-only field).
+// keep their outcome over a workspace that already holds a deployed agent, and that only a
+// skipped record carries a reason.
 //
 // Verified behaviours:
-//   - Agents flow: success over a current or stale agent, completed-with-skips when the file of
-//     the agent is of unknown origin and the conflict is skipped.
-//   - Hooks flow: success over a workspace with a deployed agent.
-//   - Update flow: success over a current or stale agent, completed-with-skips when the file of
-//     the agent is of unknown origin and the conflict is skipped.
-//
-// These are regression tests: they pass before the accounting exists and must keep passing.
+//   - Agents flow: success over a current or stale agent without any reason, completed-with-skips
+//     with a reason on the skipped record when the file of the agent is of unknown origin and
+//     the conflict is skipped.
+//   - Hooks flow: success over a workspace with a deployed agent, without any reason.
+//   - Update flow: as the agents flow.
 
 import (
 	"context"
@@ -22,6 +20,21 @@ import (
 	"mosaic-deploy/internal/app"
 	"mosaic-deploy/internal/domain"
 )
+
+// waAssertReasonOnlyWhenSkipped checks that every skipped record carries a reason and, when
+// skipped is false, that the summary carries no reason anywhere.
+func waAssertReasonOnlyWhenSkipped(t *testing.T, sum domain.RunSummary, skipped bool) {
+	t.Helper()
+	if !skipped {
+		waAssertNoReason(t, sum)
+		return
+	}
+	for _, ar := range sum.Actions {
+		if (ar.Taken == domain.TakenSkipped) != (ar.Reason != "") {
+			t.Errorf("action %s taken %s has Reason %q; want a reason exactly on skipped records", ar.Ref, ar.Taken, ar.Reason)
+		}
+	}
+}
 
 // waAssertNoReason checks that the summary carries no skip reason anywhere.
 func waAssertNoReason(t *testing.T, sum domain.RunSummary) {
@@ -49,7 +62,7 @@ func waAgentModels() map[string]string {
 	return models
 }
 
-func TestDeployAgents_OutcomeOverDeployedAgent_IsUnchangedAndCarriesNoReason(t *testing.T) {
+func TestDeployAgents_OutcomeOverDeployedAgent_IsUnchangedAndOnlySkippedRecordsCarryAReason(t *testing.T) {
 	cases := []struct {
 		name   string
 		change func(t *testing.T, ws string)
@@ -76,7 +89,7 @@ func TestDeployAgents_OutcomeOverDeployedAgent_IsUnchangedAndCarriesNoReason(t *
 			if sum.Outcome != c.want {
 				t.Errorf("agents outcome = %q, want %q (unchanged by workflow-update accounting)", sum.Outcome, c.want)
 			}
-			waAssertNoReason(t, sum)
+			waAssertReasonOnlyWhenSkipped(t, sum, c.want == domain.OutcomeCompletedWithGaps)
 		})
 	}
 }
@@ -97,7 +110,7 @@ func TestDeployHooks_OutcomeOverDeployedAgent_IsSuccessAndCarriesNoReason(t *tes
 	waAssertNoReason(t, sum)
 }
 
-func TestUpdate_OutcomeOverDeployedAgent_IsUnchangedAndCarriesNoReason(t *testing.T) {
+func TestUpdate_OutcomeOverDeployedAgent_IsUnchangedAndOnlySkippedRecordsCarryAReason(t *testing.T) {
 	cases := []struct {
 		name   string
 		change func(t *testing.T, ws string)
@@ -122,7 +135,7 @@ func TestUpdate_OutcomeOverDeployedAgent_IsUnchangedAndCarriesNoReason(t *testin
 			if sum.Outcome != c.want {
 				t.Errorf("update outcome = %q, want %q (unchanged by workflow-update accounting)", sum.Outcome, c.want)
 			}
-			waAssertNoReason(t, sum)
+			waAssertReasonOnlyWhenSkipped(t, sum, c.want == domain.OutcomeCompletedWithGaps)
 		})
 	}
 }

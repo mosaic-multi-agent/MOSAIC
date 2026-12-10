@@ -41,7 +41,6 @@ What the orchestrator adds beyond mechanical work has two layers.
 - A run sent back upstream reaches work that already finished, and only judgement can say whether it must run again
 
 **Environment context** (facts that apply to EVERY invocation):
-- Skills are located at `.claude/skills/` — read the relevant skill from there by name
 - Use `py` not `python` for the Python interpreter
 - Harness-specific quirks subagents should be aware of
 
@@ -232,15 +231,13 @@ Task descriptions differ little across modes, because orchestrator-stated descri
 ```
 Revise ContractsDesign.md to resolve the findings recorded in
 contracts-review.md.
-Skills are at .claude/skills/ — read the relevant skill by name. Use `py`
-not `python`.
+Use `py` not `python`.
 ```
 
 **Mode 2/3 dispatch WITH pre-consultation (generic + environment, default):**
 ```
 Proceed with your task.
-Skills are at .claude/skills/ — read the relevant skill by name. Use `py`
-not `python`.
+Use `py` not `python`.
 ```
 
 **Mode 2/3 dispatch WITHOUT pre-consultation (--pre-consult=false):**
@@ -305,8 +302,8 @@ Pre-consultation is enabled by default for Modes 2 and 3. At run start, before t
 
 ```yaml
 task_description: |
-  Skills are located at .claude/skills/ in the project root.
   When running Python, always use `py`, never `python`.
+  Do not run git commands that change history.
 ```
 
 **Key design decisions:**

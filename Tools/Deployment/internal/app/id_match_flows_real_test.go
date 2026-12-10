@@ -5,14 +5,13 @@ package app_test
 //
 // Verified behaviours:
 //   - A real run leaves the foreign file byte-identical, writes the agent under its own name
-//     and a second run over the same workspace does not fail with the ambiguous-id error and
-//     again leaves the foreign file untouched (Deploy, Deploy agents, Update, workflow update).
+//     and a second run over the same workspace does not fail and again leaves the foreign
+//     file untouched (Deploy, Deploy agents, Update, workflow update).
 //   - Deploy hooks with a foreign id-carrying agent file in the workspace completes and leaves
 //     the file untouched: hooks resolve no agents, so the rule is harmless there.
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -72,9 +71,7 @@ func TestFlows_RealRunsTwiceWithForeignFile_ForeignUntouchedAgentCreatedSecondRu
 
 			secondErr := f.run(svc, ws, false)
 
-			if errors.Is(secondErr, app.ErrAmbiguousDeployedID) {
-				t.Errorf("second run failed with the ambiguous-id error: %v", secondErr)
-			} else if secondErr != nil {
+			if secondErr != nil {
 				t.Errorf("second run failed: %v", secondErr)
 			}
 			if got := mustReadFlowFile(t, foreign); got != want {

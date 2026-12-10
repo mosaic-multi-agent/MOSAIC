@@ -126,14 +126,27 @@ func gmeRemoval(p domain.Plan, rel string) (domain.Removal, bool) {
 	return domain.Removal{}, false
 }
 
-// gmeLastReasonIsMigration reports whether the item's last reason is the migration reason naming
-// the legacy file.
-func gmeLastReasonIsMigration(it domain.PlanItem, legacyRel string) bool {
-	if len(it.Reasons) == 0 {
-		return false
+// gmeMigrationReasonIndex returns the index of the item's migration reason naming the legacy
+// file, or -1 when the item has none.
+func gmeMigrationReasonIndex(it domain.PlanItem, legacyRel string) int {
+	for i, r := range it.Reasons {
+		if strings.HasPrefix(r, gmeMigrationReasonPrefix) && strings.Contains(r, legacyRel) {
+			return i
+		}
 	}
-	last := it.Reasons[len(it.Reasons)-1]
-	return strings.HasPrefix(last, gmeMigrationReasonPrefix) && strings.Contains(last, legacyRel)
+	return -1
+}
+
+// gmeOnlySkipReasonFollows reports whether every reason after index i is the item's skip reason:
+// the only reason that may follow the migration reason is the one a skipped conflict receives
+// when it is decided.
+func gmeOnlySkipReasonFollows(it domain.PlanItem, i int) bool {
+	for _, r := range it.Reasons[i+1:] {
+		if it.SkipReason == "" || r != it.SkipReason {
+			return false
+		}
+	}
+	return true
 }
 
 // gmeAssertLegacyRemoval checks the plan removes the legacy file with its entry.
@@ -175,26 +188,27 @@ func gmeAssertPlanItem(t *testing.T, p domain.Plan, key string, st gmeState) {
 	if it.RenamedFrom != "" {
 		t.Errorf("%s: RenamedFrom = %q, want none: %s exists and is the agent's state", key, it.RenamedFrom, newRel)
 	}
-	if !gmeLastReasonIsMigration(it, legacyRel) {
-		t.Errorf("%s: reasons = %q, want the migration reason naming %s added last", key, it.Reasons, legacyRel)
+	at := gmeMigrationReasonIndex(it, legacyRel)
+	if at < 0 {
+		t.Errorf("%s: reasons = %q, want the migration reason naming %s", key, it.Reasons, legacyRel)
+		return
 	}
-	gmeAssertOwnReasons(t, it, key, st)
+	if !gmeOnlySkipReasonFollows(it, at) {
+		t.Errorf("%s: reasons = %q, want the migration reason after the item's own reasons, followed by nothing but a skip reason", key, it.Reasons)
+	}
+	gmeAssertOwnReasons(t, it, it.Reasons[:at], key, st)
 	if got := drgReplacesPath(p, newRel); got != st.replaced {
 		t.Errorf("%s: plan replaces %s = %t, want %t", key, newRel, got, st.replaced)
 	}
 	gmeAssertLegacyRemoval(t, p, key)
 }
 
-// gmeAssertOwnReasons checks the reasons before the migration reason are the item's own.
-func gmeAssertOwnReasons(t *testing.T, it domain.PlanItem, key string, st gmeState) {
+// gmeAssertOwnReasons checks the reasons before the migration reason (own) are the item's own.
+func gmeAssertOwnReasons(t *testing.T, it domain.PlanItem, own []string, key string, st gmeState) {
 	t.Helper()
-	own := it.Reasons
-	if len(own) > 0 {
-		own = own[:len(own)-1]
-	}
 	for _, r := range own {
 		if strings.HasPrefix(r, gmeMigrationReasonPrefix) {
-			t.Errorf("%s: reasons = %q, the migration reason is not last", key, it.Reasons)
+			t.Errorf("%s: reasons = %q, a migration reason precedes the item's own reasons", key, it.Reasons)
 		}
 	}
 	if st.action != domain.ActionUnchanged && len(own) == 0 {

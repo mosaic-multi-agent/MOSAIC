@@ -88,7 +88,7 @@ func TestConvertDeployedTools_SourceNamesSharingAGenericListThatGenericOnce(t *t
 		tools    []string
 		want     []string
 	}{
-		{"claude Task and TaskStop", harnessClaude, harnessOpen, []string{"Task", "TaskStop"}, withSkill("subagent")},
+		{"claude Task and TaskStop", harnessClaude, harnessOpen, []string{"Task", "TaskStop"}, []string{"subagent"}},
 		{"vscode createFile and editFiles", harnessVSCode, harnessCLI,
 			[]string{"edit/createFile", "edit/editFiles"}, withSkill("file_write")},
 	}
@@ -106,7 +106,7 @@ func TestConvertDeployedTools_SourceNamesSharingAGenericListThatGenericOnce(t *t
 func TestConvertDeployedTools_GenericWithoutTargetMappingIsReportedUnmapped(t *testing.T) {
 	got := convertTools(t, harnessClaude, harnessCLI, []string{"Read", "WebFetch", "WebSearch"})
 
-	assertStrings(t, "Generic", withSkill("file_read", "web_fetch", "web_search"), got.Generic)
+	assertStrings(t, "Generic", []string{"file_read", "web_fetch", "web_search"}, got.Generic)
 	assertStrings(t, "Unmapped", []string{"web_fetch", "web_search"}, got.Unmapped)
 	assertStrings(t, "Dropped", nil, droppedNames(got))
 }
@@ -124,8 +124,8 @@ func TestConvertDeployedTools_CustomServerKeysAreNotUnmapped(t *testing.T) {
 }
 
 func TestConvertDeployedTools_GenericMappedToNoDestinationNamesIsNotUnmapped(t *testing.T) {
-	// OpenCode skill reverses to generic skill; Claude Code maps skill to an empty destination
-	// list, which is a declared mapping, so deploy would not ask a custom tool question.
+	// OpenCode skill reverses to generic skill; Claude Code maps skill to Skill, so deploy
+	// would not ask a custom tool question.
 	got := convertTools(t, harnessOpen, harnessClaude, []string{"skill"})
 
 	assertStrings(t, "Generic", []string{"skill"}, got.Generic)

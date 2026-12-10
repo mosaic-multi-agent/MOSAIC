@@ -5,8 +5,9 @@ package deploy_test
 // Verified behaviours:
 //   - A skipped conflict whose plan item carries a SkipReason gets that reason in its action
 //     record (Reason) and as the Detail of its "Skipped files" gap, in real runs and dry runs.
-//   - A skipped conflict without a SkipReason keeps today's record (no Reason) and today's gap
-//     text, which names the local modification.
+//   - A skipped conflict without a SkipReason gets a neutral fallback reason, never empty, that
+//     claims neither a user choice nor a local modification; record Reason and gap Detail are
+//     the same text.
 //   - The skip reason does not change the outcome logic: any skipped record gives
 //     completed-with-skips.
 //   - An unchanged item with an on-disk file is not written, backed up or removed.
@@ -113,14 +114,28 @@ func TestSkipReason_SkippedItemWithReason_GapDetailIsTheReason(t *testing.T) {
 	}
 }
 
-func TestSkipReason_SkippedItemWithoutReason_KeepsTodaysRecordAndGapText(t *testing.T) {
-	result, _, collector := executeSkipped(t, "", false)
+func TestSkipReason_SkippedItemWithoutReason_RecordAndGapCarryTheSameNeutralFallback(t *testing.T) {
+	for _, dry := range []bool{false, true} {
+		name := "real-run"
+		if dry {
+			name = "dry-run"
+		}
+		t.Run(name, func(t *testing.T) {
+			result, _, collector := executeSkipped(t, "", dry)
 
-	if got := skippedRecord(t, result).Reason; got != "" {
-		t.Errorf("record Reason = %q, want empty without a SkipReason", got)
-	}
-	if got := skippedGap(t, collector).Detail; !strings.Contains(got, "locally modified") {
-		t.Errorf("gap Detail = %q, want today's text naming the local modification", got)
+			reason := skippedRecord(t, result).Reason
+			if !strings.Contains(reason, "no skip reason was recorded") {
+				t.Errorf("record Reason = %q, want the neutral fallback saying no skip reason was recorded", reason)
+			}
+			for _, claim := range []string{"chose", "locally modified"} {
+				if strings.Contains(reason, claim) {
+					t.Errorf("record Reason = %q, must not contain %q: nothing is known about the skip", reason, claim)
+				}
+			}
+			if got := skippedGap(t, collector).Detail; got != reason {
+				t.Errorf("gap Detail = %q, want the record Reason %q so the TODO entry is not duplicated", got, reason)
+			}
+		})
 	}
 }
 

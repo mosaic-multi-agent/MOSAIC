@@ -264,13 +264,13 @@ For pre-consultation (`context: "pre_consultation"`), the orchestrator returns f
 
 ```json
 {
-  "task_description": "Skills are located at .claude/skills/ in the project root. When running Python, always use `py`, never `python`."
+  "task_description": "When running Python, always use `py`, never `python`."
 }
 ```
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `task_description` | string | No | Appended to the generic task description on every auto-routed dispatch. Environment facts that apply to all subagents — skills paths, interpreter aliases, harness quirks — go here. |
+| `task_description` | string | No | Appended to the generic task description on every auto-routed dispatch. Environment facts that apply to all subagents — interpreter aliases, harness quirks — go here. |
 | `constraints` | string | No | Appended to the `constraints` field on every auto-routed dispatch. Scope or deliverable restrictions only, per the protocol's `constraints` definition; never environment facts. Normally absent. |
 
 Both fields are optional. The orchestrator includes only explicit facts that apply to every auto-routed subagent, without rationale or duplication, and returns `{}` when none exist.

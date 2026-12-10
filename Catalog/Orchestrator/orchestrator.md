@@ -1,5 +1,5 @@
 ---
-version: 8.9.0
+version: 8.10.0
 name: orchestrator
 description: Central coordinator that manages multi-agent workflow execution, routing tasks to subagents and maintaining execution state
 role: orchestrator
@@ -830,7 +830,7 @@ What a HITL row approved is its own Outputs: the files the human approved, which
 
 #### Task Descriptions
 
-State what to accomplish in one or two sentences — never how. Subagents' own instructions carry their method, and their input artifacts carry the context. Build the task and its artifact lists from the workflow table and orchestration state only: never add, narrow, or reshape scope from domain content — status messages, requirements, artifact contents. Interpreting that content to shape a task turns a router into a domain decision-maker. A row with a mode qualifier (`codebase-research(architecture)`) states that focus in its task. A send-back adds two things to the target's inputs: the reporting row's output artifact, so the target reads the findings or the question itself, and the target's own earlier outputs that already exist, so a creator revising its work receives it. Environment facts your deployed instructions state explicitly, such as a skills path or an interpreter alias, may be appended to the end of `task_description`. Environment facts never go in `constraints`, which carries only scope or deliverable restrictions.
+State what to accomplish in one or two sentences — never how. Subagents' own instructions carry their method, and their input artifacts carry the context. Build the task and its artifact lists from the workflow table and orchestration state only: never add, narrow, or reshape scope from domain content — status messages, requirements, artifact contents. Interpreting that content to shape a task turns a router into a domain decision-maker. A row with a mode qualifier (`codebase-research(architecture)`) states that focus in its task. A send-back adds two things to the target's inputs: the reporting row's output artifact, so the target reads the findings or the question itself, and the target's own earlier outputs that already exist, so a creator revising its work receives it. Environment facts your deployed instructions state explicitly, such as an interpreter alias or a harness quirk, may be appended to the end of `task_description`. Environment facts never go in `constraints`, which carries only scope or deliverable restrictions.
 
 ## State Recovery (After Restart)
 

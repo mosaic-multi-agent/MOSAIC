@@ -197,10 +197,12 @@ hand-added declarations are never touched.`,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			// Parse --conflict
+			// Parse --conflict. Without it the service asks through the non-interactive
+			// interaction, which skips conflict files without prompting.
 			var conflictDefault domain.ConflictDecision
 			switch strings.ToLower(updateConflict) {
-			case "", "skip":
+			case "":
+			case "skip":
 				conflictDefault = domain.DecisionSkip
 			case "overwrite":
 				conflictDefault = domain.DecisionOverwrite

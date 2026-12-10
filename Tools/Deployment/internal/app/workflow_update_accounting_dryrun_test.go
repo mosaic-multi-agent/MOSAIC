@@ -8,7 +8,8 @@ package app_test
 //	created (overwrite chosen) plan: conflict   record: updated
 //	kept (deployed copy)       plan: unchanged  record: unchanged, sole reason = kept reason
 //	not deployed               plan: conflict   record: skipped with a reason; the plan item's
-//	                                            last reason is that reason ("not deployed: ...")
+//	                                            last reason is that reason, naming what is wrong
+//	                                            with the file (unreadable, not written by MOSAIC)
 //
 // A dry run writes nothing and ends with the outcome a real run would.
 
@@ -30,7 +31,9 @@ type waScenario struct {
 	planAction  domain.PlanAction
 	taken       domain.ActionTaken
 	notDeployed bool
-	kept        bool
+	// problem is the file-problem phrase the skip reason of a not deployed agent names.
+	problem string
+	kept    bool
 }
 
 func waScenarios() []waScenario {
@@ -40,9 +43,10 @@ func waScenarios() []waScenario {
 		{name: "kept", setup: func(t *testing.T, ws, h string) { waMakeModified(t, ws, h) },
 			planAction: domain.ActionUnchanged, taken: domain.TakenUnchanged, kept: true},
 		{name: "unreadable", setup: func(t *testing.T, ws, h string) { waMakeUnreadable(t, ws, h) },
-			planAction: domain.ActionConflict, taken: domain.TakenSkipped, notDeployed: true},
+			planAction: domain.ActionConflict, taken: domain.TakenSkipped, notDeployed: true, problem: "could not be read"},
 		{name: "foreign-skipped", setup: func(t *testing.T, ws, h string) { waMakeForeign(t, ws, h) },
-			opts: waOpts{answer: domain.DecisionSkip}, planAction: domain.ActionConflict, taken: domain.TakenSkipped, notDeployed: true},
+			opts: waOpts{answer: domain.DecisionSkip}, planAction: domain.ActionConflict, taken: domain.TakenSkipped,
+			notDeployed: true, problem: "not written by MOSAIC"},
 		{name: "foreign-overwritten", setup: func(t *testing.T, ws, h string) { waMakeForeign(t, ws, h) },
 			opts: waOpts{answer: domain.DecisionOverwrite}, planAction: domain.ActionConflict, taken: domain.TakenUpdated},
 	}
@@ -106,8 +110,11 @@ func TestWorkflowUpdate_DryRun_PlanShowsThePerAgentResult(t *testing.T) {
 			if n := len(item.Reasons); n > 0 {
 				last = item.Reasons[n-1]
 			}
-			if got := strings.HasPrefix(last, "not deployed"); got != sc.notDeployed {
-				t.Errorf("last reason = %q; says not deployed = %v, want %v", last, got, sc.notDeployed)
+			if sc.notDeployed && !strings.Contains(last, sc.problem) {
+				t.Errorf("last reason = %q, want the skip reason naming %q", last, sc.problem)
+			}
+			if !sc.notDeployed && (strings.Contains(last, "could not be read") || strings.Contains(last, "not written by MOSAIC")) {
+				t.Errorf("last reason = %q, want no skip reason for an agent that is written or kept", last)
 			}
 			if sc.kept && (len(item.Reasons) != 1 || !strings.Contains(item.Reasons[0], "already deployed")) {
 				t.Errorf("kept item reasons = %q, want exactly the kept reason", item.Reasons)

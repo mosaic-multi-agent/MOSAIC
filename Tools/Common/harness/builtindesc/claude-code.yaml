@@ -62,6 +62,9 @@ tools:
     - name: "WebFetch"
       unused: deny
       by_convention: false
+    - name: "Skill"
+      unused: deny
+      by_convention: false
   mappings:
     - generic: "file_read"
       destinations:
@@ -110,7 +113,10 @@ tools:
           names:
             - "WebFetch"
     - generic: "skill"
-      destinations: []
+      destinations:
+        - to: main
+          names:
+            - "Skill"
   placeholder_expansion:
     - "Read"
     - "Write"

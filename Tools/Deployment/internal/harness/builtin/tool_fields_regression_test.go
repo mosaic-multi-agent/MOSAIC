@@ -4,6 +4,7 @@ package builtin_test
 // opencode-v2 renders from fixed requests, and what the permission and list shapes read back
 // from them. The pinned text is the output from before the rules tool shape existed: it must
 // stay byte-identical, so every shared tool code path keeps its existing branches' output.
+// The Claude Code entries are the exception: they follow the skill-to-Skill mapping.
 
 import (
 	"fmt"

@@ -255,10 +255,7 @@ func (s *service) Update(ctx context.Context, req UpdateRequest) (domain.RunSumm
 		probeAgentByKey[a.Key] = a
 	}
 
-	deployedState, err := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, seed, deployedAgentIndex, idEvidence, probeAgentByKey, buildParseFailedPaths(scan.Matched), module.Descriptor())
-	if err != nil {
-		return domain.RunSummary{}, err
-	}
+	deployedState, ambiguous := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, seed, deployedAgentIndex, idEvidence, probeAgentByKey, buildParseFailedPaths(scan.Matched), module.Descriptor())
 	// Emit decode notices from the probe phase (e.g. EntryMissingInstructions from body-less
 	// Codex agents) through the run log. These complement the index and scan notices above.
 	for _, state := range deployedState {
@@ -349,33 +346,14 @@ func (s *service) Update(ctx context.Context, req UpdateRequest) (domain.RunSumm
 	}
 	migrateLegacyGhcpAgents(&p, snap)
 	reconciled.attachTo(&p)
+	preset := map[string]domain.ConflictDecision{}
+	skipAmbiguousAgents(&p, ambiguous, preset)
 
-	conflicts := map[string]domain.ConflictDecision{}
-	var latchedDecision domain.ConflictDecision
-	applyToAllLatch := false
+	conflicts := s.decideConflicts(ctx, p.Items, conflictDecisionInput{
+		Preset: preset, Default: req.ConflictDefault, DryRun: req.DryRun, States: deployedState,
+	})
 	for _, item := range p.Items {
-		if item.Action != domain.ActionConflict {
-			continue
-		}
-		var decision domain.ConflictDecision
-		if req.ConflictDefault != "" {
-			decision = req.ConflictDefault
-		} else if applyToAllLatch {
-			decision = latchedDecision
-		} else {
-			var setLatch bool
-			decision, setLatch = s.askLocalModification(ctx, item)
-			if setLatch {
-				applyToAllLatch = true
-				latchedDecision = decision
-			}
-		}
-		conflicts[item.TargetPath] = decision
-		if decision == domain.DecisionSkip {
-			s.deps.Todo.AddGap(domain.Gap{
-				Kind: domain.GapSkippedFile, Subject: item.Ref.Key,
-				Detail: "file was locally modified and the user chose to skip it",
-			})
+		if item.Action == domain.ActionConflict && conflicts[item.TargetPath] == domain.DecisionSkip {
 			if gap, ok := orchRefresh.skipGap(item); ok {
 				s.deps.Todo.AddGap(gap)
 			}

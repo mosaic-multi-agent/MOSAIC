@@ -88,8 +88,8 @@ type WorkspaceAgentScan struct {
 // This is the value fed into artifact resolution. Deduplication matters: two deployed files
 // can resolve to the same catalog key (a duplicate numeric id, or an id match and a filename
 // match landing on one agent). The scan never picks between colliding files — it contributes
-// the key once and leaves path resolution, and the ErrAmbiguousDeployedID collision report,
-// to the existing resolveDeployedPath contract during probing.
+// the key once and leaves path resolution to resolveDeployedPath during probing, where a
+// collision of corroborated files makes the agent ambiguous and the run skips it.
 func (s WorkspaceAgentScan) MatchedKeys() []string {
 	seen := make(map[string]bool)
 	var keys []string

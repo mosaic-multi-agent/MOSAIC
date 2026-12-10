@@ -11,14 +11,13 @@ package app
 //   - A foreign file (plain id, no stamp, no record) is not resolved as the agent.
 //   - Each evidence kind resolves the file: stamp, record at own path, record at a vanished path.
 //   - A foreign file next to a corroborated copy is not an ambiguity; two corroborated copies
-//     still give ErrAmbiguousDeployedID and the error names only the corroborated paths.
+//     resolve no path and are reported as ambiguous, naming only the corroborated paths.
 //   - The probe reports a foreign file under another name as not deployed at the planned path.
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
-	"strings"
+	"slices"
 	"testing"
 
 	"mosaic-deploy/internal/domain"
@@ -99,10 +98,10 @@ func TestResolveDeployedPath_ForeignFile_IsNotResolved(t *testing.T) {
 	defer failOnPanic(t)
 	index := DeployedAgentIndex{evidenceAgentID: {entryAt("foreign.md", false)}}
 
-	path, err := resolveDeployedPath(evidenceAgent(), index, idMatchEvidence{}, filepath.Join(evidenceAgentsDir, "agent-a.md"))
+	path, ambiguous := resolveDeployedPath(evidenceAgent(), index, idMatchEvidence{}, filepath.Join(evidenceAgentsDir, "agent-a.md"))
 
-	if err != nil {
-		t.Fatalf("resolveDeployedPath: unexpected error %v", err)
+	if ambiguous != nil {
+		t.Fatalf("resolveDeployedPath: unexpected ambiguity %q", ambiguous)
 	}
 	if path != "" {
 		t.Errorf("path = %q, want \"\": a plain-id file without evidence is not the agent's deployed copy", path)
@@ -114,10 +113,10 @@ func TestResolveDeployedPath_StampedRenamedCopy_IsResolved(t *testing.T) {
 	stamped := entryAt("renamed.md", true)
 	index := DeployedAgentIndex{evidenceAgentID: {stamped}}
 
-	path, err := resolveDeployedPath(evidenceAgent(), index, idMatchEvidence{}, "unused")
+	path, ambiguous := resolveDeployedPath(evidenceAgent(), index, idMatchEvidence{}, "unused")
 
-	if err != nil || path != stamped.TargetPath {
-		t.Errorf("path, err = %q, %v; want %q, nil", path, err, stamped.TargetPath)
+	if ambiguous != nil || path != stamped.TargetPath {
+		t.Errorf("path, ambiguous = %q, %q; want %q, nil", path, ambiguous, stamped.TargetPath)
 	}
 }
 
@@ -127,10 +126,10 @@ func TestResolveDeployedPath_RecordAtOwnPath_ResolvesUnstampedFile(t *testing.T)
 	ev := evidenceFor(t, evidenceHarness, recordedAt(evidenceAgentKey, plain.TargetPath))
 	index := DeployedAgentIndex{evidenceAgentID: {plain}}
 
-	path, err := resolveDeployedPath(evidenceAgent(), index, ev, "unused")
+	path, ambiguous := resolveDeployedPath(evidenceAgent(), index, ev, "unused")
 
-	if err != nil || path != plain.TargetPath {
-		t.Errorf("path, err = %q, %v; want %q, nil", path, err, plain.TargetPath)
+	if ambiguous != nil || path != plain.TargetPath {
+		t.Errorf("path, ambiguous = %q, %q; want %q, nil", path, ambiguous, plain.TargetPath)
 	}
 }
 
@@ -140,10 +139,10 @@ func TestResolveDeployedPath_RecordAtVanishedPath_ResolvesRenamedUnstampedFile(t
 	ev := evidenceFor(t, evidenceHarness, vanishedAt(evidenceAgentKey, filepath.Join(evidenceAgentsDir, "agent-a.md")))
 	index := DeployedAgentIndex{evidenceAgentID: {renamed}}
 
-	path, err := resolveDeployedPath(evidenceAgent(), index, ev, "unused")
+	path, ambiguous := resolveDeployedPath(evidenceAgent(), index, ev, "unused")
 
-	if err != nil || path != renamed.TargetPath {
-		t.Errorf("path, err = %q, %v; want %q, nil", path, err, renamed.TargetPath)
+	if ambiguous != nil || path != renamed.TargetPath {
+		t.Errorf("path, ambiguous = %q, %q; want %q, nil", path, ambiguous, renamed.TargetPath)
 	}
 }
 
@@ -157,10 +156,10 @@ func TestResolveDeployedPath_VanishedRecordNextToPresentRecord_ForeignFileIsNotR
 	)
 	index := DeployedAgentIndex{evidenceAgentID: {foreign}}
 
-	path, err := resolveDeployedPath(evidenceAgent(), index, ev, "unused")
+	path, ambiguous := resolveDeployedPath(evidenceAgent(), index, ev, "unused")
 
-	if err != nil {
-		t.Fatalf("resolveDeployedPath: unexpected error %v", err)
+	if ambiguous != nil {
+		t.Fatalf("resolveDeployedPath: unexpected ambiguity %q", ambiguous)
 	}
 	if path != "" {
 		t.Errorf("path = %q, want \"\": another present file is the agent's recorded deployment, so the vanished record is no rename evidence", path)
@@ -173,34 +172,29 @@ func TestResolveDeployedPath_ForeignNextToCorroboratedCopy_IsNotAmbiguous(t *tes
 	foreign := entryAt("foreign.md", false)
 	index := DeployedAgentIndex{evidenceAgentID: {foreign, stamped}}
 
-	path, err := resolveDeployedPath(evidenceAgent(), index, idMatchEvidence{}, "unused")
+	path, ambiguous := resolveDeployedPath(evidenceAgent(), index, idMatchEvidence{}, "unused")
 
-	if err != nil {
-		t.Fatalf("resolveDeployedPath: %v; a foreign file must never count towards ambiguity", err)
+	if ambiguous != nil {
+		t.Fatalf("ambiguous = %q; a foreign file must never count towards ambiguity", ambiguous)
 	}
 	if path != stamped.TargetPath {
 		t.Errorf("path = %q, want the corroborated copy %q", path, stamped.TargetPath)
 	}
 }
 
-func TestResolveDeployedPath_TwoCorroboratedCopies_StillAmbiguousNamingOnlyThem(t *testing.T) {
+func TestResolveDeployedPath_TwoCorroboratedCopies_AmbiguousNamingOnlyThem(t *testing.T) {
 	defer failOnPanic(t)
 	one, two := entryAt("one.md", true), entryAt("two.md", true)
 	foreign := entryAt("foreign.md", false)
 	index := DeployedAgentIndex{evidenceAgentID: {one, foreign, two}}
 
-	_, err := resolveDeployedPath(evidenceAgent(), index, idMatchEvidence{}, "unused")
+	path, ambiguous := resolveDeployedPath(evidenceAgent(), index, idMatchEvidence{}, "unused")
 
-	if !errors.Is(err, ErrAmbiguousDeployedID) {
-		t.Fatalf("err = %v, want ErrAmbiguousDeployedID", err)
+	if path != "" {
+		t.Errorf("path = %q, want empty: no file of an ambiguous id is picked", path)
 	}
-	for _, e := range []DeployedAgentEntry{one, two} {
-		if !strings.Contains(err.Error(), e.TargetPath) {
-			t.Errorf("error %q does not name corroborated path %q", err, e.TargetPath)
-		}
-	}
-	if strings.Contains(err.Error(), foreign.TargetPath) {
-		t.Errorf("error %q names the foreign path %q, want only corroborated paths", err, foreign.TargetPath)
+	if want := []string{one.TargetPath, two.TargetPath}; !slices.Equal(ambiguous, want) {
+		t.Errorf("ambiguous = %q, want only the corroborated paths %q in index order", ambiguous, want)
 	}
 }
 
@@ -213,10 +207,10 @@ func probeEvidenceAgent(t *testing.T, ws string, index DeployedAgentIndex, ev id
 	agent := evidenceAgent()
 	planned := filepath.Join(evidenceAgentsDir, "agent-a.md")
 	paths := plan.PlannedPaths{{Ref: domain.ArtifactRef{Kind: domain.ArtifactAgent, Key: agent.Key}, TargetPath: planned}}
-	result, err := probeDeployedStateWithIndex(ws, paths, "", nil, index, ev,
+	result, ambiguous := probeDeployedStateWithIndex(ws, paths, "", nil, index, ev,
 		map[string]domain.Agent{agent.Key: agent}, nil, &domain.HarnessDescriptor{})
-	if err != nil {
-		t.Fatalf("probeDeployedStateWithIndex: %v", err)
+	if len(ambiguous) != 0 {
+		t.Fatalf("probeDeployedStateWithIndex: unexpected ambiguous agents %+v", ambiguous)
 	}
 	return result[planned]
 }

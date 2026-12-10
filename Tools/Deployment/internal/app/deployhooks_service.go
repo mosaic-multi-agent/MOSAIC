@@ -102,10 +102,7 @@ func deployHooks(ctx context.Context, s *service, req DeployHooksRequest) (domai
 		return domain.RunSummary{}, pathErr
 	}
 	idEvidence := newIDMatchEvidence(reconciled, module.Ref().ID)
-	deployedState, err := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, nil, deployedAgentIndex, idEvidence, probeAgentByKey, nil, module.Descriptor())
-	if err != nil {
-		return domain.RunSummary{}, err
-	}
+	deployedState, _ := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, nil, deployedAgentIndex, idEvidence, probeAgentByKey, nil, module.Descriptor())
 
 	toolMappingsVersion, err := s.toolSettingsStamp(module)
 	if err != nil {
@@ -148,34 +145,9 @@ func deployHooks(ctx context.Context, s *service, req DeployHooksRequest) (domai
 		s.deps.Todo.AddGap(g)
 	}
 
-	conflicts := map[string]domain.ConflictDecision{}
-	var latchedDecision domain.ConflictDecision
-	applyToAllLatch := false
-	for _, item := range p.Items {
-		if item.Action != domain.ActionConflict {
-			continue
-		}
-		var decision domain.ConflictDecision
-		if req.ConflictDefault != "" {
-			decision = req.ConflictDefault
-		} else if applyToAllLatch {
-			decision = latchedDecision
-		} else {
-			var setLatch bool
-			decision, setLatch = s.askLocalModification(ctx, item)
-			if setLatch {
-				applyToAllLatch = true
-				latchedDecision = decision
-			}
-		}
-		conflicts[item.TargetPath] = decision
-		if decision == domain.DecisionSkip {
-			s.deps.Todo.AddGap(domain.Gap{
-				Kind: domain.GapSkippedFile, Subject: item.Ref.Key,
-				Detail: "file was locally modified and the user chose to skip it",
-			})
-		}
-	}
+	conflicts := s.decideConflicts(ctx, p.Items, conflictDecisionInput{
+		Default: req.ConflictDefault, DryRun: req.DryRun, States: deployedState,
+	})
 
 	report := s.conflictReportFor(module.Ref().ID, nil, s.deployedWorkflowIDs(module, workspace, scope, true), req.AutoConfirmPlan)
 	p.ConflictReport = report

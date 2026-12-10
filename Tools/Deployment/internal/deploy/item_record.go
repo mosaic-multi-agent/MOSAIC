@@ -9,20 +9,25 @@ import (
 	"mosaic-deploy/internal/domain"
 )
 
-// skipGapDetail is the "Skipped files" detail for a skipped item: its SkipReason when it has
-// one, else the local-modification text.
+// neutralSkipReason is the reason of a skipped item that carries no SkipReason. It claims
+// neither a choice nor a file problem, because nothing is known about why the item was skipped.
+const neutralSkipReason = "the existing file was left unchanged; no skip reason was recorded"
+
+// skipGapDetail is the reason of a skipped item, used both as its action record Reason and as
+// the Detail of its "Skipped files" gap: its SkipReason when it has one, else the neutral
+// fallback.
 func skipGapDetail(item domain.PlanItem) string {
 	if item.SkipReason != "" {
 		return item.SkipReason
 	}
-	return "file was locally modified and the user chose to skip it"
+	return neutralSkipReason
 }
 
 // completeRecord adds the skip reason to a skipped record, and makes a record of an item that
 // wrote nothing (unchanged or skipped) name the file on disk when that is not the target path.
 func completeRecord(ar *domain.ActionRecord, item domain.PlanItem, deployRoot string, dryRun bool) {
 	if ar.Taken == domain.TakenSkipped {
-		ar.Reason = item.SkipReason
+		ar.Reason = skipGapDetail(item)
 	}
 	if item.ExistingPath == "" || ar.Taken != domain.TakenUnchanged {
 		return

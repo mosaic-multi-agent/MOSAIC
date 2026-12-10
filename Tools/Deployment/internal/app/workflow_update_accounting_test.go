@@ -1,20 +1,21 @@
 package app
 
 // workflow_update_accounting_test.go covers the pure accounting step of the workflow-only
-// update: accountWorkflowUpdateItems, noteWorkflowUpdateSkips and the same-name-file rule of
-// newlyRequiredAgents. All tests are white-box and pure: no filesystem, no service.
+// update: accountWorkflowUpdateItems and the same-name-file rule of newlyRequiredAgents. All
+// tests are white-box and pure: no filesystem, no service.
 //
 // Verified invariants:
 //   - The orchestrator, creates of new agents and creates of new skills pass through unchanged.
 //   - A required agent with a conflict on a same-name file of unknown origin goes to the prompt
-//     (unchanged conflict item, carrying a skip reason, no pre-set decision).
+//     (unchanged conflict item, no skip reason yet, no pre-set decision): its reason is composed
+//     once the conflict is decided.
 //   - A required agent whose existing file cannot be read gets a pre-set skip decision and a
-//     skip reason that names the problem; it is never prompted for.
+//     skip reason that says the file could not be read (with the parse problem) and that Deploy
+//     skipped it without asking; it is never prompted for.
 //   - Every other required agent (update, unchanged, other conflict, recorded legacy rename)
 //     becomes a kept item: unchanged, one reason, naming the file on disk, nothing to rename.
 //   - Skills and hooks that are not admitted and agents outside the required set are dropped.
 //   - Item order is preserved and the decisions map is never nil.
-//   - noteWorkflowUpdateSkips adds the skip reason to skipped items only.
 //   - A same-name file of unknown origin makes its agent newly required.
 
 import (
@@ -78,16 +79,6 @@ func acctAccount(t *testing.T, items []domain.PlanItem, in workflowUpdateAdmissi
 	return accountWorkflowUpdateItems(items, in)
 }
 
-func acctNote(t *testing.T, items []domain.PlanItem, conflicts map[string]domain.ConflictDecision) {
-	t.Helper()
-	defer func() {
-		if r := recover(); r != nil {
-			t.Fatalf("noteWorkflowUpdateSkips panicked: %v", r)
-		}
-	}()
-	noteWorkflowUpdateSkips(items, conflicts)
-}
-
 func acctFind(t *testing.T, items []domain.PlanItem, key string) domain.PlanItem {
 	t.Helper()
 	for _, it := range items {
@@ -122,7 +113,7 @@ func TestAccountWorkflowUpdateItems_OrchestratorAndCreates_PassThroughUnchanged(
 	}
 }
 
-func TestAccountWorkflowUpdateItems_SameNameForeignConflict_GoesToThePromptWithASkipReason(t *testing.T) {
+func TestAccountWorkflowUpdateItems_SameNameForeignConflict_GoesToThePromptWithoutASkipReason(t *testing.T) {
 	item := acctAgentItem("foreign-agent", domain.ActionConflict)
 	state := map[string]domain.DeployedArtifactState{item.TargetPath: {Present: true, Foreign: true}}
 	in := acctAdmission(state, []string{"foreign-agent"}, "foreign-agent")
@@ -133,8 +124,8 @@ func TestAccountWorkflowUpdateItems_SameNameForeignConflict_GoesToThePromptWithA
 	if acct.Action != domain.ActionConflict {
 		t.Errorf("action = %s, want conflict so the user is asked", acct.Action)
 	}
-	if !strings.Contains(acct.SkipReason, "not deployed") {
-		t.Errorf("SkipReason = %q, want a text that says the agent is not deployed", acct.SkipReason)
+	if acct.SkipReason != "" {
+		t.Errorf("SkipReason = %q, want empty: the reason is composed once the conflict is decided", acct.SkipReason)
 	}
 	if _, decided := got.Decided[item.TargetPath]; decided {
 		t.Errorf("a decision was pre-set for %s; the user must be asked", item.TargetPath)
@@ -149,8 +140,13 @@ func TestAccountWorkflowUpdateItems_UnreadableFile_IsSkippedWithoutAQuestion(t *
 	got := acctAccount(t, []domain.PlanItem{item}, in)
 
 	acct := acctFind(t, got.Items, "broken-agent")
-	if !strings.Contains(acct.SkipReason, "not deployed") || !strings.Contains(acct.SkipReason, acctProblem) {
-		t.Errorf("SkipReason = %q, want 'not deployed' and the parse problem %q", acct.SkipReason, acctProblem)
+	for _, want := range []string{"could not be read", acctProblem, "Deploy skipped it without asking"} {
+		if !strings.Contains(acct.SkipReason, want) {
+			t.Errorf("SkipReason = %q, want it to contain %q", acct.SkipReason, want)
+		}
+	}
+	if strings.Contains(acct.SkipReason, "chose") {
+		t.Errorf("SkipReason = %q claims a user choice; Deploy decided this skip", acct.SkipReason)
 	}
 	if got.Decided[item.TargetPath] != domain.DecisionSkip {
 		t.Errorf("decision for %s = %q, want skip", item.TargetPath, got.Decided[item.TargetPath])
@@ -163,8 +159,11 @@ func TestAccountWorkflowUpdateItems_UnreadableFileWithoutProblemText_StillSkipsW
 
 	got := acctAccount(t, []domain.PlanItem{item}, acctAdmission(state, []string{"broken-agent"}))
 
-	if acct := acctFind(t, got.Items, "broken-agent"); !strings.Contains(acct.SkipReason, "not deployed") {
-		t.Errorf("SkipReason = %q, want a 'not deployed' reason", acct.SkipReason)
+	acct := acctFind(t, got.Items, "broken-agent")
+	for _, want := range []string{"could not be read", "Deploy skipped it without asking"} {
+		if !strings.Contains(acct.SkipReason, want) {
+			t.Errorf("SkipReason = %q, want it to contain %q", acct.SkipReason, want)
+		}
 	}
 	if got.Decided[item.TargetPath] != domain.DecisionSkip {
 		t.Errorf("decision = %q, want skip", got.Decided[item.TargetPath])
@@ -285,46 +284,6 @@ func TestAccountWorkflowUpdateItems_AdmitsExtra_KeepsScriptItem(t *testing.T) {
 
 	if len(got.Items) != 1 || got.Items[0].Action != domain.ActionUpdate {
 		t.Errorf("items = %+v, want the script item kept as planned", got.Items)
-	}
-}
-
-func TestNoteWorkflowUpdateSkips_SkippedItemGetsItsSkipReasonAppended(t *testing.T) {
-	item := acctAgentItem("foreign-agent", domain.ActionConflict)
-	item.SkipReason = "not deployed: test reason"
-	items := []domain.PlanItem{item}
-
-	acctNote(t, items, map[string]domain.ConflictDecision{item.TargetPath: domain.DecisionSkip})
-
-	got := items[0].Reasons
-	if len(got) != 2 || got[0] != "planner reason" || got[1] != "not deployed: test reason" {
-		t.Errorf("reasons = %q, want the planner reason followed by the skip reason", got)
-	}
-}
-
-func TestNoteWorkflowUpdateSkips_OverwriteAndBackupDecisionsAddNoReason(t *testing.T) {
-	for _, decision := range []domain.ConflictDecision{domain.DecisionOverwrite, domain.DecisionBackupThenOverwrite} {
-		t.Run(string(decision), func(t *testing.T) {
-			item := acctAgentItem("foreign-agent", domain.ActionConflict)
-			item.SkipReason = "not deployed: test reason"
-			items := []domain.PlanItem{item}
-
-			acctNote(t, items, map[string]domain.ConflictDecision{item.TargetPath: decision})
-
-			if len(items[0].Reasons) != 1 {
-				t.Errorf("reasons = %q, want only the planner reason: the agent is written", items[0].Reasons)
-			}
-		})
-	}
-}
-
-func TestNoteWorkflowUpdateSkips_ItemWithoutSkipReasonIsNotChanged(t *testing.T) {
-	item := acctAgentItem(acctOrch, domain.ActionConflict)
-	items := []domain.PlanItem{item}
-
-	acctNote(t, items, map[string]domain.ConflictDecision{item.TargetPath: domain.DecisionSkip})
-
-	if len(items[0].Reasons) != 1 || items[0].Reasons[0] != "planner reason" {
-		t.Errorf("reasons = %q, want unchanged", items[0].Reasons)
 	}
 }
 

@@ -9,8 +9,6 @@ package app
 // that idMatchEvidence corroborates (id alone never identifies a MOSAIC deployment).
 
 import (
-	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,11 +16,6 @@ import (
 	"mosaic-common/agentfields"
 	"mosaic-deploy/internal/domain"
 )
-
-// ErrAmbiguousDeployedID reports two or more deployed files declaring the same agent id.
-// The wrapping error names the id and every colliding path. The run must not silently pick
-// one; it must surface the collision and leave the workspace unchanged.
-var ErrAmbiguousDeployedID = errors.New("two deployed files declare the same agent id")
 
 // DeployedAgentEntry is one deployed file the workspace scan matched to a numeric id.
 type DeployedAgentEntry struct {
@@ -43,7 +36,8 @@ type DeployedAgentIndex map[string][]DeployedAgentEntry
 // Lookup returns the entries for id, in walk order.
 //   - Zero entries: the agent is not deployed in this workspace.
 //   - One entry:    the agent is deployed at entries[0].TargetPath.
-//   - Two or more:  the workspace is ambiguous for this id; the caller must report ErrAmbiguousDeployedID.
+//   - Two or more:  the workspace may be ambiguous for this id; resolveDeployedPath reports the
+//     corroborated ones and the run skips the agent instead of picking one.
 func (i DeployedAgentIndex) Lookup(id string) []DeployedAgentEntry {
 	return i[id]
 }
@@ -161,16 +155,17 @@ func buildDeployedAgentIndex(workspace, agentsDir string, src *domain.HarnessDes
 //  1. If agent has a non-empty NumericID, the entries of index.Lookup(id) are narrowed to the
 //     ones ev corroborates (deploy stamp or manifest evidence); a file carrying the id without
 //     that evidence is foreign and is neither resolved nor counted for ambiguity:
-//     - exactly one corroborated entry → return that entry's TargetPath and nil error.
+//     - exactly one corroborated entry → return that entry's TargetPath and nil.
 //     - zero                           → return "", nil (agent is not deployed; no name-based fallback).
-//     - two or more                    → return "", ErrAmbiguousDeployedID (never pick silently).
+//     - two or more                    → return "" and every such entry's TargetPath in index
+//     order (the id is ambiguous; no file is picked). The caller skips the agent.
 //
 //  2. If agent has an empty NumericID (orchestrator, utility, third-party), fallbackPath is
 //     returned unconditionally. The harness-computed path is authoritative for these agents.
 //
 // Writing a new file always uses the harness-computed TargetPath; ID matching governs
-// finding an existing artifact, never placement.
-func resolveDeployedPath(agent domain.Agent, index DeployedAgentIndex, ev idMatchEvidence, fallbackPath string) (string, error) {
+// finding an existing artifact, never placement. It never returns an error.
+func resolveDeployedPath(agent domain.Agent, index DeployedAgentIndex, ev idMatchEvidence, fallbackPath string) (path string, ambiguous []string) {
 	if agent.NumericID == "" {
 		// No numeric id — use the harness-computed fallback path unconditionally.
 		return fallbackPath, nil
@@ -184,11 +179,11 @@ func resolveDeployedPath(agent domain.Agent, index DeployedAgentIndex, ev idMatc
 	case 1:
 		return entries[0].TargetPath, nil
 	default:
-		// Ambiguous — two or more deployed files declare this id.
-		paths := make([]string, len(entries))
+		// Ambiguous: no file is picked; every corroborated path is reported.
+		ambiguous = make([]string, len(entries))
 		for i, e := range entries {
-			paths[i] = e.TargetPath
+			ambiguous[i] = e.TargetPath
 		}
-		return "", fmt.Errorf("agent id %q: %w (paths: %v)", agent.NumericID, ErrAmbiguousDeployedID, paths)
+		return "", ambiguous
 	}
 }

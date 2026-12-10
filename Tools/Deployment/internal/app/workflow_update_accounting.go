@@ -9,9 +9,9 @@ import "mosaic-deploy/internal/domain"
 const (
 	workflowKeptReason = "already deployed; workflow update leaves it as it is"
 
-	workflowForeignSkipReason = "not deployed: the file at the target path carries this agent's id but was not written by MOSAIC, and the user chose to skip it"
-
-	workflowUnreadableSkipReason = "not deployed: the existing file at the target path could not be read/parsed"
+	// workflowUnreadableSkipCause is the cause of the skip Deploy decides for a required agent
+	// whose file it cannot read.
+	workflowUnreadableSkipCause = "Deploy skipped it without asking because it cannot update a file it cannot read"
 )
 
 // workflowUpdateAdmission carries what accountWorkflowUpdateItems needs to account for the
@@ -35,9 +35,10 @@ type workflowUpdateAccount struct {
 // preserved. Pure.
 //
 // Admitted items (orchestrator, script, creates of new agents and skills) pass through. A
-// required agent whose same-name file is of unknown origin goes to the conflict prompt; one
-// whose file cannot be read is skipped without a question; any other required agent is kept as
-// an unchanged item that is never written. Everything else is dropped.
+// required agent whose same-name file is of unknown origin goes to the conflict prompt, which
+// composes its skip reason; one whose file cannot be read is skipped without a question and
+// carries its reason; any other required agent is kept as an unchanged item that is never
+// written. Everything else is dropped.
 func accountWorkflowUpdateItems(items []domain.PlanItem, in workflowUpdateAdmission) workflowUpdateAccount {
 	out := workflowUpdateAccount{Decided: map[string]domain.ConflictDecision{}}
 	for _, item := range items {
@@ -46,15 +47,11 @@ func accountWorkflowUpdateItems(items []domain.PlanItem, in workflowUpdateAdmiss
 		conflict := item.Action == domain.ActionConflict
 		switch {
 		case required && conflict && state.Foreign:
-			item.SkipReason = workflowForeignSkipReason
 			out.Items = append(out.Items, item)
 		case admittedAsIs(item, in):
 			out.Items = append(out.Items, item)
 		case required && conflict && state.ParseFailed:
-			item.SkipReason = workflowUnreadableSkipReason
-			if state.ParseProblem != "" {
-				item.SkipReason += ": " + state.ParseProblem
-			}
+			item.SkipReason = skipProblem(state) + "; " + workflowUnreadableSkipCause
 			out.Decided[item.TargetPath] = domain.DecisionSkip
 			out.Items = append(out.Items, item)
 		case required:
@@ -98,17 +95,6 @@ func isKeptWorkflowItem(item domain.PlanItem) bool {
 	return item.Action == domain.ActionUnchanged && len(item.Reasons) == 1 && item.Reasons[0] == workflowKeptReason
 }
 
-// noteWorkflowUpdateSkips adds the SkipReason of every item whose decision in conflicts is
-// DecisionSkip to the item's Reasons. Mutates items in place; nothing else changes.
-func noteWorkflowUpdateSkips(items []domain.PlanItem, conflicts map[string]domain.ConflictDecision) {
-	for i := range items {
-		item := &items[i]
-		if item.SkipReason != "" && conflicts[item.TargetPath] == domain.DecisionSkip {
-			item.AddReason(item.SkipReason)
-		}
-	}
-}
-
 // requiredAgentKeys returns the keys of the non-orchestrator agents of the resolved set.
 func requiredAgentKeys(agents []domain.Agent) map[string]bool {
 	keys := make(map[string]bool, len(agents))
@@ -118,13 +104,4 @@ func requiredAgentKeys(agents []domain.Agent) map[string]bool {
 		}
 	}
 	return keys
-}
-
-// workflowSkipGapDetail is the "Skipped files" detail of a skipped item: its SkipReason when
-// it has one, else the local-modification text.
-func workflowSkipGapDetail(item domain.PlanItem) string {
-	if item.SkipReason != "" {
-		return item.SkipReason
-	}
-	return "file was locally modified and the user chose to skip it"
 }

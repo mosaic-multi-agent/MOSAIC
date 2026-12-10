@@ -210,10 +210,7 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 	}
 
 	idEvidence := newIDMatchEvidence(reconciled, module.Ref().ID)
-	deployedState, err := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, seed, deployedAgentIndex, idEvidence, probeAgentByKey, nil, module.Descriptor())
-	if err != nil {
-		return domain.RunSummary{}, err
-	}
+	deployedState, ambiguous := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, seed, deployedAgentIndex, idEvidence, probeAgentByKey, nil, module.Descriptor())
 	s.logProbeDecodeNotices(deployedState)
 	legacyAgentPaths := applyRecordedLegacyAgents(workspace, module, snap, plannedPaths, deployedState)
 
@@ -313,46 +310,18 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 	p.Registrations = nil
 	migrateLegacyGhcpAgents(&p, snap)
 	reconciled.attachTo(&p)
+	skipAmbiguousAgents(&p, ambiguous, account.Decided)
 
 	// Forward plan gaps to the todo collector before conflict handling.
 	for _, g := range p.Gaps {
 		s.deps.Todo.AddGap(g)
 	}
 
-	// Conflict handling for the orchestrator file: same decision options and backup behaviour
-	// as the existing update flow. A skip decision records a GapSkippedFile gap.
-	conflicts := account.Decided
-	var latchedDecision domain.ConflictDecision
-	applyToAllLatch := false
-	for _, item := range p.Items {
-		if item.Action != domain.ActionConflict {
-			continue
-		}
-		var decision domain.ConflictDecision
-		if preset, ok := conflicts[item.TargetPath]; ok {
-			decision = preset
-		} else if req.ConflictDefault != "" {
-			decision = req.ConflictDefault
-		} else if applyToAllLatch {
-			decision = latchedDecision
-		} else {
-			var setLatch bool
-			decision, setLatch = s.askLocalModification(ctx, item)
-			if setLatch {
-				applyToAllLatch = true
-				latchedDecision = decision
-			}
-		}
-		conflicts[item.TargetPath] = decision
-		if decision == domain.DecisionSkip {
-			s.deps.Todo.AddGap(domain.Gap{
-				Kind:    domain.GapSkippedFile,
-				Subject: item.Ref.Key,
-				Detail:  workflowSkipGapDetail(item),
-			})
-		}
-	}
-	noteWorkflowUpdateSkips(p.Items, conflicts)
+	// Conflict handling: same decision options and backup behaviour as the existing update
+	// flow; decisions pre-set by the accounting win. A skip records its reason.
+	conflicts := s.decideConflicts(ctx, p.Items, conflictDecisionInput{
+		Preset: account.Decided, Default: req.ConflictDefault, DryRun: req.DryRun, States: deployedState,
+	})
 
 	report := s.conflictReportFor(module.Ref().ID, workflowIDs, unionPreserveOrder(unionPreserveOrder(orchState.Workflows.IDs(), script.state.Workflows.IDs()), s.deployedWorkflowIDs(module, workspace, scope, false)), req.AutoConfirmPlan)
 	// Review is always shown; AutoConfirmPlan only controls whether a decline/cancel aborts the run.

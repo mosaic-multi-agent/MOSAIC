@@ -229,10 +229,7 @@ func deployAgents(ctx context.Context, s *service, req DeployAgentsRequest) (dom
 		return domain.RunSummary{}, pathErr
 	}
 	idEvidence := newIDMatchEvidence(reconciled, module.Ref().ID)
-	deployedState, err := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, orch.seedStates(), deployedAgentIndex, idEvidence, probeAgentByKey, nil, module.Descriptor())
-	if err != nil {
-		return domain.RunSummary{}, err
-	}
+	deployedState, ambiguous := probeDeployedStateWithIndex(workspace, plannedPaths, module.Descriptor().Frontmatter.ModelKey, orch.seedStates(), deployedAgentIndex, idEvidence, probeAgentByKey, nil, module.Descriptor())
 	s.logProbeDecodeNotices(deployedState)
 	legacyAgentPaths := applyRecordedLegacyAgents(workspace, module, snap, plannedPaths, deployedState)
 	askAgents, migratingAgents := splitMigratingAgents(nonInfraProbeAgents, plannedPaths, legacyAgentPaths)
@@ -332,39 +329,20 @@ func deployAgents(ctx context.Context, s *service, req DeployAgentsRequest) (dom
 	if err != nil {
 		return domain.RunSummary{}, err
 	}
-	for _, g := range p.Gaps {
-		s.deps.Todo.AddGap(g)
-	}
 	orch.annotate(p.Items)
 	migrateLegacyGhcpAgents(&p, snap)
 	reconciled.attachTo(&p)
+	preset := map[string]domain.ConflictDecision{}
+	skipAmbiguousAgents(&p, ambiguous, preset)
+	for _, g := range p.Gaps {
+		s.deps.Todo.AddGap(g)
+	}
 
-	conflicts := map[string]domain.ConflictDecision{}
-	var latchedDecision domain.ConflictDecision
-	applyToAllLatch := false
+	conflicts := s.decideConflicts(ctx, p.Items, conflictDecisionInput{
+		Preset: preset, Default: req.ConflictDefault, DryRun: req.DryRun, States: deployedState,
+	})
 	for _, item := range p.Items {
-		if item.Action != domain.ActionConflict {
-			continue
-		}
-		var decision domain.ConflictDecision
-		if req.ConflictDefault != "" {
-			decision = req.ConflictDefault
-		} else if applyToAllLatch {
-			decision = latchedDecision
-		} else {
-			var setLatch bool
-			decision, setLatch = s.askLocalModification(ctx, item)
-			if setLatch {
-				applyToAllLatch = true
-				latchedDecision = decision
-			}
-		}
-		conflicts[item.TargetPath] = decision
-		if decision == domain.DecisionSkip {
-			s.deps.Todo.AddGap(domain.Gap{
-				Kind: domain.GapSkippedFile, Subject: item.Ref.Key,
-				Detail: "file was locally modified and the user chose to skip it",
-			})
+		if item.Action == domain.ActionConflict && conflicts[item.TargetPath] == domain.DecisionSkip {
 			if gap, ok := orch.skipGap(item); ok {
 				s.deps.Todo.AddGap(gap)
 			}

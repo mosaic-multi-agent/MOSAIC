@@ -1,6 +1,6 @@
 # Claude Code — Issue Index
 
-> Last updated: 2026-10-25 (run 20)
+> Last updated: 2026-12-09 (run 21, targeted: subagent skill availability; header count, version (latest now v2.1.340) and Quick Summary not refreshed this pass)
 > Latest platform version: v2.1.310 (released 2026-10-23)
 
 ## Active Issues (87)
@@ -94,6 +94,8 @@
 | CC-109 | Windows: `TaskStop` kills only the shell wrapper, not the process tree; children keep running while "Successfully stopped" is returned | Bug | Confirmed | HIGH | Yes | No | Unevaluated |
 | CC-110 | `Monitor` tool: `persistent` removed in 2.1.268, every watch capped at 30 min (schema still allows 1h); re-arm loses events | Limitation | Confirmed | MEDIUM | Yes | No | Unevaluated |
 | CC-111 | Hook payload identity gaps: compaction hooks lack `agent_id` for subagents; `SubagentStop` fires for internal summarizer calls with phantom transcript paths | Bug | Confirmed | MEDIUM | Yes | No | Unevaluated |
+| CC-112 | Custom subagent with explicit `tools:` allowlist lacking `Skill` cannot invoke skills (by design); skill listing may still be injected | Limitation | Confirmed | MEDIUM | Yes | No | Unevaluated |
+| CC-113 | Subagent skills: `skills:` preload is body-only and not re-attached after subagent compaction; invoked skills lost after background wake | Bug | Unverified | MEDIUM | Partial | No | Unevaluated |
 
 ## Resolved / Retired Issues (6)
 

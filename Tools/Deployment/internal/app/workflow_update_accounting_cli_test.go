@@ -7,8 +7,8 @@ package app_test
 // Verified behaviours:
 //   - Exit code 2 (completed with skips) exactly when an agent is not deployed; 0 for runs
 //     with only created and kept agents. Dry runs follow the same rule.
-//   - The dry-run report lists the agent as create, unchanged (kept) or conflict with a
-//     "not deployed" reason line.
+//   - The dry-run report lists the agent as create, unchanged (kept) or conflict with a reason
+//     line naming what is wrong with the file.
 //   - The JSON document lists the agent's record as created, unchanged or skipped; only a
 //     skipped record carries a Reason.
 
@@ -74,8 +74,8 @@ func TestWorkflowsCommand_DryRunReportListsCreatedKeptAndNotDeployedAgents(t *te
 	}{
 		{"created", "  create ", ""},
 		{"kept", "  unchanged ", "already deployed"},
-		{"unreadable", "  locally-modified ", "not deployed"},
-		{"foreign-skipped", "  locally-modified ", "not deployed"},
+		{"unreadable", "  locally-modified ", "could not be read"},
+		{"foreign-skipped", "  locally-modified ", "not written by MOSAIC"},
 	}
 	for _, c := range cases {
 		t.Run(c.scenario, func(t *testing.T) {
@@ -163,8 +163,8 @@ func TestWorkflowsCommand_JsonListsTheAgentRecordAndOnlySkippedRecordsCarryAReas
 					t.Errorf("Taken = %v, want %s", rec["Taken"], c.taken)
 				}
 				reason, has := rec["Reason"].(string)
-				if has != c.reason || (c.reason && !strings.Contains(reason, "not deployed")) {
-					t.Errorf("Reason = %q (present %v), want present=%v and a 'not deployed' text", reason, has, c.reason)
+				if has != c.reason || (c.reason && !strings.Contains(reason, sc.problem)) {
+					t.Errorf("Reason = %q (present %v), want present=%v and a text naming %q", reason, has, c.reason, sc.problem)
 				}
 			})
 		}

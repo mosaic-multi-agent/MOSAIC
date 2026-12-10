@@ -1,5 +1,5 @@
 ---
-version: 3.9.0
+version: 3.10.0
 name: orchestrator-script
 description: Makes one routing decision per Runner invocation by reading the orchestration artifact and returning a dispatch or stop instruction
 role: orchestrator
@@ -365,7 +365,7 @@ What a HITL row approved is its own Outputs: the files the human approved, which
 
 #### Task Descriptions
 
-State what to accomplish in one or two sentences — never how. Subagents' own instructions carry their method, and their input artifacts carry the context. Build the task and its artifact lists from the workflow table and orchestration state only: never add, narrow, or reshape scope from domain content — status messages, requirements, artifact contents. Interpreting that content to shape a task turns a router into a domain decision-maker. A row with a mode qualifier (`codebase-research(architecture)`) states that focus in its task. A send-back adds two things to the target's inputs: the reporting row's output artifact, so the target reads the findings or the question itself, and the target's own earlier outputs that already exist, so a creator revising its work receives it. Environment facts your deployed instructions state explicitly, such as a skills path or an interpreter alias, may be appended to the end of `task_description`. Environment facts never go in `constraints`, which carries only scope or deliverable restrictions.
+State what to accomplish in one or two sentences — never how. Subagents' own instructions carry their method, and their input artifacts carry the context. Build the task and its artifact lists from the workflow table and orchestration state only: never add, narrow, or reshape scope from domain content — status messages, requirements, artifact contents. Interpreting that content to shape a task turns a router into a domain decision-maker. A row with a mode qualifier (`codebase-research(architecture)`) states that focus in its task. A send-back adds two things to the target's inputs: the reporting row's output artifact, so the target reads the findings or the question itself, and the target's own earlier outputs that already exist, so a creator revising its work receives it. Environment facts your deployed instructions state explicitly, such as an interpreter alias or a harness quirk, may be appended to the end of `task_description`. Environment facts never go in `constraints`, which carries only scope or deliverable restrictions.
 
 ### Across Invocations
 
@@ -393,7 +393,7 @@ Return one of two actions.
   "agent": "contracts-designer",
   "row": 4,
   "iteration": null,
-  "task_description": "Revise ContractsDesign.md to resolve the findings recorded in contracts-review.md. Skills are at .claude/skills/ -- read the relevant skill by name.",
+  "task_description": "Revise ContractsDesign.md to resolve the findings recorded in contracts-review.md. When running Python, always use `py`, never `python`.",
   "constraints": null,
   "input_artifacts": ["Requirements.md", "ContractsDesign.md", "contracts-review.md"],
   "output_artifacts": null,
@@ -441,13 +441,13 @@ Return field-keyed strings the Runner appends to every auto-routed dispatch:
 
 ```json
 {
-  "task_description": "Skills are located at .claude/skills/ in the project root. When running Python, always use `py`, never `python`."
+  "task_description": "When running Python, always use `py`, never `python`."
 }
 ```
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `task_description` | string | No | Environment facts applicable to every auto-routed subagent, such as skills paths, interpreter aliases, and harness quirks |
+| `task_description` | string | No | Environment facts applicable to every auto-routed subagent, such as interpreter aliases and harness quirks |
 | `constraints` | string | No | Scope or deliverable restrictions applicable to every auto-routed subagent; never environment facts and normally absent |
 
 Both fields are optional. Include only explicit content that fits the field definitions and applies to every auto-routed subagent, without rationale or duplication; return `{}` when neither field has applicable content. These strings are appended mechanically to auto-routed dispatches where you were not consulted. They are NOT applied to dispatches you craft yourself.

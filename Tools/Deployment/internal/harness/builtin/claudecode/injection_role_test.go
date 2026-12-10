@@ -53,11 +53,11 @@ func TestInjection_OrchestratorRole_NonOrchestratorKey_ServesOrchestratorRegion(
 		t.Errorf("orchestrator-role HarnessConstraints = %q (ok=%v), want the same shared content as a subagent %q",
 			orchShared, orchSharedOK, subagentContent)
 	}
-	// The orchestrator region carries the skills-path instruction that distinguishes
+	// The orchestrator region carries the HITL security-warning exception that distinguishes
 	// orchestrator content from shared content for Claude Code.
-	if !strings.Contains(orchContent, ".claude/skills/ in the workspace root") {
-		t.Errorf("orchestrator-role OrchestratorHarnessConstraints content is missing the skills-path instruction\n"+
-			"got:  %q\nwant: content containing \".claude/skills/ in the workspace root\"", orchContent)
+	if !strings.Contains(orchContent, "falsely reported user approval") {
+		t.Errorf("orchestrator-role OrchestratorHarnessConstraints content is missing the HITL security-warning exception\n"+
+			"got:  %q\nwant: content containing \"falsely reported user approval\"", orchContent)
 	}
 	// A subagent gets no orchestrator region.
 	if _, ok := mod.Injection(domain.InjectionRequest{Name: "OrchestratorHarnessConstraints", AgentKey: "some-subagent"}); ok {
@@ -80,9 +80,9 @@ func TestInjection_OrchestratorRole_WithOrchestratorKey_StillServesOrchestratorR
 		t.Fatal("Injection(OrchestratorHarnessConstraints, orchestrator, RoleOrchestrator) returned ok=false; " +
 			"orchestrator must receive its region")
 	}
-	if !strings.Contains(content, ".claude/skills/ in the workspace root") {
-		t.Errorf("Injection(OrchestratorHarnessConstraints, orchestrator, RoleOrchestrator) missing skills-path instruction\n"+
-			"got: %q\nwant: content containing \".claude/skills/ in the workspace root\"", content)
+	if !strings.Contains(content, "falsely reported user approval") {
+		t.Errorf("Injection(OrchestratorHarnessConstraints, orchestrator, RoleOrchestrator) missing HITL security-warning exception\n"+
+			"got: %q\nwant: content containing \"falsely reported user approval\"", content)
 	}
 }
 
