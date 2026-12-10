@@ -2,7 +2,7 @@
 version: "2.0"
 name: "Workflow Build Workflow"
 description: "Design a new or changed MOSAIC workflow from a challenged requirements dialogue, and create or modify every subagent it needs, each through its own create-review loop."
-hint: "The polished, higher-cost alternative to the workflow-creator and subagent-creator utility sessions: your time goes into the requirements dialogue, brainstorming with the designer and the design approval, and the review loops run without you. A design change made while agents are built comes back to you for approval before it is built. Reads the standard from a MOSAIC repository and writes into the target catalog Requirements.md names (MOSAIC's own catalog by default). For a quick change, the utility sessions are cheaper."
+hint: "Experimental: The polished, higher-cost alternative to the workflow-creator and subagent-creator utility sessions: your time goes into the requirements dialogue, brainstorming with the designer and the design approval, and the review loops run without you. Reads the standard from a MOSAIC repository and writes into the target catalog Requirements.md names (MOSAIC's own catalog by default). For a quick change, the utility standalone agent is cheaper."
 author: MOSAIC
 id: workflow-build
 referenced_agents:

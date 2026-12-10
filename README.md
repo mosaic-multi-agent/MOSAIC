@@ -52,7 +52,7 @@ Workflows are plain markdown tables, not code, not YAML pipelines, not visual no
 | PLANNING | planner-tdd-soft | plan-review | — | Approve | Research.md, Requirements.md | Plan.md, PlanDetails.md |
 | PLANNING | plan-review | contracts-designer | planner-tdd-soft | Autonomous | Plan.md, PlanDetails.md | plan-review.md |
 
-Full transparency — any human can read the routing, understand what happens when, and modify it. Creating a new workflow or adjusting an existing one means editing a markdown table, not writing code or learning a DSL. This trades some machine-friendliness for complete human accessibility, and MOSAIC compensates with validation tooling and a workflow-creator agent that helps with the design.
+Full transparency — any human can read the routing, understand what happens when, and modify it. Creating a new workflow or adjusting an existing one means editing a markdown table, not writing code or learning a DSL. This trades some machine-friendliness for complete human accessibility, and MOSAIC compensates with validation tooling, a workflow-creator agent that helps with the design, and a `workflow-build` workflow that designs a workflow and builds its subagents through review loops.
 
 ---
 

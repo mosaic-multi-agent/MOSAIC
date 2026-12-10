@@ -2,7 +2,7 @@
 version: "2.0"
 name: "Workflow Audit Workflow"
 description: "Audit an existing workflow in MOSAIC's catalog or another target catalog, and every subagent it routes to, against MOSAIC's standard and, where supplied, its past runs, and turn the reviewed, human-approved findings into a Requirements.md for a workflow-build run."
-hint: "The read-only audit half of an audit-and-fix pair: you start workflow-build by hand with the Requirements.md it writes. Reads the standard from a MOSAIC repository and audits a workflow in the target catalog you name (MOSAIC's own catalog by default), judging each agent in the conformance mode its catalog has. Needs no file to start; the first agent asks you for everything. Costs one plan review per planning round, and one audit-and-review loop per subagent or group of related subagents, plus one for the workflow file."
+hint: "Experimental: The read-only audit half of an audit-and-fix pair: you start workflow-build by hand with the Requirements.md it writes. Reads the standard from a MOSAIC repository and audits a workflow in the target catalog you name (MOSAIC's own catalog by default), judging each agent in the conformance mode its catalog has. Needs no file to start; the first agent asks you for everything."
 author: MOSAIC
 id: workflow-audit
 referenced_agents:
