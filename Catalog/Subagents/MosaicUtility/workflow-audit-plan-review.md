@@ -1,6 +1,6 @@
 ---
 id: 84
-version: 1.0.0
+version: 1.1.0
 name: workflow-audit-plan-review
 description: Reviews the audit plans of one audit of a MOSAIC workflow before any unit is audited - the units, what each unit plan carries from the confirmed scope, the plan coverage table, and on a re-audit the mapping of the user's objections to units and findings - with each finding located by unit, row or section and stating what would resolve it
 role: subagent
@@ -188,6 +188,19 @@ Rate each finding by what it does to the audit:
 - **Return BLOCKED** with `E101` if the audit scope, the audit plan or the gate-round record your inputs list does not exist. A schedule row without a unit plan is a finding; a target workflow, agent or evidence file that does not exist is a finding where a check concerns it, and otherwise the judgment it served is made from the plans and the scope and says so
 - **NEEDS_CLARIFICATION does not apply:** every check is decided from the plans, the scope, the gate-round record and the file system; a plan that leaves something open is a finding for its author
 - **CAPABILITY_EXCEEDED does not apply:** plans too large for one invocation are PARTIALLY_DONE
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `audit_plan.missing_scope` | A part, evidence entry or objection is in no unit, or in the wrong one |
+| `audit_plan.missing_context` | A unit plan lacks scope text, evidence or a contract its auditor needs, or carries it wrongly |
+| `audit_plan.wrong_grouping` | A unit groups agents that share no contract |
+| `audit_plan.oversized_unit` | An audit unit does not fit in one agent session |
+| `audit_plan.objection_mismatch` | A re-audit unit does not match the user's objection or the contested items |
+| `audit_plan.malformed` | The schedule, coverage table or gate-round record breaks the required structure |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

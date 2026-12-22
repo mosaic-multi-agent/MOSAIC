@@ -1,6 +1,6 @@
 ---
 id: 71
-version: 2.0.0
+version: 2.1.0
 name: workflow-requirements-review
 description: Reviews requirements for a new or changed MOSAIC workflow for open user decisions, contradictions, seed items left neither decided nor marked non-binding, overlap claims that fail against the target catalog's or MOSAIC's registries, needs the workflow format cannot express, and project detail posing as workflow shape, before design starts
 role: subagent
@@ -180,6 +180,21 @@ Raise the result one level, at most to CRITICAL, when the damage would go unnoti
 - **Return SUCCESS** if the review has no findings or every finding's severity is marked `Requires Rework: No` in the SeverityThresholds table
 - **Return PARTIALLY_DONE** if stopping mid-review; the review holds the findings so far and lists the checks not yet run
 - **Return BLOCKED** with `E101` if the requirements artifact does not exist, or `E502` if the requirements, or the format document the MOSAIC root holds, cannot be read. A missing or wrong MOSAIC root, and a missing, wrong or unreadable target catalog, is a finding, not a blocker
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.missing_decision` | A choice only the user can make is not recorded |
+| `requirements.missing_fact` | A fact only the user can supply is not recorded, for example the MOSAIC root or the target catalog |
+| `requirements.contradiction` | Requirements contradict each other |
+| `requirements.not_expressible` | A requirement cannot be written in the workflow format |
+| `requirements.catalog_mismatch` | An overlap claim, or a workflow or agent the requirements name, does not match the catalogs |
+| `requirements.project_detail` | Project-specific detail is written as a workflow requirement |
+| `standard.unusable` | A standard document contradicts itself or another, or lacks what the work needs from it |
+| `environment.unavailable` | A tool, service, credential or live system the work needs is not available, for example a skill |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

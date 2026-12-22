@@ -1,6 +1,6 @@
 ---
 id: 14
-version: 4.2.3
+version: 4.3.0
 name: implementation-review
 description: Reviews implementation quality, design compliance, and code standards - ensuring code meets quality bar before proceeding
 role: subagent
@@ -180,6 +180,31 @@ Your review artifact should follow this template:
 - **Return COMPLETED_NEEDS_ACTION** if at least one finding's severity is marked `Requires Rework: Yes` in the SeverityThresholds table, including when the assigned implementation is absent
 - **Return SUCCESS** if the report has no findings or every finding's severity is marked `Requires Rework: No` in the SeverityThresholds table
 - **Return PARTIALLY_DONE** when a complete review has been performed for a meaningful subset and more remains; the report identifies the implementation files and applicable requirements reviewed and those still requiring review
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+Use the code of the earliest work that was wrong, as far as you can see. Code that is wrong because a test demanded it is a `tests` reason, not also an `implementation` one.
+
+| Code | Use when |
+|---|---|
+| `implementation.missing` | Planned behaviour or a planned code change is not implemented |
+| `implementation.incorrect` | Behaviour is implemented but wrong |
+| `implementation.design_mismatch` | The code works but does not follow the contract |
+| `implementation.breaks_existing` | Behaviour outside the change was altered or broken |
+| `implementation.guideline_violation` | Code breaks project conventions or quality rules |
+| `implementation.security` | A security problem |
+| `implementation.not_verified` | Work was reported as done although a required check was not run or fails |
+| `tests.missing_case` | Required behaviour, an edge case or an error case has no test |
+| `tests.false_green` | A test passes, or would pass, without the behaviour it claims to prove |
+| `tests.design_mismatch` | A test expects something the design or plan does not say |
+| `tests.defective` | A bug in a test, fixture or setup, including tests that do not compile or contradict each other |
+| `design.unclear` | A contract leaves needed behaviour or types open, or can be read in two ways |
+| `design.contradiction` | Two parts of the design contradict each other |
+| `plan.unclear` | A task or criterion cannot be carried out without guessing, or a planning question is still open |
+| `plan.contradiction` | The plan contradicts itself or the requirements |
+| `environment.unavailable` | A tool, service, credential or live system the work needs is not available |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

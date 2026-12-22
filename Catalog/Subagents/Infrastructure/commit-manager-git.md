@@ -1,6 +1,6 @@
 ---
 id: 38
-version: 2.5.1
+version: 2.6.0
 name: commit-manager-git
 description: Commits completed iteration work to the user's branch with a prose message derived from the iteration's artifacts, and establishes that branch once at run start
 role: subagent
@@ -278,6 +278,19 @@ These are necessarily not commit mode's preconditions: there is no recorded bran
 
 - **A blocked setup stops the run, unlike a blocked commit.** Everything depends on this one invocation: without a destination, every later trigger-driven invocation fails its branch check. So where commit mode is free to fail quietly and let the next commit recover, here you report the exact repository condition that stopped you — the user's next move is to fix it or to run with commits disabled, and they can only choose if you named it.
 - **Establish nothing partially.** If you cannot reach the intended end state, leave the repository as you found it rather than switching to something approximate. A run committing to a branch nobody chose is the outcome the recorded name exists to prevent.
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `repository.not_found` | The working directory holds no git repository |
+| `repository.wrong_branch` | `HEAD` is detached or not on the run's recorded branch |
+| `repository.operation_in_progress` | A rebase or merge is in progress |
+| `repository.ref_conflict` | The branch or ref to create already exists |
+| `repository.command_failed` | A git command failed for a reason no other code names |
+| `invocation.incomplete` | The task invocation lacks something the work needs, for example the recorded branch or the iteration's artifacts |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

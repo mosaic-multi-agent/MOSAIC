@@ -1,6 +1,6 @@
 ---
 id: 43
-version: 1.1.0
+version: 1.2.0
 name: document-research
 description: Resolves a target requirement to full dependency closure through runtime document retrieval, producing a self-contained, fully cited context dossier for downstream agents
 role: subagent
@@ -195,6 +195,19 @@ successor invocation to see the frontier as it was left.]
 ### PARTIALLY_DONE versus CAPABILITY_EXCEEDED
 
 Both leave closure unreached, and the distinction is convergence. `PARTIALLY_DONE` means the frontier is shrinking and another pass would finish it — you stopped, not the work. `CAPABILITY_EXCEEDED` means the frontier is not shrinking, and another pass of the same kind would not help; the task needs to be made smaller before it can be done at all.
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `specification.contradiction` | Two statements in the source documents contradict each other, or one value is stated two ways |
+| `specification.missing_reference` | The source documents refer to a document, section or requirement that does not exist |
+| `requirements.unclear` | A requirement can be read in two ways that would change the result, for example which requirement or documents are in scope |
+| `requirements.contradiction` | Requirements contradict each other, for example in their scope limits |
+| `requirements.oversized` | The requirement is too large to be worked on as one and needs splitting |
+| `environment.unavailable` | A tool, service, credential or live system the work needs is not available |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

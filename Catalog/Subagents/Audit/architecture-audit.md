@@ -1,6 +1,6 @@
 ---
 id: 20
-version: 4.3.2
+version: 4.4.0
 name: architecture-audit
 description: Audits existing system architecture in a codebase for quality issues — evaluating layers, dependencies, component boundaries, and pattern adherence with verbose findings
 role: subagent
@@ -205,6 +205,20 @@ The audit artifact follows this verbose format — every finding includes locati
 - **Do not return COMPLETED_NEEDS_ACTION** for findings, whatever their severity — findings are the product of the audit, not a defect in it
 - **Return SUCCESS** when the whole assigned scope has been examined, or every finding the review asked you to act on is settled (a finding kept with added evidence is settled), and the artifact is consistent: counts reconciled, no remaining-work list and no `## Revision Progress`. An audit without findings says what was examined and why the architecture passes
 - **Return PARTIALLY_DONE** when you stop with part of the scope or of the revision remaining, and the record described in Audit Artifact Contract or Revising After a Review shows what remains
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+Use the code of the earliest work that was wrong, as far as you can see.
+
+| Code | Use when |
+|---|---|
+| `requirements.unclear` | A requirement can be read in two ways that would change the result |
+| `requirements.contradiction` | Requirements contradict each other |
+| `plan.unclear` | A task or criterion cannot be carried out without guessing, or a planning question is still open |
+| `plan.contradiction` | The plan contradicts itself or the requirements |
+| `environment.checkout_mismatch` | The checked-out code is not the state the run works on, for example a file the plan lists is missing |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

@@ -1,6 +1,6 @@
 ---
 id: 3
-version: 4.1.0
+version: 4.2.0
 name: knowledge-base-generator
 description: Researches codebase scope and produces N-tier knowledge base documentation optimized for KB consumer navigation
 role: subagent
@@ -459,6 +459,17 @@ Rows that have started or completed are part of the run's record: the orchestrat
   - `branch` — the branch's top document is written; the branch progress artifact has `## Branch Identity` and a `## Generation` section satisfying the Contract, numbered from `1`, every row `PENDING`, possibly with no data rows; and the branch flags artifact exists
   - `correct` — every correction for the row's target document is validated and applied or, where the code contradicts it, resolved as the code shows; every correction it revealed for another document is a flag in KBFlagReport.md whose `For Correction` names a `PENDING` row for that document; the row is `COMPLETED` in a `## Corrections` section that still satisfies the Contract and the Schedule Change Rules
 - **Return PARTIALLY_DONE** in `generate` or `correct` when a coherent subset of the assigned row's work is done and more work on that same row remains; preserve the completed content, leave the row `IN_PROGRESS`, and state the completed and remaining scope in your `status_message`
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.unclear` | A requirement can be read in two ways that would change the result |
+| `requirements.contradiction` | Requirements contradict each other |
+| `invocation.incomplete` | The task invocation lacks something the work needs, for example the mode or a row ID that is in the schedule |
+| `knowledge_base.not_found` | The knowledge base to update does not exist at the given path |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

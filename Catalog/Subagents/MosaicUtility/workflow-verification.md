@@ -1,6 +1,6 @@
 ---
 id: 76
-version: 2.0.0
+version: 2.1.0
 name: workflow-verification
 description: Verifies that a finished MOSAIC workflow and the subagents written for it fit together as a whole - routing, artifact shapes, status codes, reviewer naming and approval gates, injection pairs, spec amendments and design answers, registries and requirements - and reports every mismatch at a stated severity
 role: subagent
@@ -178,6 +178,26 @@ Write these sections, in this order:
 - **Return NEEDS_CLARIFICATION** if the requirements name no MOSAIC root, more than one MOSAIC root, or more than one target catalog
 - **Return CAPABILITY_EXCEEDED** if the Reference Documents or the loaded skills contradict each other, or themselves, on a rule a Fit Check depends on, so the check cannot be decided. Run every other check first and write the full report with their findings; name the contradicting rules under `Undecidable` in `## Coverage` and in `status_message`. Settling the standard belongs to its human owners
 - **Return BLOCKED** with `E101` if the requirements, the design artifact or the design answers are absent, the MOSAIC root or the target catalog does not exist, or a Reference Document cannot be read. A missing workflow, spec or agent file that the design or the authoring notes name is a finding, not a blocker
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+Use the code of the earliest work that was wrong, as far as you can see.
+
+| Code | Use when |
+|---|---|
+| `requirements.missing_fact` | A fact only the user can supply is not recorded, for example one MOSAIC root and one target catalog |
+| `workflow.format_violation` | The workflow file or a block schedule breaks a rule of the workflow format |
+| `workflow.requirements_mismatch` | The workflow misses or contradicts a requirement |
+| `workflow.agent_mismatch` | A row and its agent do not fit in inputs, outputs, relied-on shapes or status codes |
+| `workflow.wrong_name` | An agent or artifact name misstates its role, or an agent is wrongly gated as a reviewer because of its name |
+| `workflow.registry_mismatch` | A registry entry, version or changelog entry is missing or wrong |
+| `subagent.unapproved_change` | The agent file departs from what its spec settles without an amendment |
+| `subagent.injection_mismatch` | A producer and its judge do not declare the same project region |
+| `spec.schedule_mismatch` | The spec files and the block schedule do not match |
+| `spec.invalid_amendment` | An amendment or answer changes approved text in a way it may not |
+| `standard.unusable` | A standard document contradicts itself or another, or lacks what the work needs from it |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

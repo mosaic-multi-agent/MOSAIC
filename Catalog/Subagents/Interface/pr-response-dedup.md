@@ -1,6 +1,6 @@
 ---
 id: 68
-version: 4.3.0
+version: 4.4.0
 name: pr-response-dedup
 description: Removes redundant comments from the consolidated PR response queue (the same point in the same file, or already raised in an open PR thread), logs every removal so it can be restored, and applies the reviewer's remove and restore requests
 role: subagent
@@ -152,6 +152,14 @@ Write the log first, holding every entry you are about to remove in full, so a l
 - **Return NEEDS_CLARIFICATION** when the queue's entries do not match its Response Schema and two readings are plausible; change nothing.
 - **Return CAPABILITY_EXCEEDED** when the queue edit fails or is applied only in part (Editing the Queue), naming the entries not removed or restored.
 - **Return BLOCKED (E101)** when the queue does not exist. A missing threads artifact is not a block: skip the open-thread check.
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `responses.malformed` | A response queue breaks the response schema, or the queues follow different schemas |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

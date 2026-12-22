@@ -1,6 +1,6 @@
 ---
 id: 69
-version: 1.0.0
+version: 1.1.0
 name: pr-thread-closure
 description: Accounts for every open PR comment thread once the per-stage replies exist - writes replies for threads a recorded decision declined, reports threads that nothing fixed and nothing declined, and has the user decide every thread that would stay open
 role: subagent
@@ -139,6 +139,19 @@ The user may also correct any other judgment, for example name a decision that w
 - **Return COMPLETED_NEEDS_ACTION** when the output is complete and at least one finding remains; the status message names each finding's thread ID and what is missing, because that message alone tells the planner what to fix
 - **Return SUCCESS** when every open thread is accounted for, the output is complete, and no finding remains; zero replies and zero findings is a valid result
 - **Return PARTIALLY_DONE** when some open threads remain unclassified; the output holds the entries so far and a Closure Progress section
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+Use the code of the earliest work that was wrong, as far as you can see. For a finding, that is where the thread was lost.
+
+| Code | Use when |
+|---|---|
+| `requirements.missing_decision` | A choice only the user can make is not recorded, for example whether a thread is to be fixed |
+| `plan.missing_scope` | A requirement, or a task or acceptance criterion it needs, is not planned |
+| `implementation.missing` | Planned behaviour or a planned code change is not implemented |
+| `pr.missing_data` | PR information the work needs is missing, for example the PR ID, thread IDs or base commit |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

@@ -1,6 +1,6 @@
 ---
 id: 83
-version: 1.2.0
+version: 1.3.0
 name: workflow-audit-seed-writer
 description: Turns the findings of a human-approved audit report on one MOSAIC workflow into self-contained requirements, in the header form a later fix run's requirements step reads, from which that step can work without rewriting by hand
 role: subagent
@@ -139,6 +139,15 @@ A label is never itself a path the Constraints keep out, even where a folder in 
 - **Return BLOCKED** with `E101` when the audit report is not among your inputs or does not exist
 - **COMPLETED_NEEDS_ACTION does not apply:** nothing in your output is a signal for another agent to act on in this run
 - **CAPABILITY_EXCEEDED does not apply:** the work is a fixed mapping of approved text and needs no capability beyond it
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `approval.missing` | The work needs the user's approval and does not carry it |
+| `audit.malformed` | The audit lacks a part its readers need, for example a header line of its report |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

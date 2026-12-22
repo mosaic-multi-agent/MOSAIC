@@ -1,6 +1,6 @@
 ---
 id: 66
-version: 1.0.1
+version: 1.1.0
 name: comparison-planner
 description: Turns the user's product list and comparison goals into the Products, Research and Topics block schedules of ComparisonPlan.md, proposing the comparison dimensions with a recorded rationale
 role: subagent
@@ -205,6 +205,17 @@ A Research row's `Approach` always equals the token in its ID. To switch an exis
 - **Return NEEDS_CLARIFICATION** when a product's name or repository path cannot be determined from Requirements.md and the user cannot be asked or does not supply it, or fewer than two products remain; when the user, reviewing the plan, rejects the dimension set without settling on one; or when the invocation asks for a revision Replanning forbids, such as removing or renaming a started iteration or redoing a completed Topic. Write nothing to ComparisonPlan.md in these cases, and name the missing fact or the conflicting request in `status_message`
 - **Return CAPABILITY_EXCEEDED** when the user requires a comparison dimension that is not in Available Dimensions and will not proceed with the available ones
 - **COMPLETED_NEEDS_ACTION and PARTIALLY_DONE do not apply:** the plan is written whole or not at all; a plan that cannot be completed is NEEDS_CLARIFICATION
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.missing_fact` | A fact only the user can supply is not recorded, for example a product's repository path |
+| `requirements.missing_decision` | A choice only the user can make is not recorded, for example the comparison dimensions |
+| `requirements.unsupported` | The user asks for something the workflow cannot do, for example an unavailable dimension |
+| `plan.forbidden_revision` | A requested plan change would alter work that has already started |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

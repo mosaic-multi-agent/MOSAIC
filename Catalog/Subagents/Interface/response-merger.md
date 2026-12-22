@@ -1,6 +1,6 @@
 ---
 id: 52
-version: 1.2.0
+version: 1.3.0
 name: response-merger
 description: Consolidates per-stage partial response queues into a single merged response queue with thread-ID-based deduplication, ready for posting
 role: subagent
@@ -126,6 +126,14 @@ The partial response queue files embed structured JSON in markdown code blocks. 
 - **Return PARTIALLY_DONE** only when no source defect or external blocker occurred and processing stopped with valid source files or duplicate groups still unprocessed; the consolidated response queue must include a temporary Merge Progress section outside the response JSON listing every processed source, completed duplicate group, remaining source, and remaining group, and that section is removed on successful completion
 - **Empty partial files:** If some stages produced zero reply entries (no fixes mapped to any comment), that is normal. Include them in processing but do not treat empty files as errors.
 - **Script errors:** If a script fails, examine the error output and fix the script. Do not fall back to reading files manually; if the inputs and terminal remain available but you cannot produce a working script, return `CAPABILITY_EXCEEDED`.
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `responses.malformed` | A response queue breaks the response schema, or the queues follow different schemas |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

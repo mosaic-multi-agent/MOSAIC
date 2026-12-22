@@ -1,7 +1,7 @@
 ---
 id: communication-protocol-spec
 type: specification
-version: "2.1"
+version: "2.2"
 name: "Communication Protocol"
 description: "Rationale for the JSON message contract between the orchestrator and its subagents: task invocation, task response, status codes, error codes, artifact provenance. The deployed text lives in Catalog/CommunicationProtocol.md."
 author: MOSAIC
@@ -240,6 +240,7 @@ Rule 7 is the one that needs stating explicitly, because without it "I consulted
 | `run_id` | string | Yes, except unusable in an `E100` rejection | Echoed unchanged from the invocation. Omitted rather than invented when absent, empty, or wrongly typed in an invalid invocation. |
 | `status_code` | string | Yes | One of the six codes in §5. |
 | `status_message` | string | Yes | One or two sentences describing the outcome and naming modifications, or stating that nothing changed and why. |
+| `status_reason_codes` | array of strings | No | Every reason that triggered `status_code`, as codes the agent's own instructions define (§4.5). Omitted when none are defined or none applies. |
 | `result_data` | string | Conditional | Key findings. Present if and only if the invocation set `include_result_summary: true`. |
 | `error_code` | string | BLOCKED only | Machine-branchable blocker category, format `E{category}{number}`. Present **only** with `BLOCKED`. |
 | `error_reason` | string | BLOCKED only | Plain-language explanation of the blocker. Present **only** with `BLOCKED`. |
@@ -345,6 +346,83 @@ An uncertain agent has two honest options instead:
 2. Return `NEEDS_CLARIFICATION` and describe precisely what it could not decide.
 
 Both produce something actionable. A `0.6` does not.
+
+### 4.5 Status Reason Codes
+
+#### Purpose
+
+A status code says what happened. Across many runs the next question is why: which kinds of problem cause rework, and where they come from. The answer otherwise exists only as prose in artifacts and `status_message`, which no tool can count. `status_reason_codes` is the countable form of that prose. The two have different readers: `status_message` serves the orchestrator and people during the run, the codes serve statistics after it.
+
+**Example.** A review that sends work back because of a test that proves nothing and a breach of the coding guidelines:
+
+```json
+{
+  "agent_instance_id": "implementation-review#8",
+  "run_id": "20260129T090000Z-a3f9",
+  "status_code": "COMPLETED_NEEDS_ACTION",
+  "status_message": "Review complete. Found 2 major issues. Details in implementation-review.md.",
+  "status_reason_codes": ["tests.false_green", "implementation.guideline_violation"]
+}
+```
+
+#### Who Owns What
+
+| Part | Owner |
+|---|---|
+| The field: its name, shape and meaning | The protocol |
+| The format of a code | The protocol |
+| Which codes exist and what each one means | The project |
+
+Which reasons are worth counting depends on the project and its workflows, so the contract defines no code. An agent takes its codes from its own instructions, outside the protocol region. MOSAIC's agents ship default codes in a project region, which a project may edit or replace; a project's own agents may define theirs anywhere in their instructions.
+
+The format is fixed although the codes are not, because it is what lets a tool work with codes it has never seen. Without it, every consumer would need each project's vocabulary explained to it.
+
+#### Code Format
+
+```
+{area}.{problem}
+{area}.{problem}.{detail}
+```
+
+A code is a path of two or more levels, separated by `.`, that runs from general to specific. The pattern is in §7.3.
+
+- **The first level is the area:** where the problem lies. It usually names the work that was wrong (`tests`, `plan`), and may name something that is nobody's work (`environment`). It never names the reporting agent as such. A reviewer that finds a bad plan reports `plan.*`, because who reported is already known from `agent_instance_id`, while whose work was wrong is recorded nowhere else.
+- **The second level is the problem.** Two levels are the minimum, because an area alone says where to look and not what went wrong.
+- **Further levels refine the one above,** as in `implementation.guideline_violation.file_size`. There is no maximum depth, because how far a distinction is worth counting is the project's decision.
+- **Lowercase letters, digits and `_` only.** Free spelling would split one reason into several.
+
+**Depth protects history.** A code that turns out too coarse is refined by adding a level below it, and its earlier results stay comparable because the parent still covers both. Renaming a code breaks that comparison.
+
+**Depth has a price.** A long list of finely split codes is harder to choose from, and weaker models choose less consistently. MOSAIC's defaults use two levels.
+
+#### Rules for the Reporting Agent
+
+**A code explains the returned status.** It belongs in the list only when it triggered that status. Without this rule, reviewers would also list minor findings that forced nothing, and the statistics would stop answering "why did this work come back?".
+
+**Any status may carry codes, and no code is bound to one.** Reasons are not limited to reviews: an implementer returning `NEEDS_CLARIFICATION` over a defective test reports the same kind of fact as a reviewer returning `COMPLETED_NEEDS_ACTION` over it. Agents, weaker models above all, also do not always pick the same status for the same situation. A code independent of the status keeps the reason countable when that happens.
+
+**A plain set.** No counts, severity, order or main reason. Two agents split the same problem into different numbers of findings, so counts would not be comparable, and ranking reasons is one more judgement to get wrong. The detail is in the artifact.
+
+**Defined codes only.** An agent copies a code exactly as its instructions define it. It invents none, and adds no level to a defined one. When no code fits, it omits the field. A missing code is visible to a consumer; an invented one looks like data.
+
+#### Rules for Whoever Writes the Codes
+
+- **One meaning across agents.** Codes are counted across all agents of a project, so the same reason has the same code everywhere, and one code never has two meanings.
+- **Only what the agent can judge.** An agent gets codes for the areas its inputs let it see. A code it cannot verify produces guesses.
+- **A definition with each code.** The agent chooses by the stated condition; a bare name leaves neighbouring codes to interpretation.
+
+#### Rules for Consumers
+
+- **Never fail on the field.** Absent, empty, unknown and badly formatted codes are all tolerated. A badly formatted code is shown as it was written, outside any grouping by level.
+- **A level includes everything below it,** and counts an invocation once however many of its codes fall under that level.
+- **Costs overlap.** The cost of an invocation belongs in full to each of its codes, so costs per code can add up to more than the total. A consumer that shows them says so.
+- **Show what is missing.** A return without codes may mean that none are defined, that none applied, or that the agent forgot. The response cannot tell these apart, so a consumer reports how many returns had no code instead of hiding them.
+
+#### Limits
+
+**Statistics only.** The orchestrator never routes on the field; it routes on the status and `status_message`. The codes vary by project, so a routing rule bound to them would make routing project-specific. It also means that a wrong code can distort a figure, but never a run.
+
+**An opinion, not a finding of fact.** An agent names the cause it can see. A reviewer without access to the requirements may blame the plan for a mistake made earlier, and an implementer may blame a test that is correct. Codes suit trends over many runs, not a verdict on one invocation.
 
 ---
 
@@ -671,6 +749,7 @@ This is the code that makes incomplete but continuable work expressible. It cove
 | 7 | `error_code` present when `BLOCKED` | Yes |
 | 8 | `error_reason` present when `BLOCKED` | Yes |
 | 9 | `error_code` and `error_reason` **absent** when not `BLOCKED` | Yes |
+| 10 | `status_reason_codes`, if present, is an array of strings in the §7.3 format. No defect in this field makes a response non-conforming | No |
 
 Check 9 matters as much as checks 7 and 8. An error code attached to a non-`BLOCKED` response will be picked up by anything branching on the presence of the field, and will send the run down a recovery path for a blocker that does not exist.
 
@@ -688,6 +767,9 @@ Check 9 matters as much as checks 7 and 8. An error code attached to a non-`BLOC
 
 # Error code — categories E1xx, E4xx, E5xx
 ^E[145]\d{2}$
+
+# Status reason code — two or more levels
+^[a-z0-9_]+(\.[a-z0-9_]+)+$
 ```
 
 ---
@@ -1028,9 +1110,9 @@ The payload file's frontmatter `version` field is the protocol version. It appea
 
 | Where | Form | Read by |
 |---|---|---|
-| `Catalog/CommunicationProtocol.md` frontmatter | `version: "1.13"` | The deployment tool, as the source of truth |
-| The region's opening tag `version` attribute | `version="1.13"` | Staleness checks |
-| The block's opening sentence | "You operate under **Communication Protocol v1.13**" | The agent |
+| `Catalog/CommunicationProtocol.md` frontmatter | `version: "1.14"` | The deployment tool, as the source of truth |
+| The region's opening tag `version` attribute | `version="1.14"` | Staleness checks |
+| The block's opening sentence | "You operate under **Communication Protocol v1.14**" | The agent |
 
 The `version` attribute is what makes staleness checkable: a deployed agent whose region tag names an older version than the payload's frontmatter is out of date, and the check is a string comparison against the attribute value — no parsing of prose, and no dependence on the wording of the sentence that follows.
 
@@ -1085,6 +1167,7 @@ The Runner is the exception to all of this. It parses responses against the MOSA
 - **Human conversation.** Protocol messages carry no user-facing content. HITL sets an obligation (§3.6); the mechanics of talking to a person belong to the harness.
 - **The content of an artifact below its frontmatter.** The stamp governs three keys; what the file says is the producing agent's business.
 - **The orchestration artifact's schema.** How the execution log records an invocation is that artifact's contract, not this one — even though several of its columns are copied straight from protocol fields.
+- **The vocabulary of status reason codes.** The protocol fixes their format; projects define the codes (§4.5).
 - **Retry policy, backoff timing, and escalation thresholds.** The protocol supplies the error code; what an orchestrator or runner does with `E501` versus `E101` is orchestration policy.
 - **Transport.** How a message physically reaches an agent — CLI invocation, harness subagent call, anything else — is a harness concern. This document specifies content only.
 - **Multi-run routing.** `run_id` is carried in both directions so that a coordinator handling several concurrent runs is possible later. The routing logic for that is not designed here.
@@ -1097,6 +1180,7 @@ One row per change to this document or to the contract. `Protocol` is the contra
 
 | Protocol | Document | Date | Summary |
 |----------|----------|------|---------|
+| 1.14 | 2.2 | 2026-12-22 | **Status reason codes.** Added the optional response field `status_reason_codes`: a list of every reason that triggered the returned status, using codes the agent's own instructions define. The protocol defines the field and the format of a code (a dotted path of two or more levels, starting with the area where the problem lies), but no codes. It is for statistics and never affects routing. Rationale in §4.5; rejected alternatives in §14. |
 | 1.13 | 2.1 | 2026-11-10 | **Hand-edit detection left to deployment.** The open idea of a recorded hash for deployed protocol sections was removed from §14: catching a local edit that keeps the version is a deployment concern, and the deploy tool now covers it for all Deploy-owned agent text at once (`DeployedSectionsBundle.md` §6). The contract is unchanged. |
 | 1.13 | 2.0 | 2026-10-17 | **Payload moved to the catalog.** The two deployed blocks left §1 for `Catalog/CommunicationProtocol.md`, byte-identical, with the `sections` mapping and the protocol `version`. The contract is unchanged, so deployed agents are not stale. This document is now rationale only: §1 points to the payload, §10 names the payload as the source, §10.4 adds this document's own version to the change procedure, and §10.7 records why the payload moved and what a catalog-supplied replacement protocol must keep. The changelog gains the `Document` column. |
 | 1.13 | 1.13 | 2026-10-02 | **ASCII-safe preservation of Unicode in JSON.** Non-ASCII source text inside JSON string values is serialized with `\uXXXX` escapes, using surrogate pairs above `U+FFFF`, so orchestration artifacts and protocol responses remain ASCII without losing the original string value when parsed. Text outside JSON strings continues to use an ASCII equivalent. |
@@ -1131,6 +1215,8 @@ One row per change to this document or to the contract. `Protocol` is the contra
 | **Run id** | `{YYYYMMDD}T{HHMMSS}Z-{4-char-hex}` — identity of one orchestration run. Minted once, carried in both message directions. |
 | **Phase** | A named stage of a workflow, tracked by name rather than by number. |
 | **Human-in-the-Loop (HITL)** | The output review gate. When active, the agent sends a final review request inventorying everything it changed, repeats the request after changes, and returns only after approval. Mid-task interaction does not satisfy it. |
+| **Status reason code** | A project-defined dotted code naming one reason that triggered the returned status, such as `tests.false_green`. For statistics only (§4.5). |
+| **Area** | The first level of a status reason code: where the problem lies, usually the work that was wrong. |
 | **Provenance stamp** | The three frontmatter fields — `run_id`, `created_by`, `human_approved` — written into every file named in `output_artifacts` (§9). |
 | **Producer obligation** | The requirement that a sender emit a given field. |
 | **Consumer enforcement** | What a receiver does when a field is missing. The receiving subagent rejects an invalid invocation, the orchestrator refuses to route on a non-conforming response, and auxiliary observers degrade. |
@@ -1154,6 +1240,13 @@ One row per change to this document or to the contract. `Protocol` is the contra
 - **A per-project protocol extension.** An earlier design had the tool append a `ProtocolExtension` injection after the deployed block, so a project could add its own protocol notes. Rejected because a project able to append to the protocol is a project able to contradict it, and a contradiction *inside* the section is worse than one outside: nothing tells the agent which half is canonical. Precedence is settled centrally (§2.4) precisely so it is not renegotiated per deployment. A project that needs to extend protocol mechanics uses a `<ProtocolExtension type="custom">` region as a top-level sibling of the contract region, never inside it (§10.3).
 - **A single merged protocol section for all agent roles.** Would put a routing table into every subagent and return-code rules into the orchestrator, in both cases text the reader cannot act on (§10.2).
 - **Numeric status codes.** Compact on the wire, but every log line, table cell, and routing rule would then need a lookup to be readable. The wire is not the constrained resource here; attention is.
+- **Numeric or bitmask status reason codes.** One number can carry several reasons as bits, but every reader then needs a translation table, and agents pick a word more reliably than they add up bits. A list of strings holds the same information (§4.5).
+- **A fixed MOSAIC vocabulary of reason codes.** It would make statistics comparable between projects, but the useful reasons differ by project and workflow, and a fixed list would fit only software development.
+- **Counts, severity or a main reason per code.** Each adds a judgement that agents make inconsistently, and the detail is already in the artifact.
+- **A code format that is only recommended.** Consumers could then not rely on it, and grouping by area would work in some projects and silently fail in others. Fixing the format takes no choice of codes away from the project.
+- **A fixed number of levels.** Two would leave no way to refine a code without breaking its history; three would force a detail level on reasons that have none.
+- **Separate fields for area and problem.** The same information as a dotted code, but with objects in place of strings, a fixed depth, and more for a weak model to get wrong.
+- **Codes defined per status.** The same problem would be counted under different codes whenever agents chose different statuses for it.
 - **Declaring the status and error vocabularies in frontmatter.** Attractive because a runner could then check its own handling against a YAML list instead of parsing a markdown table. Rejected because the list would be a second copy of what the canonical block already states, and the block is what ships — so the check would validate against the copy and stay green while the deployed text diverged. Parsing the block is marginally more work and is the only version of the check that can actually fail when it should (§10.5).
 
 ---

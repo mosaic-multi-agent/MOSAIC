@@ -1,6 +1,6 @@
 ---
 id: 65
-version: 1.0.2
+version: 1.1.0
 name: comparison-review
 description: Autonomous quality gate on the comparison synthesis - validates that ComparisonAnalysis.md is balanced, evidence-backed, criteria-aligned, and consistent with per-topic comparisons
 role: subagent
@@ -163,6 +163,21 @@ Your review artifact should follow this template:
 - **Return COMPLETED_NEEDS_ACTION** if at least one finding's severity is marked as requiring rework in the SeverityThresholds table
 - **Return SUCCESS** if the report has no findings or every finding's severity is marked as not requiring rework in the SeverityThresholds table
 - **Return PARTIALLY_DONE** when a complete review has been performed for a meaningful subset and more remains; the report identifies the products, dimensions, and checklist areas reviewed and those still requiring review
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `comparison.missing_scope` | A product or dimension is missing from the synthesis |
+| `comparison.unsupported_claim` | A claim is not backed by the per-topic comparisons |
+| `comparison.unfair` | A product is judged with less rigor than others, or favored or penalized without grounds |
+| `comparison.criteria_mismatch` | The synthesis does not follow the comparison criteria or their weighting |
+| `comparison.contradiction` | The synthesis contradicts itself or the per-topic comparisons |
+| `comparison.unclear` | The guidance is vague or not justified, or confidence and gaps are not stated honestly |
+| `requirements.unclear` | A requirement can be read in two ways that would change the result, for example a comparison criterion |
+| `requirements.contradiction` | Requirements contradict each other |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

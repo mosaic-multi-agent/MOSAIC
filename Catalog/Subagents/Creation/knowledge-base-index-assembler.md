@@ -1,6 +1,6 @@
 ---
 id: 25
-version: 2.3.0
+version: 2.4.0
 name: knowledge-base-index-assembler
 description: Creates the top-level Index.md in the KB output path from all completed KB documents — compiles the areas table and identifies system-wide patterns and invariants
 role: subagent
@@ -193,6 +193,15 @@ The `{KB output path}/Index.md` must follow this format:
 - **Do not return COMPLETED_NEEDS_ACTION** because this assignment has no completed output condition that requires workflow action; use SUCCESS for a completed index and an incomplete-work status when assembly cannot be completed
 - **Return SUCCESS** when `{KB output path}/Index.md` is complete and the run-root progress artifact marks index assembly complete
 - **Return PARTIALLY_DONE** when a meaningful subset of the KB documents has been processed and more remain; the index-assembly state in the run-root progress artifact records the documents processed, extracted area information and cross-area candidates needed for continuation, and every document still to process, without marking assembly complete
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `knowledge_base.progress_mismatch` | The progress artifacts and the knowledge base disagree, for example a listed document does not exist |
+| `invocation.incomplete` | The task invocation lacks something the work needs, for example an identifiable run-root progress artifact |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

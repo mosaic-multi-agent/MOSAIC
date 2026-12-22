@@ -1,6 +1,6 @@
 ---
 id: 80
-version: 1.2.0
+version: 1.3.0
 name: subagent-file-audit
 description: Audits one existing MOSAIC subagent file, or a small group sharing a contract, in the conformance mode its catalog has, against MOSAIC's agent standard, the workflow rows that route to it, its own stated goal and any past-run evidence supplied, and records every problem as a located, evidenced, severity-rated finding
 role: subagent
@@ -223,6 +223,15 @@ Raise one level, at most to CRITICAL, when the damage goes unnoticed (a failure 
 - **NEEDS_CLARIFICATION does not apply:** a question your unit plan leaves open (an objection you cannot tie to a part, a plan line that contradicts the target) is decided on your best reading of the plan and the sources, and that reading is stated in `## Coverage`
 - **COMPLETED_NEEDS_ACTION does not apply:** what to do about findings is decided after the audit, not signalled by it
 - **CAPABILITY_EXCEEDED does not apply:** a standard that cannot be applied to a part is recorded as a suspected standard problem
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `audit_plan.oversized_unit` | An audit unit does not fit in one agent session |
+| `environment.unavailable` | A tool, service, credential or live system the work needs is not available, for example a skill |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

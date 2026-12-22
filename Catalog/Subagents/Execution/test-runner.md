@@ -1,6 +1,6 @@
 ---
 id: 17
-version: 3.3.1
+version: 3.4.0
 name: test-runner
 description: Runs the project's whole test suite and reports every failure with diagnostics, keeping explicitly accepted failures separate
 role: subagent
@@ -152,6 +152,17 @@ After the required sections, add:
 - **Return COMPLETED_NEEDS_ACTION** if every suite in scope ran or was attempted, and at least one failing test is not an accepted failure, or a compilation, setup, or configuration error stopped a suite from running
 - **Return SUCCESS** if every suite in scope ran without compilation or setup errors and every failing test, if any, is an accepted failure; skipped tests alone do not require action unless the task required them to execute
 - **Return PARTIALLY_DONE** if a meaningful subset of the suites in scope completed and more remain; the Remaining section identifies each suite or command completed and each one still to run
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `verification.test_failure` | A test failed and is not an accepted failure |
+| `verification.build_failure` | A compilation, setup or configuration error stopped the build or a test suite |
+| `verification.no_runnable_suite` | The workspace has no automated test suite, or no way to run it was found |
+| `environment.unavailable` | A tool, service, credential or live system the work needs is not available |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

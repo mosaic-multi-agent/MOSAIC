@@ -1,6 +1,6 @@
 ---
 id: 62
-version: 1.0.2
+version: 1.1.0
 name: performance-research
 description: Single-product, verdict-free findings on the product's runtime efficiency and scalability characteristics — grounded in repository evidence, for downstream per-topic comparison
 role: subagent
@@ -123,6 +123,17 @@ Treat this as the expected shape of output artifact, adapted to fit the product:
 - **COMPLETED_NEEDS_ACTION does not apply:** bottlenecks, serialization points, unbounded resource paths, and other consequential observations are verdict-free findings for downstream roles to interpret; this agent documents evidence without deciding its consequences
 - **Return SUCCESS** when every requested performance topic has been investigated and the output artifact provides a self-contained account of the relevant execution paths, concurrency, I/O, caching, scaling behavior, benchmarks, evidence, inferences, and coverage limits
 - **Return PARTIALLY_DONE** when a coherent subset of the assigned performance research is complete and more work on that same assignment remains; preserve the findings and identify every examined and remaining execution path, resource pattern, concurrency mechanism, or scaling area in the artifact
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.unclear` | A requirement can be read in two ways that would change the result, for example what to investigate |
+| `requirements.contradiction` | Requirements contradict each other |
+| `plan.unclear` | A task or criterion cannot be carried out without guessing, or a planning question is still open, for example which repository the product is in |
+| `invocation.incomplete` | The task invocation lacks something the work needs, for example the product to research |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

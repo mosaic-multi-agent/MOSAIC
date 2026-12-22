@@ -1,6 +1,6 @@
 ---
 id: 18
-version: 3.3.0
+version: 3.4.0
 name: pull-request-comment-interface
 description: Moves PR comment data between the PR platform and the run without changing it - retrieves comment threads into a platform-neutral artifact, records the PR's pinned refs on request, and posts a queue of agent-written comments with AI attribution, each confirmed attached to its code
 role: subagent
@@ -269,6 +269,19 @@ Use this only to tell whether code belongs to the PR; your task scope comes from
 - **Return PARTIALLY_DONE** when work stopped part-way with no external blocker. After posting, the queue itself records what remains, because it holds only unposted items. After retrieval, the comments artifact's `## Retrieval Progress` records it.
 - **Return NEEDS_CLARIFICATION** when the input does not identify exactly one PR, when the PR's current head differs from the head a PR scope artifact pinned (Post, step 2), or when a requested PR scope value cannot be resolved. For an unresolved value, name each missing value, write no PR scope artifact, and never fill a value from a guess, because every later scope judgment depends on these values.
 - **Return CAPABILITY_EXCEEDED** when the PR and the tools are available but the platform's behaviour prevents you from preserving thread identity, or when the queue holds a `new_thread` item and the PR tools offer no way to read back a posted comment's file and lines (Post, step 3). A read-back that fails for one posted comment is COMPLETED_NEEDS_ACTION (Confirm placement).
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `pr.missing_data` | PR information the work needs is missing, for example the PR ID, thread IDs or base commit |
+| `pr.head_changed` | The PR head moved after the run pinned it |
+| `pr.placement_unconfirmed` | A posted comment could not be confirmed attached to its code |
+| `pr.rejected` | The platform refused a comment or did not resolve a thread |
+| `responses.malformed` | A response queue breaks the response schema, or the queues follow different schemas |
+| `environment.unavailable` | A tool, service, credential or live system the work needs is not available |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

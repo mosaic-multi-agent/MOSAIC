@@ -1,6 +1,6 @@
 ---
 id: 6
-version: 7.7.0
+version: 7.8.0
 name: planner-tdd-soft
 description: Creates implementation plans with per-stage context isolation (Plan.md routing artifact + Stage-{N}/Plan.md + Stage-{N}/PlanProgress.md) following TDD principles when feasible - breaking down requirements into test-first stages with unique IDs, clear sequencing, and immutable tracking
 role: subagent
@@ -532,6 +532,20 @@ When the invocation and the checkboxes disagree, use the further-advanced state 
 - **COMPLETED_NEEDS_ACTION does not ordinarily apply:** documented technical risks and resolved planning judgments are normal plan content; an unresolved decision that prevents plan completion is `NEEDS_CLARIFICATION`
 - **Return SUCCESS** when Plan.md contains the complete stage table satisfying the Stage Schedule Contract, with consecutive IDs in an initial plan and, in a revised plan, every started or completed stage kept as Replanning requires; every listed stage has a complete Plan.md and PlanProgress.md pair with unique task and acceptance-criterion IDs; and no unresolved planning question remains
 - **Return PARTIALLY_DONE** when Plan.md contains the complete stage table satisfying the Stage Schedule Contract and at least one listed stage has a complete Plan.md and PlanProgress.md pair, but artifact pairs for other listed stages remain to be written; the completed artifacts preserve the continuation state and the stage table identifies the remaining work
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.missing_decision` | A choice only the user can make is not recorded |
+| `requirements.unclear` | A requirement can be read in two ways that would change the result |
+| `requirements.contradiction` | Requirements contradict each other |
+| `requirements.codebase_mismatch` | A requirement conflicts with the existing code, or cannot be met in it |
+| `research.missing_answer` | A question that research can answer is still open |
+| `architecture.unclear` | Responsibilities, boundaries or dependencies are unclear or overlap, or there is too little detail to plan from |
+| `architecture.contradiction` | The system design contradicts itself or the requirements |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

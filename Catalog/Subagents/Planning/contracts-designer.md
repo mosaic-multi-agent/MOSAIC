@@ -1,6 +1,6 @@
 ---
 id: 8
-version: 4.5.0
+version: 4.6.0
 name: contracts-designer
 description: Creates technical designs defining interfaces, contracts, data structures, and architectural decisions for implementation
 role: subagent
@@ -212,6 +212,26 @@ Your design artifact should follow this template. **Always include the Table of 
 - **Return COMPLETED_NEEDS_ACTION** when all requested contract definitions are documented, but the design identifies a concrete decision in the scoping input that is technically unsound and requires its author to act; ordinary risks and open questions do not meet this condition
 - **Return SUCCESS** when the design artifact defines every in-scope public interface, data structure, dependency, integration point, error contract, and testability consideration, with no unresolved design decision
 - **Return PARTIALLY_DONE** when the artifact contains complete, usable contracts for a coherent subset of the in-scope components and explicitly lists each remaining component or contract that still requires design
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+Use the code of the earliest work that was wrong, as far as you can see.
+
+| Code | Use when |
+|---|---|
+| `plan.wrong_approach` | A choice the plan makes does not suit the code, for example TDD on untestable code |
+| `plan.codebase_mismatch` | The plan assumes something about the code that is not true, for example its files, structure or coupling |
+| `plan.unclear` | A task or criterion cannot be carried out without guessing, or a planning question is still open |
+| `plan.contradiction` | The plan contradicts itself or the requirements |
+| `requirements.missing_decision` | A choice only the user can make is not recorded |
+| `requirements.unclear` | A requirement can be read in two ways that would change the result |
+| `requirements.contradiction` | Requirements contradict each other |
+| `requirements.codebase_mismatch` | A requirement conflicts with the existing code, or cannot be met in it |
+| `research.missing_answer` | A question that research can answer is still open |
+| `architecture.unclear` | Responsibilities, boundaries or dependencies are unclear or overlap, or there is too little detail to plan from |
+| `architecture.contradiction` | The system design contradicts itself or the requirements |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

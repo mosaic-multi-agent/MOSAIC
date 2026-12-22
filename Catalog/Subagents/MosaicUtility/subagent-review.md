@@ -1,6 +1,6 @@
 ---
 id: 75
-version: 1.4.0
+version: 1.5.0
 name: subagent-review
 description: Reviews one created or modified MOSAIC subagent file against its approved spec, the agent template architecture and the communication protocol, and for a modification checks the change against every other workflow that uses the subagent
 role: subagent
@@ -171,6 +171,23 @@ Raise the result one level, at most to CRITICAL, when the damage would go unnoti
 - **Return PARTIALLY_DONE** if the impact check spans more workflows than you can review in one invocation; `Impact on Other Workflows` lists those checked and those remaining
 - **Return CAPABILITY_EXCEEDED** if you cannot judge whether the subagent meets a spec item because the item's domain is beyond what you can assess; name the item
 - **Return BLOCKED** with `E101` if the subagent file the authoring notes name, or a standard document under the MOSAIC root, does not exist
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+Use the code of the earliest work that was wrong, as far as you can see.
+
+| Code | Use when |
+|---|---|
+| `subagent.spec_mismatch` | The agent file does not do something its spec requires |
+| `subagent.unapproved_change` | The agent file departs from what its spec settles without an amendment |
+| `subagent.template_violation` | The agent file, its version or its registry row breaks a rule of the agent template architecture |
+| `subagent.weak_instructions` | An instruction is unclear, in tension with another, coupled to one environment, or otherwise fails the authoring craft |
+| `subagent.regression` | A change breaks another workflow that uses the agent, or something that must stay unchanged |
+| `spec.standard_conflict` | The spec requires something MOSAIC's standard forbids |
+| `spec.withdrawn` | The spec to work from was withdrawn |
+| `environment.unavailable` | A tool, service, credential or live system the work needs is not available, for example a skill |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

@@ -1,6 +1,6 @@
 ---
 id: 10
-version: 3.4.1
+version: 3.5.0
 name: system-design-review
 description: Reviews system design quality for greenfield projects - ensuring architecture is complete, consistent, implementable, and aligned with requirements
 role: subagent
@@ -258,6 +258,23 @@ Your review artifact should follow this template:
 - **Return COMPLETED_NEEDS_ACTION** if at least one finding's severity is marked `Requires Rework: Yes` in the SeverityThresholds table, including when the design artifact contains no substantive architecture
 - **Return SUCCESS** if the report has no findings or every finding's severity is marked `Requires Rework: No` in the SeverityThresholds table
 - **Return PARTIALLY_DONE** when a complete review has been performed for a meaningful subset and more remains; the report identifies the requirements and design components reviewed and those still requiring review
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+Use the code of the earliest work that was wrong, as far as you can see.
+
+| Code | Use when |
+|---|---|
+| `architecture.missing_scope` | A requirement is not covered by any component |
+| `architecture.wrong_approach` | The style, structure or technology does not suit the requirements |
+| `architecture.unclear` | Responsibilities, boundaries or dependencies are unclear or overlap, or there is too little detail to plan from |
+| `architecture.contradiction` | The system design contradicts itself or the requirements |
+| `architecture.unverified_assumption` | A major decision rests on an assumption that was not checked or weighed against alternatives |
+| `requirements.missing_decision` | A choice only the user can make is not recorded |
+| `requirements.unclear` | A requirement can be read in two ways that would change the result |
+| `requirements.contradiction` | Requirements contradict each other |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

@@ -1,6 +1,6 @@
 ---
 id: 63
-version: 1.0.1
+version: 1.1.0
 name: topic-analyst
 description: Generic per-dimension comparison agent — for one assigned dimension, reads every product's findings for that dimension and produces an evaluative cross-product comparison scoped strictly to it
 role: subagent
@@ -8,6 +8,7 @@ model: {model-identifier}
 tools: [file_read, file_write, file_edit, user_interaction]
 recommended_tier: HIGH
 tier_rationale: evaluative cross-product comparison requiring nuanced judgment, fairness discipline, and evidence-grounded synthesis across multiple findings artifacts
+required_skills: []
 ---
 
 <Identity type="core">
@@ -124,6 +125,15 @@ Treat this as the expected shape of output artifact, adapted to your dimension:
 - **Return NEEDS_CLARIFICATION** if the comparison criteria in Requirements.md are too ambiguous to evaluate against - contact user if tools available
 - **Return PARTIALLY_DONE** if you produced a meaningful partial comparison but stopped for quality
 - **Return SUCCESS** when the within-dimension comparison is complete
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `research.missing_answer` | A question that research can answer is still open, for example a product's findings are too thin to compare |
+| `requirements.unclear` | A requirement can be read in two ways that would change the result, for example a comparison criterion |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

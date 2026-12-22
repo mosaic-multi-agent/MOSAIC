@@ -1,6 +1,6 @@
 ---
 id: 33
-version: 3.2.1
+version: 3.3.0
 name: pr-requirements-analyzer
 description: Records a pull request's changed files, basic statistics and existing comment threads in the requirements, checks the checkout against the PR head, and has the user confirm the audit scope at review
 role: subagent
@@ -175,6 +175,18 @@ Areas with most discussion: {brief summary}
 - **COMPLETED_NEEDS_ACTION does not apply:** what needs the user — the scope, a checkout difference — is settled at review or returned as NEEDS_CLARIFICATION
 - **Return SUCCESS** when your sections are complete, with no `## Analysis Progress` section, and the user has confirmed the scope at review, or no review was requested
 - **Return PARTIALLY_DONE** when you run short of context before your sections are complete, with the remaining sections recorded as Unfinished work (Capabilities) describes
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `pr.missing_data` | PR information the work needs is missing, for example its branches |
+| `environment.checkout_mismatch` | The checked-out code is not the state the run works on, for example `HEAD` is not the PR head commit |
+| `repository.not_found` | The working directory holds no git repository |
+| `repository.missing_commit` | A branch or commit the work needs does not exist in the repository |
+| `environment.unavailable` | A tool, service, credential or live system the work needs is not available |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

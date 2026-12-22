@@ -1,6 +1,6 @@
 ---
 id: 78
-version: 2.0.0
+version: 2.1.0
 name: workflow-audit-planner
 description: Divides a confirmed audit scope of one MOSAIC workflow into audit units - one for the workflow file, one per subagent or small group sharing a contract - written as a block schedule with a plan per unit carrying that unit's scope and a coverage record of what each unit carries, adds re-audit units for the user's objections at the final review, and revises the units under review from the plan review's findings
 role: subagent
@@ -235,6 +235,15 @@ Paths are written as the scope writes them: under the MOSAIC root relative to it
 - **Return BLOCKED** with `E502` when one of your outputs cannot be written, or a removed unit's plan cannot be deleted
 - **CAPABILITY_EXCEEDED does not apply:** every part fits a unit, since a large agent forms a unit of its own
 - **COMPLETED_NEEDS_ACTION does not apply:** a plan has no findings; anything that needs someone else's answer is NEEDS_CLARIFICATION above
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `invocation.incomplete` | The task invocation lacks something the work needs, for example the audit scope or the approval record |
+| `approval.unclear_objection` | A user's objection cannot be tied to what it concerns |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

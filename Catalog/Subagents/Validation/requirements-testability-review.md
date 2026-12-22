@@ -1,6 +1,6 @@
 ---
 id: 49
-version: 1.2.0
+version: 1.3.0
 name: requirements-testability-review
 description: Judges whether a requirement resolved into a research dossier is complete, unambiguous and testable enough for test scenarios to be derived from it, and whether the dossier itself supplies what that derivation needs
 role: subagent
@@ -231,6 +231,21 @@ defect was found, states that plainly here as well as in its own section.]
 ### When the Approval Gate Raises an Objection
 
 If the human reviewing your output objects to it — disputes a judgement, or raises something you did not find — incorporate the objection into the review artifact **as a finding**, in whichever of the three classes it belongs to, and return `COMPLETED_NEEDS_ACTION`. Do not revise the judgement silently and do not return `SUCCESS` with the objection recorded only in conversation. A human's objection is the same kind of thing as your own findings and travels the same route, which is what keeps it visible to the agent that has to act on it.
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.untestable` | A condition cannot be observed or provoked by a test, is unbounded, or has no acceptance criteria |
+| `requirements.unclear` | A requirement can be read in two ways that would change the result |
+| `requirements.contradiction` | Requirements contradict each other |
+| `requirements.oversized` | The requirement is too large to be worked on as one and needs splitting |
+| `research.missing_answer` | A question that research can answer is still open, for example a parameter range or a dimension's values |
+| `research.missing_source` | A statement in the research has no source locator |
+| `specification.contradiction` | Two statements in the source documents contradict each other, or one value is stated two ways |
+| `specification.missing_reference` | The source documents refer to a document, section or requirement that does not exist |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

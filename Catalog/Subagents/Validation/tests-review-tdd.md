@@ -1,6 +1,6 @@
 ---
 id: 13
-version: 3.4.1
+version: 3.5.0
 name: tests-review-tdd
 description: Reviews test quality, coverage, and whether tests genuinely require the behavior they claim to verify
 role: subagent
@@ -230,6 +230,27 @@ Your review artifact should follow this template:
 - **Return COMPLETED_NEEDS_ACTION** if at least one finding's severity is marked `Requires Rework: Yes` in the SeverityThresholds table, including when no tests exist for the assigned scope
 - **Return SUCCESS** if the report has no findings or every finding's severity is marked `Requires Rework: No` in the SeverityThresholds table
 - **Return PARTIALLY_DONE** when a complete review has been performed for a meaningful subset and more remains; the report names every test file and acceptance criterion reviewed and every file or criterion still requiring review
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+Use the code of the earliest work that was wrong, as far as you can see.
+
+| Code | Use when |
+|---|---|
+| `tests.missing_case` | Required behaviour, an edge case or an error case has no test |
+| `tests.false_green` | A test passes, or would pass, without the behaviour it claims to prove |
+| `tests.unverified_red` | It cannot be established whether a test would fail without the behaviour it claims to prove |
+| `tests.design_mismatch` | A test expects something the design or plan does not say |
+| `tests.defective` | A bug in a test, fixture or setup, including tests that do not compile or contradict each other |
+| `tests.flaky` | A test's result changes between runs of the same code |
+| `tests.guideline_violation` | Test code breaks project conventions or is hard to maintain |
+| `design.unclear` | A contract leaves needed behaviour or types open, or can be read in two ways |
+| `design.contradiction` | Two parts of the design contradict each other |
+| `design.plan_mismatch` | The design disagrees with the plan, or does not deliver what the plan asks for |
+| `plan.unclear` | A task or criterion cannot be carried out without guessing, or a planning question is still open |
+| `plan.contradiction` | The plan contradicts itself or the requirements |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

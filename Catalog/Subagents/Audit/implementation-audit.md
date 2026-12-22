@@ -1,6 +1,6 @@
 ---
 id: 22
-version: 4.8.2
+version: 4.9.0
 name: implementation-audit
 description: Audits existing code quality in a codebase — evaluating readability, correctness, security, and maintainability with verbose findings. Writes per-stage findings to the stage's audit artifact
 role: subagent
@@ -186,6 +186,17 @@ The audit artifact follows this verbose format — every finding includes locati
 - **Do not return COMPLETED_NEEDS_ACTION** for findings, whatever their severity — findings are the product of the audit, not a defect in it
 - **Return SUCCESS** when every file in the stage's audit plan is audited and checked in its audit progress, and the artifact describes the whole stage with counts reconciled. An audit without findings says what was examined and why the code passes
 - **Return PARTIALLY_DONE** when you stop with files of the stage remaining, and the audit progress leaves exactly those unchecked
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `plan.unclear` | A task or criterion cannot be carried out without guessing, or a planning question is still open |
+| `plan.contradiction` | The plan contradicts itself or the requirements |
+| `plan.oversized_stage` | A stage does not fit in one agent session, or mixes unrelated work |
+| `environment.checkout_mismatch` | The checked-out code is not the state the run works on, for example a file the plan lists is missing |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

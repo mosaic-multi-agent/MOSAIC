@@ -1,6 +1,6 @@
 ---
 id: 11
-version: 5.6.0
+version: 5.7.0
 name: plan-review
 description: Reviews plan quality, task sizing, dependency correctness, and validates TDD decisions against actual codebase - validating Plan.md (routing artifact) and all per-stage files (Stage-{N}/Plan.md, Stage-{N}/PlanProgress.md) before proceeding to design
 role: subagent
@@ -336,6 +336,25 @@ Your review artifact should follow this template:
 - **Return PARTIALLY_DONE** when the batch rule stops you with stages pending or the plan-level checks not yet run; the Review Ledger records where the next dispatch continues. This is the normal way to review a large plan: a thorough review of some stages catches more than a shallow pass over all of them
 - **Return COMPLETED_NEEDS_ACTION** when the cycle is complete and an open finding is at a severity requiring rework
 - **Return SUCCESS** when the cycle is complete and no open finding requires rework
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+Use the code of the earliest work that was wrong, as far as you can see.
+
+| Code | Use when |
+|---|---|
+| `plan.missing_scope` | A requirement, or a task or acceptance criterion it needs, is not planned |
+| `plan.wrong_dependency` | Stages or tasks are in the wrong order, or one needs work planned later or in a stage it does not depend on |
+| `plan.oversized_stage` | A stage does not fit in one agent session, or mixes unrelated work |
+| `plan.wrong_approach` | A choice the plan makes does not suit the code, for example TDD on untestable code |
+| `plan.codebase_mismatch` | The plan assumes something about the code that is not true, for example its files, structure or coupling |
+| `plan.unclear` | A task or criterion cannot be carried out without guessing, or a planning question is still open |
+| `plan.contradiction` | The plan contradicts itself or the requirements |
+| `plan.malformed` | A plan file breaks the required structure |
+| `requirements.unclear` | A requirement can be read in two ways that would change the result |
+| `requirements.contradiction` | Requirements contradict each other |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

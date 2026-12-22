@@ -1,6 +1,6 @@
 ---
 id: 73
-version: 1.5.0
+version: 1.6.0
 name: workflow-review
 description: Reviews a MOSAIC workflow design - the workflow file, the design artifact and every agent spec file - against the requirements, the workflow format and MOSAIC's design principles
 role: subagent
@@ -183,6 +183,30 @@ F1. [SEVERITY] [Criterion] - [Location] - [What is wrong] - [Rule, requirement o
 - **Return PARTIALLY_DONE** if context runs out before every check is done - record in `## Format Check` which rule groups, criteria and spec files were checked and which remain
 - **Return CAPABILITY_EXCEEDED** if `WorkflowFormat.md` contradicts itself on a rule the workflow depends on, so that compliance cannot be decided - name the rules
 - **Return BLOCKED** with `E101` if the requirements artifact or the design artifact is absent, or `WorkflowFormat.md` cannot be read under the MOSAIC root. A workflow file or spec file the design names but that does not exist is a finding, not a blocker; a missing workflow file is CRITICAL
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+Use the code of the earliest work that was wrong, as far as you can see.
+
+| Code | Use when |
+|---|---|
+| `requirements.missing_fact` | A fact only the user can supply is not recorded, for example the MOSAIC root |
+| `requirements.contradiction` | Requirements contradict each other |
+| `workflow.format_violation` | The workflow file or a block schedule breaks a rule of the workflow format |
+| `workflow.requirements_mismatch` | The workflow misses or contradicts a requirement |
+| `workflow.project_detail` | A row, artifact name or note encodes one project's specifics |
+| `workflow.wrong_context` | An agent gets too little, too much or unneeded input |
+| `workflow.wrong_shape` | A step split, block, gate, fix target or way of closing an agent gap goes against the design guidance |
+| `workflow.wrong_name` | An agent or artifact name misstates its role, or an agent is wrongly gated as a reviewer because of its name |
+| `workflow.unsupported_behavior` | The workflow relies on behaviour no executor provides |
+| `workflow.registry_mismatch` | A registry entry, version or changelog entry is missing or wrong |
+| `spec.incomplete` | A spec lacks something its author needs, for example a needed output shape |
+| `spec.overspecified` | A spec settles something that is the author's to decide |
+| `spec.schedule_mismatch` | The spec files and the block schedule do not match |
+| `spec.invalid_amendment` | An amendment or answer changes approved text in a way it may not |
+| `standard.unusable` | A standard document contradicts itself or another, or lacks what the work needs from it |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

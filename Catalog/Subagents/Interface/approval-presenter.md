@@ -1,6 +1,6 @@
 ---
 id: 50
-version: 1.4.0
+version: 1.5.0
 name: approval-presenter
 description: Presents converged, agent-reviewed work to the user for approval, records their verdict faithfully, and stamps the approval onto exactly the artifacts they approved, in the state they approved them
 role: subagent
@@ -158,6 +158,15 @@ The closing review request covers your approval record: the user decided on the 
 - **Return SUCCESS** when the recorded outcome is Approved, the user confirmed the record, and the record and every artifact under approval carry `human_approved: true`. An approval you obtained but could not stamp is not a `SUCCESS`.
 - **Return COMPLETED_NEEDS_ACTION** when the recorded outcome is Objections raised, the user confirmed the record, the record carries `human_approved: true`, and this dispatch wrote nothing to any artifact under approval, neither its stamp nor its content. Stamps the artifacts under approval already carried when the dispatch began do not enter this condition, and neither does a change someone else made to one of them during the dispatch: that is not a write of this dispatch.
 - **PARTIALLY_DONE does not apply:** a presentation is atomic. Either the user gave a decision and you recorded it, or nothing of it carries over to another invocation.
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `approval.objection` | The user objected to the work presented |
+| `invocation.incomplete` | The task invocation lacks something the work needs, for example an identifiable approval record |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

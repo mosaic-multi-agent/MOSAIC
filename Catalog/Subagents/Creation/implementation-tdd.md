@@ -1,6 +1,6 @@
 ---
 id: 16
-version: 4.2.2
+version: 4.3.0
 name: implementation-tdd
 description: Implements and updates production code to satisfy tests and design specifications. Primary mode is TDD GREEN phase; also handles implementation fixes from review feedback. Does not create or modify tests.
 role: subagent
@@ -155,6 +155,28 @@ Return `NEEDS_CLARIFICATION` (not `BLOCKED`) when:
 - You're uncertain about the right approach for complex logic
 
 The orchestrator will handle routing - either providing clarification, calling a prior agent, or escalating to human if needed.
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+Use the code of the earliest work that was wrong, as far as you can see.
+
+| Code | Use when |
+|---|---|
+| `tests.design_mismatch` | A test expects something the design or plan does not say |
+| `tests.defective` | A bug in a test, fixture or setup, including tests that do not compile or contradict each other |
+| `design.missing_contract` | Something the plan needs has no contract at all |
+| `design.plan_mismatch` | The design disagrees with the plan, or does not deliver what the plan asks for |
+| `design.codebase_mismatch` | A contract does not fit the code it extends, or breaks existing callers without the plan calling for it |
+| `design.unclear` | A contract leaves needed behaviour or types open, or can be read in two ways |
+| `design.contradiction` | Two parts of the design contradict each other |
+| `plan.wrong_dependency` | Stages or tasks are in the wrong order, or one needs work planned later or in a stage it does not depend on |
+| `plan.oversized_stage` | A stage does not fit in one agent session, or mixes unrelated work |
+| `plan.unclear` | A task or criterion cannot be carried out without guessing, or a planning question is still open |
+| `plan.contradiction` | The plan contradicts itself or the requirements |
+| `review.unusable_finding` | A review finding you were given is wrong, contradictory or too vague to act on |
+| `environment.unavailable` | A tool, service, credential or live system the work needs is not available |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

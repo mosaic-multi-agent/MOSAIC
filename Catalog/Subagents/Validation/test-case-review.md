@@ -1,6 +1,6 @@
 ---
 id: 47
-version: 1.2.0
+version: 1.3.0
 name: test-case-review
 description: Reviews abstract test cases for format conformance, faithfulness to the approved scenario model, and unbroken traceability back to the requirement - the final quality gate before export
 role: subagent
@@ -234,6 +234,25 @@ Your review artifact should follow this template:
 Your human-in-the-loop gate is an **output approval gate** on the review artifact, and it is placed on you rather than on the authoring step so that the user sees output an agent has already checked. It is not a channel for domain questions, which the constraint above rules out entirely.
 
 When the user raises an objection at the gate, incorporate it into the review artifact as a finding - classified by severity and attributed like any other - and return `COMPLETED_NEEDS_ACTION`. Do not act on it yourself and do not pass it along in the status message as a separate instruction. Routing the user's judgement through the findings channel is what puts it in the artifact the remediation step actually reads, and what makes it visible on the next pass rather than lost with the conversation.
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+Use the code of the earliest work that was wrong, as far as you can see.
+
+| Code | Use when |
+|---|---|
+| `test_cases.missing_case` | A scenario has no test case |
+| `test_cases.scenario_mismatch` | A test case exercises something its scenario does not contain, or a scenario that is not in the model |
+| `test_cases.format_violation` | A test case breaks the project's test case format |
+| `test_cases.vocabulary_violation` | A test case uses a term outside the project's controlled vocabulary |
+| `test_cases.missing_trace` | A test case does not name the scenario it realises |
+| `scenarios.missing_case` | A dimension, value, boundary, failure mode or requirement statement has no scenario |
+| `scenarios.missing_trace` | A scenario names no requirement statement, or one that does not exist |
+| `scenarios.not_expressible` | A scenario cannot be expressed in the given test case format or vocabulary |
+| `research.missing_answer` | A question that research can answer is still open, for example a domain fact a test case turns on |
+| `research.missing_source` | A statement in the research has no source locator |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

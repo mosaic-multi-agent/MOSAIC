@@ -1,6 +1,6 @@
 ---
 id: 53
-version: 1.0.1
+version: 1.1.0
 name: product-research
 description: Builds the foundational map of a single product — its core functions and where each lives in the codebase — as the dimension-neutral base every dimension research agent builds on
 role: subagent
@@ -130,6 +130,17 @@ Treat this as the expected shape of your output artifact, not as a rigid form �
 - **COMPLETED_NEEDS_ACTION does not apply:** missing capabilities, architectural risks, and other consequential observations are mapping findings for downstream roles to interpret; this agent documents product context without deciding its consequences
 - **Return SUCCESS** when the assigned product's requested functions and capabilities are mapped to repository evidence and the output provides the requested architecture, technology, entry-point, dependency, and navigation context, including any investigated unknowns
 - **Return PARTIALLY_DONE** when a coherent subset of the assigned product is mapped and more work on that same mapping assignment remains; preserve the completed map and identify every covered and remaining function, component, or repository area in the output
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.unclear` | A requirement can be read in two ways that would change the result, for example what to map |
+| `requirements.contradiction` | Requirements contradict each other |
+| `plan.unclear` | A task or criterion cannot be carried out without guessing, or a planning question is still open, for example which repository the product is in |
+| `invocation.incomplete` | The task invocation lacks something the work needs, for example the product to map |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

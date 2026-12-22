@@ -10,17 +10,17 @@ Validation agents are gatekeepers that ensure quality before proceeding to the n
 
 | ID | Agent | Version | Description |
 |----|-------|---------|-------------|
-| 9 | [requirements-review](./requirements-review.md) | 5.0.6 | Reviews requirements for completeness at their declared depth, consistency, and feasibility against research findings |
-| 12 | [contracts-review](./contracts-review.md) | 4.6.0 | Reviews contracts and design specifications for correctness and completeness |
-| 11 | [plan-review](./plan-review.md) | 5.6.0 | Reviews implementation plans for feasibility, completeness, and alignment |
-| 10 | [system-design-review](./system-design-review.md) | 3.4.1 | Reviews system design for architecture quality and design principles |
-| 14 | [implementation-review](./implementation-review.md) | 4.2.3 | Reviews code quality, design compliance, and code standards |
-| 13 | [tests-review-tdd](./tests-review-tdd.md) | 3.4.1 | Reviews test quality, coverage, and TDD RED discriminability |
-| 35 | [build-review](./build-review.md) | 4.0.0 | Imports, builds, and deploys source changes, reporting actionable build results and deployment metadata without executing tests |
-| 65 | [comparison-review](./comparison-review.md) | 1.0.2 | Autonomous quality gate on the comparison synthesis - validates balance, evidence, criteria alignment, and consistency with per-topic comparisons |
-| 45 | [test-scenario-review](./test-scenario-review.md) | 1.1.1 | Reviews a test scenario space for coverage completeness, traceability to the resolved requirement, and correctness against the research dossier |
-| 47 | [test-case-review](./test-case-review.md) | 1.2.0 | Reviews abstract test cases for format conformance, faithfulness to the approved scenario model, and traceability back to the requirement |
-| 49 | [requirements-testability-review](./requirements-testability-review.md) | 1.2.0 | Judges whether a requirement resolved into a research dossier is complete, unambiguous and testable enough for test scenarios to be derived from it |
+| 9 | [requirements-review](./requirements-review.md) | 5.1.0 | Reviews requirements for completeness at their declared depth, consistency, and feasibility against research findings |
+| 12 | [contracts-review](./contracts-review.md) | 4.7.0 | Reviews contracts and design specifications for correctness and completeness |
+| 11 | [plan-review](./plan-review.md) | 5.7.0 | Reviews implementation plans for feasibility, completeness, and alignment |
+| 10 | [system-design-review](./system-design-review.md) | 3.5.0 | Reviews system design for architecture quality and design principles |
+| 14 | [implementation-review](./implementation-review.md) | 4.3.0 | Reviews code quality, design compliance, and code standards |
+| 13 | [tests-review-tdd](./tests-review-tdd.md) | 3.5.0 | Reviews test quality, coverage, and TDD RED discriminability |
+| 35 | [build-review](./build-review.md) | 4.1.0 | Imports, builds, and deploys source changes, reporting actionable build results and deployment metadata without executing tests |
+| 65 | [comparison-review](./comparison-review.md) | 1.1.0 | Autonomous quality gate on the comparison synthesis - validates balance, evidence, criteria alignment, and consistency with per-topic comparisons |
+| 45 | [test-scenario-review](./test-scenario-review.md) | 1.2.0 | Reviews a test scenario space for coverage completeness, traceability to the resolved requirement, and correctness against the research dossier |
+| 47 | [test-case-review](./test-case-review.md) | 1.3.0 | Reviews abstract test cases for format conformance, faithfulness to the approved scenario model, and traceability back to the requirement |
+| 49 | [requirements-testability-review](./requirements-testability-review.md) | 1.3.0 | Judges whether a requirement resolved into a research dossier is complete, unambiguous and testable enough for test scenarios to be derived from it |
 ## What Validation Agents Do
 
 - Evaluate completeness and consistency

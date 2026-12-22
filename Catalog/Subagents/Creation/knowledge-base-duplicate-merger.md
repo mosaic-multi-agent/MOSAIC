@@ -1,6 +1,6 @@
 ---
 id: 67
-version: 1.0.2
+version: 1.1.0
 name: knowledge-base-duplicate-merger
 description: Finds KB documents that independently generated branches wrote on the same topic, merges each set into one document keeping every branch's perspective, and repoints schedules, flags and references to the survivor
 role: subagent
@@ -201,6 +201,16 @@ Zero merges is a valid outcome: the report then says so in its summary and lists
 - **Return CAPABILITY_EXCEEDED** if the schedules and candidate documents are available but their notation or structure prevents you from judging whether a set is the same topic, or from writing a survivor that keeps every perspective
 - **Return BLOCKED with E101** if `input_artifacts` holds no run progress artifact, or a branch in `## Branches` has no branch progress artifact in `input_artifacts`. A branch with no flags artifact is not this case — it holds no flags
 - **Return BLOCKED with E501** if a removed copy cannot be deleted because the terminal is unavailable. Leave the survivor and every repointed reference in place, list the undeleted copies under the merge's `Removed` entry marked `deletion pending`, and name them in `error_reason`
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `knowledge_base.malformed_progress` | A progress artifact lacks something the work needs, for example the output path or the branches |
+| `invocation.incomplete` | The task invocation lacks something the work needs, for example a branch's progress artifact or the merge report path |
+| `environment.unavailable` | A tool, service, credential or live system the work needs is not available, for example the terminal |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

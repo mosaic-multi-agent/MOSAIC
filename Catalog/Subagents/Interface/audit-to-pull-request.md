@@ -1,6 +1,6 @@
 ---
 id: 19
-version: 6.3.0
+version: 6.4.0
 name: audit-to-pull-request
 description: Turns one audit artifact's findings into one-point, plain-English PR comments on the code the PR changes, holds back out-of-scope, review-rejected and user-excluded findings, and records what it held back in a transform report
 role: subagent
@@ -170,6 +170,15 @@ When the transform report exists and its `remaining` is not empty, an earlier in
 - **Return PARTIALLY_DONE** when findings remain unprocessed at the end of this window; everything processed is written and `remaining` lists the rest.
 - **Return NEEDS_CLARIFICATION** when the PR's scope cannot be determined (no usable branch names, or a PR scope artifact without its base or head commit), when the audit artifact lacks `AgentId` or `Model`, or when its structure leaves the set of findings ambiguous.
 - **Return CAPABILITY_EXCEEDED** when the inputs are clear but the findings' notation prevents you from condensing or classifying them faithfully.
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `audit.malformed` | The audit lacks a part its readers need, for example its scope or attribution, or its findings cannot be told apart |
+| `pr.missing_data` | PR information the work needs is missing, for example its branches or its base or head commit |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

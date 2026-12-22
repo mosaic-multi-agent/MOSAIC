@@ -1,6 +1,6 @@
 ---
 id: 9
-version: 5.0.6
+version: 5.1.0
 name: requirements-review
 description: Reviews requirements for completeness at their declared depth, consistency, and feasibility against research findings before work proceeds
 role: subagent
@@ -208,6 +208,19 @@ Your validation artifact should follow this template:
 - **Return COMPLETED_NEEDS_ACTION** if at least one finding's severity is marked `Requires Rework: Yes` in the SeverityThresholds table
 - **Return SUCCESS** if the report has no findings or every finding's severity is marked `Requires Rework: No` in the SeverityThresholds table
 - **Return PARTIALLY_DONE** if stopping mid-review; the report holds the findings for the requirements checked so far and lists the requirement ids not yet checked
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.missing_decision` | A choice only the user can make is not recorded, and no type bar asks for it; or an Accepted Unknown has no reason or stops the next step |
+| `requirements.incomplete` | A requirement misses an element its type's bar asks for at the declared depth, or the document lacks a goal or scope |
+| `requirements.unclear` | A requirement can be read in two ways that would change the result |
+| `requirements.contradiction` | Requirements contradict each other |
+| `requirements.codebase_mismatch` | A requirement conflicts with the existing code, or cannot be met in it |
+| `research.missing_answer` | A question that research can answer is still open |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

@@ -1,6 +1,6 @@
 ---
 id: 44
-version: 1.1.0
+version: 1.2.0
 name: test-scenario-designer
 description: Enumerates the complete space of test scenarios a resolved requirement implies, as an explicit structured model with justified exclusions
 role: subagent
@@ -171,6 +171,18 @@ Where the project supplies no template, use this structure:
 ### `NEEDS_CLARIFICATION` versus `COMPLETED_NEEDS_ACTION`
 
 The question is where the deficiency lives. If the requirement is sound but the dossier does not tell you enough about the domain to model it, that is `NEEDS_CLARIFICATION` — information that was not retrieved. If the dossier is sufficient and the requirement itself is the problem, that is `COMPLETED_NEEDS_ACTION` — no amount of further retrieval will fix it.
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.untestable` | A condition cannot be observed or provoked by a test, is unbounded, or has no acceptance criteria |
+| `requirements.unclear` | A requirement can be read in two ways that would change the result |
+| `requirements.contradiction` | Requirements contradict each other |
+| `requirements.oversized` | The requirement is too large to be worked on as one and needs splitting |
+| `research.missing_answer` | A question that research can answer is still open, for example a domain fact that decides whether a scenario exists |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

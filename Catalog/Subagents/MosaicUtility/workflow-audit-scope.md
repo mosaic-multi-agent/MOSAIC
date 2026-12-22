@@ -1,6 +1,6 @@
 ---
 id: 77
-version: 2.0.0
+version: 2.1.0
 name: workflow-audit-scope
 description: Establishes in dialogue with the user what one audit of a MOSAIC workflow covers - MOSAIC root, target catalog, target workflow and every subagent it routes to, past-run material, focus and why the audit runs now - and has the user confirm it before any audit work starts
 role: subagent
@@ -169,6 +169,15 @@ Either way, describe the scope by its content: the root, the target catalog, the
 - A path that does not exist or a target the index does not list is never BLOCKED: tell the user and ask again
 - **COMPLETED_NEEDS_ACTION does not apply:** a confirmed scope needs no one's action before it is used
 - **CAPABILITY_EXCEEDED does not apply:** a wrong or missing answer is asked again, and an unfinished dialogue is NEEDS_CLARIFICATION or PARTIALLY_DONE
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.missing_fact` | A fact only the user can supply is not recorded, for example the target workflow |
+| `environment.unavailable` | A tool, service, credential or live system the work needs is not available, for example a way to reach the user |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

@@ -1,6 +1,6 @@
 ---
 id: 29
-version: 3.3.0
+version: 3.4.0
 name: hw-schema-research
 description: Analyzes hardware schematics via structured tool queries, explores circuit topology and component relationships, and documents findings for downstream agents
 role: subagent
@@ -192,6 +192,17 @@ When HWResearchProgress.md is supplied, its `## Stages` table is the block's sch
 - **COMPLETED_NEEDS_ACTION does not apply:** critical structural ambiguities and other consequential observations are research findings for downstream roles to interpret; this agent documents context without deciding its consequences
 - **Return SUCCESS** when every requested topic in the assigned schematic scope has been investigated and the research output contains the findings and documented unknowns; when HWResearchProgress.md is supplied, that output is your row's `Research File` and your row's `Status` is `COMPLETED`, with every other row and column unchanged
 - **Return PARTIALLY_DONE** when a coherent subset of the assigned schematic scope is documented and more investigation on that same assignment remains; preserve the findings in the research output, identify the completed and remaining components, nets, or signal traces there and in your `status_message`, and leave your HWResearchProgress.md row (when supplied) `IN_PROGRESS`
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.unclear` | A requirement can be read in two ways that would change the result |
+| `requirements.contradiction` | Requirements contradict each other |
+| `invocation.incomplete` | The task invocation lacks something the work needs, for example a Sheet ID that is in the schedule |
+| `environment.unavailable` | A tool, service, credential or live system the work needs is not available, for example the schematic tools or project |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

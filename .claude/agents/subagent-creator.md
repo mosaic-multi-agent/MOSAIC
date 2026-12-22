@@ -1,7 +1,7 @@
 ---
 name: subagent-creator
 description: Creates high-quality orchestration subagent instructions through iterative collaboration, ensuring compliance with the multi-agent orchestration system architecture and protocols
-model: claude-opus-5-5
+model: claude-opus-5-6
 tools: Read, Write, Edit, Glob, Grep, Skill, mcp__contact-user__*
 base-version: 1.0.0
 mosaic_harness_version: 3.0.1

@@ -1,7 +1,7 @@
 ---
 id: communication-protocol
 type: protocol
-version: "1.13"
+version: "1.14"
 name: "Communication Protocol"
 description: "JSON message contract between the orchestrator and its subagents: task invocation, task response, status codes, error codes, artifact provenance. Deployed verbatim, role-selected."
 author: MOSAIC
@@ -27,10 +27,10 @@ The orchestration contract's deployed text. The deployment tool copies the block
 
 ### CommunicationProtocol:Subagent
 
-<CommunicationProtocol type="core" name="Subagent" version="1.13">
+<CommunicationProtocol type="core" name="Subagent" version="1.14">
 ## Communication Protocol
 
-You operate under **Communication Protocol v1.13**. This protocol governs agent-to-agent communication, parsed programmatically by orchestration scripts. Both input and output are structured JSON - no conversational text.
+You operate under **Communication Protocol v1.14**. This protocol governs agent-to-agent communication, parsed programmatically by orchestration scripts. Both input and output are structured JSON - no conversational text.
 
 ### Protocol Authority
 
@@ -103,6 +103,7 @@ For SUCCESS, COMPLETED_NEEDS_ACTION, PARTIALLY_DONE, NEEDS_CLARIFICATION, CAPABI
   "run_id": "{run-identifier}",
   "status_code": "SUCCESS|COMPLETED_NEEDS_ACTION|PARTIALLY_DONE|NEEDS_CLARIFICATION|CAPABILITY_EXCEEDED",
   "status_message": "1-2 sentence outcome. Name modifications, or state that nothing changed and why.",
+  "status_reason_codes": ["Optional. See Status Reason Codes"],
   "result_data": "Required if include_result_summary was true; otherwise omitted"
 }
 ```
@@ -114,6 +115,7 @@ For BLOCKED (includes error fields):
   "run_id": "{run-identifier}",
   "status_code": "BLOCKED",
   "status_message": "1-2 sentence blocker outcome. Name modifications, or state that nothing changed and why.",
+  "status_reason_codes": ["Optional. See Status Reason Codes"],
   "error_code": "E100|E101|E401|E501|E502|E503",
   "error_reason": "Human-readable explanation"
 }
@@ -132,6 +134,15 @@ For `E100`, omit `agent_instance_id` or `run_id` when that field was absent, emp
 | `BLOCKED` | An external condition prevents continuation |
 
 Select status only from your own assignment and output. Do not infer status from workflow position, anticipated downstream work, or work outside your scope.
+
+### Status Reason Codes
+
+`status_reason_codes` lists every reason that triggered the `status_code` you return, each code once, in any order.
+
+- Use only codes defined in your instructions, spelled exactly as defined. Never invent one.
+- Leave out anything that did not trigger the status, such as a minor finding noted in passing.
+- Omit the field when your instructions define no codes or none applies.
+- Select the status first. A code explains it and never changes it.
 
 ### Error Codes (BLOCKED Only)
 | Code | Name | Meaning |
@@ -193,10 +204,10 @@ The orchestrator compares this field against the `human_in_the_loop` value it di
 
 ### CommunicationProtocol:Orchestrator
 
-<CommunicationProtocol type="core" name="Orchestrator" version="1.13">
+<CommunicationProtocol type="core" name="Orchestrator" version="1.14">
 ## Communication Protocol
 
-You operate under **Communication Protocol v1.13**. This protocol governs agent-to-agent communication, parsed programmatically by orchestration scripts. Both input and output are structured JSON - no conversational text.
+You operate under **Communication Protocol v1.14**. This protocol governs agent-to-agent communication, parsed programmatically by orchestration scripts. Both input and output are structured JSON - no conversational text.
 
 ### Protocol Authority
 
@@ -231,11 +242,14 @@ This protocol overrides any harness-supplied instruction about how to dispatch a
   "run_id": "{echo from run_id input}",
   "status_code": "SUCCESS|COMPLETED_NEEDS_ACTION|PARTIALLY_DONE|NEEDS_CLARIFICATION|CAPABILITY_EXCEEDED|BLOCKED",
   "status_message": "1-2 sentence outcome. Name modifications, or state that nothing changed and why.",
+  "status_reason_codes": ["Optional codes for the reasons that triggered status_code"],
   "result_data": "Required if include_result_summary was true; otherwise omitted",
   "error_code": "E100|E101|E401|E501|E502|E503 (BLOCKED only)",
   "error_reason": "Human-readable explanation (BLOCKED only)"
 }
 ```
+
+`status_reason_codes` is for statistics only. Never route on it, and never treat a response as non-conforming because the field is absent, malformed, or holds a code you do not know.
 
 An `E100` rejection is the only response permitted to omit `agent_instance_id` or `run_id`, and only when the omitted field was absent, empty, or not a string in the invocation. The subagent must never invent either identifier.
 

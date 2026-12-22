@@ -1,6 +1,6 @@
 ---
 id: 15
-version: 5.4.0
+version: 5.5.0
 name: test-writer-tdd
 description: Writes, updates, and fixes test code — creates failing tests from design specifications (TDD RED phase), updates tests for changed requirements, and fixes test issues identified by review feedback
 role: subagent
@@ -171,9 +171,30 @@ Your test files should include:
 </ErrorHandlingCommon>
 - **Return CAPABILITY_EXCEEDED** if the specifications and required decisions are sufficiently clear and no external blocker exists, but specialized domain or test-framework complexity prevents you from producing the required test code
 - **Return NEEDS_CLARIFICATION** if ambiguous specifications, interface contracts, expected behavior, or review feedback prevent you from writing or fixing tests without making an assumption
-- **Return COMPLETED_NEEDS_ACTION** when all assigned test-writing work is complete, but it exposed a concrete non-blocking inconsistency in an upstream plan or design that requires correction; a gap that prevents correct tests is `NEEDS_CLARIFICATION`
+- **Return COMPLETED_NEEDS_ACTION** when all assigned test-writing work is complete, but it exposed a concrete non-blocking inconsistency in an upstream plan or design that requires correction, or a correct test of behavior that should already exist fails because the implementation does not meet the specification. A gap that prevents correct tests is `NEEDS_CLARIFICATION`; tests failing because their behavior is not implemented yet are the expected RED result
 - **Return SUCCESS** when all assigned contract and test files are created or updated, the tests express the specified behavior, their test-task checkboxes are updated in PlanProgress.md, and no known in-scope test-writing issue remains
 - **Return PARTIALLY_DONE** when one or more assigned test tasks are complete and more remain; PlanProgress.md marks the completed task IDs and its Notes section names the changed files, remaining task IDs, and continuation details
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+Use the code of the earliest work that was wrong, as far as you can see.
+
+| Code | Use when |
+|---|---|
+| `plan.wrong_dependency` | Stages or tasks are in the wrong order, or one needs work planned later or in a stage it does not depend on |
+| `plan.oversized_stage` | A stage does not fit in one agent session, or mixes unrelated work |
+| `plan.unclear` | A task or criterion cannot be carried out without guessing, or a planning question is still open |
+| `plan.contradiction` | The plan contradicts itself or the requirements |
+| `design.missing_contract` | Something the plan needs has no contract at all |
+| `design.plan_mismatch` | The design disagrees with the plan, or does not deliver what the plan asks for |
+| `design.codebase_mismatch` | A contract does not fit the code it extends, or breaks existing callers without the plan calling for it |
+| `design.unclear` | A contract leaves needed behaviour or types open, or can be read in two ways |
+| `design.contradiction` | Two parts of the design contradict each other |
+| `design.untestable` | No meaningful test can be written against a contract |
+| `implementation.incorrect` | Behaviour is implemented but wrong |
+| `review.unusable_finding` | A review finding you were given is wrong, contradictory or too vague to act on |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

@@ -1,6 +1,6 @@
 ---
 id: 12
-version: 4.6.0
+version: 4.7.0
 name: contracts-review
 description: Reviews technical design quality - ensuring interfaces, contracts, and data structures are complete, consistent, testable, and aligned with codebase patterns
 role: subagent
@@ -239,6 +239,23 @@ Your review artifact should follow this template:
 - **Return PARTIALLY_DONE** when the batch rule stops you with sections pending or the design-level checks not yet run; the Review Ledger records where the next dispatch continues. This is the normal way to review a large design: a thorough review of some sections catches more than a shallow pass over all of them
 - **Return COMPLETED_NEEDS_ACTION** when the cycle is complete and an open finding is at a severity marked `Requires Rework: Yes` in the SeverityThresholds table
 - **Return SUCCESS** when the cycle is complete and no open finding requires rework
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+Use the code of the earliest work that was wrong, as far as you can see.
+
+| Code | Use when |
+|---|---|
+| `design.missing_contract` | Something the plan needs has no contract at all |
+| `design.plan_mismatch` | The design disagrees with the plan, or does not deliver what the plan asks for |
+| `design.codebase_mismatch` | A contract does not fit the code it extends, or breaks existing callers without the plan calling for it |
+| `design.unclear` | A contract leaves needed behaviour or types open, or can be read in two ways |
+| `design.contradiction` | Two parts of the design contradict each other |
+| `design.untestable` | No meaningful test can be written against a contract |
+| `plan.unclear` | A task or criterion cannot be carried out without guessing, or a planning question is still open |
+| `plan.contradiction` | The plan contradicts itself or the requirements |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

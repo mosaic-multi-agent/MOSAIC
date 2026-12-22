@@ -1,6 +1,6 @@
 ---
 id: 5
-version: 3.2.2
+version: 3.3.0
 name: system-designer
 description: Creates high-level system architecture for greenfield projects - defining components, layers, structure, and technology recommendations
 role: subagent
@@ -232,6 +232,17 @@ User Request → [Component A] → [Component B] → [Component C] → Response
 - **Return COMPLETED_NEEDS_ACTION** if the completed design identifies a material unknown for which no defensible provisional recommendation can be made, or an owner decision is required before downstream planning can safely proceed
 - **Return SUCCESS** when SystemDesign.md contains the required architecture sections and every material uncertainty is either supported by available evidence or expressed as a provisional recommendation with the evidence considered, alternatives, rationale, and impact if wrong, with no unresolved owner decision blocking planning
 - **Return PARTIALLY_DONE** when a coherent portion of the architecture is complete and more design work from the same assignment remains; SystemDesign.md marks the design incomplete and identifies every completed section or component and every architecture area still to define
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.missing_decision` | A choice only the user can make is not recorded |
+| `requirements.unclear` | A requirement can be read in two ways that would change the result |
+| `requirements.contradiction` | Requirements contradict each other |
+| `research.missing_answer` | A question that research can answer is still open |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

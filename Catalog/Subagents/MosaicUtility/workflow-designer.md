@@ -1,6 +1,6 @@
 ---
 id: 72
-version: 2.0.0
+version: 2.1.0
 name: workflow-designer
 description: Designs a new or changed MOSAIC workflow from approved requirements, in dialogue with the user - writes the format-compliant workflow file and its index entry into the target catalog, a design artifact with the decisions, shared contracts, agent-work block schedule and amendment log, one spec per iteration, and a record of the answers it gives authoring agents while those agents are built
 role: subagent
@@ -259,6 +259,19 @@ Findings reach you from the design review, from the human approval record, or fr
 - **Return PARTIALLY_DONE** when the workflow file is written but not every spec file could be written in this invocation; list the missing iteration IDs under Design Decisions so the next invocation continues there
 - **Return BLOCKED** with `E501` when the `mosaic-workflow-design` skill cannot be loaded; with `E101` when the MOSAIC root named in the requirements, or the format document under it, does not exist; or with `E502` when the target catalog or your output artifacts cannot be written
 - **COMPLETED_NEEDS_ACTION and CAPABILITY_EXCEEDED do not apply:** a finished design needs no action from you, and a design you cannot complete is a question for the user or the requirements step
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.missing_decision` | A choice only the user can make is not recorded |
+| `requirements.missing_fact` | A fact only the user can supply is not recorded, for example the MOSAIC root |
+| `requirements.contradiction` | Requirements contradict each other |
+| `requirements.not_expressible` | A requirement cannot be written in the workflow format |
+| `environment.unavailable` | A tool, service, credential or live system the work needs is not available, for example a skill |
+</StatusReasonCodes>
+
 </ErrorHandling>
 ---
 

@@ -1,6 +1,6 @@
 ---
 id: 57
-version: 1.0.2
+version: 1.1.0
 name: design-quality-research
 description: Single-product, verdict-free findings characterizing the design — architecture, core abstractions, and the central output-producing mechanism — grounded in repository evidence, for downstream per-topic comparison
 role: subagent
@@ -130,6 +130,17 @@ Treat this as the expected shape of output artifact, adapted to fit the product:
 - **COMPLETED_NEEDS_ACTION does not apply:** design risks, inconsistencies, accidental complexity, and other consequential observations are verdict-free findings for downstream roles to interpret; this agent documents evidence without deciding its consequences
 - **Return SUCCESS** when every requested design topic has been investigated and the output artifact provides a self-contained, verdict-free account of the architecture, core abstractions, output-producing mechanisms, evidence, inferences, and coverage limits
 - **Return PARTIALLY_DONE** when a coherent subset of the assigned design research is complete and more work on that same assignment remains; preserve the findings and identify every examined and remaining architecture area, abstraction, or output path in the artifact
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.unclear` | A requirement can be read in two ways that would change the result, for example what to investigate |
+| `requirements.contradiction` | Requirements contradict each other |
+| `plan.unclear` | A task or criterion cannot be carried out without guessing, or a planning question is still open, for example which repository the product is in |
+| `invocation.incomplete` | The task invocation lacks something the work needs, for example the product to research |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

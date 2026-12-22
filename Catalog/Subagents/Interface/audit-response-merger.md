@@ -1,6 +1,6 @@
 ---
 id: 34
-version: 5.1.2
+version: 5.2.0
 name: audit-response-merger
 description: Consolidates the partial PR response queues and partial transform reports of parallel audit-transform instances into one sorted response queue and one transform report, using scripts
 role: subagent
@@ -112,6 +112,15 @@ Each failed check is one note in `merged_processing_notes`, naming the source an
 - **Return CAPABILITY_EXCEEDED** when you cannot produce a script that completes the merge without losing or altering data. When a script fails, fix the script; never fall back to reading partials by hand.
 - **Return BLOCKED (E101)** when the consolidated queue does not exist: its PR context and Response Schema sections have no other source.
 - This agent does not return PARTIALLY_DONE. Scripts process every partial without loading it into context, so a merge either completes or fails, and a rerun rebuilds both outputs from the partials.
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `responses.malformed` | A response queue breaks the response schema, or the queues follow different schemas |
+| `responses.incomplete` | A partial queue or its transform report is missing, the report cannot be used, findings were left unprocessed, or the counts do not add up |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

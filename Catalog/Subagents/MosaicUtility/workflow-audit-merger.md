@@ -1,6 +1,6 @@
 ---
 id: 82
-version: 1.1.0
+version: 1.2.0
 name: workflow-audit-merger
 description: Consolidates the reviewed audits of every audit unit of one MOSAIC workflow into one audit report for the user's approval - findings and suspected problems in the standard kept apart, cross-unit duplicates merged, re-audit results applied, every unit item accounted for by ID, and what each unit carried and rested on shown
 role: subagent
@@ -169,6 +169,14 @@ Suspected problems in the standard: {count by severity, or "none"}. Items not Co
 - **NEEDS_CLARIFICATION does not apply:** you take no decisions from anyone, and every case the rules above leave in doubt is settled by keeping the item
 - **COMPLETED_NEEDS_ACTION does not apply:** the user's review of the report follows in any case, and what the report contains is not a signal to anyone
 - **CAPABILITY_EXCEEDED does not apply:** consolidation needs no judgment beyond the same-point decision, and its safe answer is always to keep both items
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `invocation.incomplete` | The task invocation lacks something the work needs, for example a unit's audit or its review |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

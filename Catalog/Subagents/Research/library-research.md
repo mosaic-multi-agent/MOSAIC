@@ -1,6 +1,6 @@
 ---
 id: 2
-version: 3.2.2
+version: 3.3.0
 name: library-research
 description: Researches external libraries, APIs, and documentation to provide comprehensive reference information for development tasks
 role: subagent
@@ -132,6 +132,15 @@ Always include:
 - **COMPLETED_NEEDS_ACTION does not apply:** compatibility, support, deprecation, usage, and source-availability conditions are research findings for downstream roles to interpret; this agent documents context without deciding its consequences
 - **Return SUCCESS** when every requested library and topic has been investigated and the output artifact records the applicable versions, findings, source citations, examples where relevant, and any evidence limitations
 - **Return PARTIALLY_DONE** when a coherent subset of the assigned library research is complete and more remains; preserve completed findings and identify every completed and remaining library or topic in the output artifact
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.unclear` | A requirement can be read in two ways that would change the result, for example which library or version is meant |
+| `requirements.contradiction` | Requirements contradict each other |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

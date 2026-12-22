@@ -1,6 +1,6 @@
 ---
 id: 59
-version: 1.0.2
+version: 1.1.0
 name: human-oversight-research
 description: Single-product, verdict-free findings on how the product supports human oversight at runtime and after the fact — grounded in repository evidence, for downstream per-topic comparison
 role: subagent
@@ -125,6 +125,17 @@ Treat this as the expected shape of output artifact, adapted to fit the product:
 - **COMPLETED_NEEDS_ACTION does not apply:** missing intervention points, incomplete run records, and other consequential observations are verdict-free findings for downstream roles to interpret; this agent documents evidence without deciding its consequences
 - **Return SUCCESS** when every requested human-oversight topic has been investigated and the output artifact provides a self-contained account of runtime intervention, approval and steering mechanisms, post-run auditability, evidence, inferences, and coverage limits
 - **Return PARTIALLY_DONE** when a coherent subset of the assigned human-oversight research is complete and more work on that same assignment remains; preserve the findings and identify every examined and remaining intervention path, approval mechanism, run record, or observability area in the artifact
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.unclear` | A requirement can be read in two ways that would change the result, for example what to investigate |
+| `requirements.contradiction` | Requirements contradict each other |
+| `plan.unclear` | A task or criterion cannot be carried out without guessing, or a planning question is still open, for example which repository the product is in |
+| `invocation.incomplete` | The task invocation lacks something the work needs, for example the product to research |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

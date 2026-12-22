@@ -1,6 +1,6 @@
 ---
 id: 30
-version: 3.3.1
+version: 3.4.0
 name: hw-schema-kb-generator
 description: Synthesizes domain-oriented KB documentation from per-sheet research artifacts (Tier 1) and direct hw-schema tool queries (Tier 2+), describing functional domains, signal topology, and cross-sheet relationships, and applies validated correction flags to those documents
 role: subagent
@@ -349,6 +349,17 @@ The first table after `## Generation` in KBProgress.md is the schedule the orche
   - `generate`: your row's document is created or updated, applicable correction flags are appended to KBFlags.md, any deeper-tier rows are appended as the Generation Schedule Contract requires, and your row's `Status` is `COMPLETED`
   - `correct`: every flag in your target document's section of KBFlagReport.md is validated, the validated ones are applied, rejected ones are named in your `status_message`, and your `## Corrections` row's `Status` is `COMPLETED`
 - **Return PARTIALLY_DONE** when a coherent subset of the assigned KB documentation is complete and more work on that same assignment remains; preserve completed documentation, identify the completed and remaining domains, sheets, relationships, or corrections in your `status_message`, and leave your row's `Status` at `IN_PROGRESS` (in `overview` mode, write KBProgress.md only once the domain list is complete — a partial `## Generation` table would start the block on an incomplete domain set)
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.unclear` | A requirement can be read in two ways that would change the result |
+| `requirements.contradiction` | Requirements contradict each other |
+| `invocation.incomplete` | The task invocation lacks something the work needs, for example the mode or a row ID that is in the schedule |
+| `environment.unavailable` | A tool, service, credential or live system the work needs is not available, for example the schematic tools or project |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

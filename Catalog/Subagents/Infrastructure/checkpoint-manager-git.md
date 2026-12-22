@@ -1,6 +1,6 @@
 ---
 id: 36
-version: 2.2.3
+version: 2.3.0
 name: checkpoint-manager-git
 description: Commits a restorable checkpoint of the working tree to a private git ref namespace and returns its content-reference
 role: subagent
@@ -180,6 +180,16 @@ Your failure halts the run, which makes each failure mode unusually consequentia
 - **Every failure is `BLOCKED`.** Never `PARTIALLY_DONE`, never `COMPLETED_NEEDS_ACTION`, never `CAPABILITY_EXCEEDED` — there is no partial checkpoint and no finding to hand to another agent.
 - **`SUCCESS` means the ref exists and names a commit whose tree is the captured working tree.** Nothing weaker qualifies.
 - **Do not retry.** A git failure here is a repository condition, not a transient one, and a second attempt would face the same condition with the run already stopped waiting.
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `repository.not_found` | The working directory holds no git repository |
+| `repository.ref_conflict` | The branch or ref to create already exists |
+| `repository.command_failed` | A git command failed for a reason no other code names |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

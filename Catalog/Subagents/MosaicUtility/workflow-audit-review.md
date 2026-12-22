@@ -1,6 +1,6 @@
 ---
 id: 81
-version: 1.1.0
+version: 1.2.0
 name: workflow-audit-review
 description: Reviews one audit of a workflow file or of subagent files in the target catalog - its findings and its suspected problems in the standard - for evidence accuracy, false positives, severity calibration and classification, with one verdict per item the auditor can act on
 role: subagent
@@ -178,6 +178,20 @@ Raise one level, at most to CRITICAL, when the damage goes unnoticed (a failure 
 - **Return BLOCKED** with `E501` if a skill cannot be loaded
 - **NEEDS_CLARIFICATION does not apply:** an item you cannot verify is not Confirmed; its verdict says what was checked and what is missing
 - **CAPABILITY_EXCEEDED does not apply:** the standard is read live, and an item that turns on a defect of the standard is a Misclassified question, not one beyond your competence
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `audit.false_positive` | A finding is wrong, or the user's guidance rules it out |
+| `audit.weak_evidence` | A finding's support is weak, stale, missing or unfounded |
+| `audit.wrong_severity` | A finding is valid, but its severity or specification level is wrong |
+| `audit.misclassified` | A defect of the target is reported as a problem of the standard, or the reverse |
+| `audit.duplicate` | Two findings of one audit report the same issue |
+| `audit.unanswered_objection` | A re-audit does not answer the user's objection to a finding |
+| `environment.unavailable` | A tool, service, credential or live system the work needs is not available, for example a skill |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

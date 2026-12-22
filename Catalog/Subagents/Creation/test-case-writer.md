@@ -1,6 +1,6 @@
 ---
 id: 46
-version: 1.1.0
+version: 1.2.0
 name: test-case-writer
 description: Renders an approved test scenario model into abstract test cases written in the project's controlled domain vocabulary and conforming exactly to the project's defined test-case format
 role: subagent
@@ -148,6 +148,18 @@ These two are easy to conflate and route to different places.
 - **Complete source information, incomplete derived artifact** — the facts are all there, but the scenario model does not exhaust what they imply, or expresses it ambiguously. → **COMPLETED_NEEDS_ACTION**.
 
 Ask which artifact is at fault: the one the facts came from, or the one the scenarios came from.
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `scenarios.missing_case` | A dimension, value, boundary, failure mode or requirement statement has no scenario |
+| `scenarios.unclear` | A scenario can be read in two ways, or its boundary with another scenario is ambiguous |
+| `scenarios.not_expressible` | A scenario cannot be expressed in the given test case format or vocabulary |
+| `research.missing_answer` | A question that research can answer is still open, for example a domain fact a test case needs |
+| `configuration.unclear` | The project's format, vocabulary or schema is missing, contradicts itself or does not cover the case |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

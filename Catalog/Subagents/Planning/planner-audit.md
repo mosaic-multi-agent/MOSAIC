@@ -1,6 +1,6 @@
 ---
 id: 7
-version: 6.3.1
+version: 6.4.0
 name: planner-audit
 description: Splits a pull request's auditable files into typed, size-bounded audit stages (Implementation, Tests, plus whole-PR and focused Architecture and Contracts), with a stage schedule and a per-stage file list and progress checklist
 role: subagent
@@ -194,6 +194,16 @@ A stage that has started or completed is part of the run's record: the executor 
 - **COMPLETED_NEEDS_ACTION does not apply:** a file you cannot stage needs a user decision, which is NEEDS_CLARIFICATION above
 - **Return SUCCESS** when every planned file is staged, the schedule satisfies the Stage Schedule Contract, `## Ungrouped` is `None`, and every stage has its stage plan and progress file
 - **Return PARTIALLY_DONE** when you run short of context with files still to plan. Write the complete stages, and list every file still to plan under an `## Unplanned` section of the plan — never in `## Stages`, whose every row the executor runs. An invocation that finds this section continues from it whatever its inputs, and removes it once every file is planned
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `pr.missing_data` | PR information the work needs is missing, for example the list of changed files |
+| `requirements.missing_decision` | A choice only the user can make is not recorded, for example whether a file is audited |
+| `environment.checkout_mismatch` | The checked-out code is not the state the run works on, for example a changed file is missing |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

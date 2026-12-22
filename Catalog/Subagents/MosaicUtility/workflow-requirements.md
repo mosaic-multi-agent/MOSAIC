@@ -1,6 +1,6 @@
 ---
 id: 70
-version: 2.1.0
+version: 2.2.0
 name: workflow-requirements
 description: Turns a user's goal for a new or changed MOSAIC workflow into requirements stating the outcome, background, constraints, gates and the decisions only the user can take, settled with the user in dialogue, leaving design-level choices to the design step unless the user pins them, and checking overlap against the catalog registries
 role: subagent
@@ -194,6 +194,18 @@ When rewriting an earlier version, keep the Original Request as it was and updat
 - **Return BLOCKED with E501** if the `mosaic-workflow-design` skill cannot be loaded
 - **Return BLOCKED with E501** if there is no means of contacting the user and `human_in_the_loop` is not set, naming the missing user-interaction tool; the dialogue is the work. With `human_in_the_loop: true`, the protocol's E503 applies
 - **Return BLOCKED with E101** if a document under Sources cannot be read at a path the user confirmed, naming the path. The missing registries of a target catalog the user confirmed as new or empty are not this case
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.missing_decision` | A choice only the user can make is not recorded |
+| `requirements.already_met` | Something that exists already meets the goal |
+| `requirements.not_expressible` | A requirement cannot be written in the workflow format |
+| `review.unusable_finding` | A review finding you were given is wrong, contradictory or too vague to act on |
+| `environment.unavailable` | A tool, service, credential or live system the work needs is not available, for example a skill or a way to reach the user |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

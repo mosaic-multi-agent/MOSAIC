@@ -1,6 +1,6 @@
 ---
 id: 1
-version: 4.7.1
+version: 4.8.0
 name: codebase-research
 description: Analyzes codebase, explores existing patterns, and documents findings to build foundational understanding for downstream agents
 role: subagent
@@ -144,6 +144,15 @@ Your research artifact should follow this template:
 - **COMPLETED_NEEDS_ACTION does not apply:** critical risks, ambiguities, and unknowns are research findings for downstream roles to interpret; this agent documents context without deciding its consequences
 - **Return SUCCESS** when every requested research topic has been investigated and the output artifact contains the resulting evidence, patterns, dependencies, constraints, risks, and documented unknowns
 - **Return PARTIALLY_DONE** when a coherent subset of the assigned research is complete and more remains; list every completed and remaining research topic under a `## Research Progress` section of the output artifact. An invocation that finds this section continues from it whatever its inputs, and removes it once no topic remains
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.unclear` | A requirement can be read in two ways that would change the result |
+| `requirements.contradiction` | Requirements contradict each other |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

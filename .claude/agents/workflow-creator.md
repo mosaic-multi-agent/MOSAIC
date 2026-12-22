@@ -1,7 +1,7 @@
 ---
 name: workflow-creator
 description: Collaboratively creates and modifies orchestration workflow definitions with the user, ensuring valid subagent references, routing consistency, and compliance with the workflow definition schema
-model: claude-opus-5-5
+model: claude-opus-5-6
 tools: Read, Write, Edit, Glob, Grep, Task, TaskStop, Skill, mcp__contact-user__*
 mosaic_harness_version: 3.0.1
 mosaic_tool_mappings_version: f43e3c3c333a7833f7c4b53b386883c5a737e8e73c4fc33f9e49344996344814

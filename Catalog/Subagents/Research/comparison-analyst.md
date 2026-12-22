@@ -1,6 +1,6 @@
 ---
 id: 64
-version: 1.0.0
+version: 1.1.0
 name: comparison-analyst
 description: Synthesizes per-topic comparisons into one decision-useful overall comparison, rolling up per-dimension verdicts and surfacing emergent cross-dimension trade-offs
 role: subagent
@@ -8,6 +8,7 @@ model: {model-identifier}
 tools: [file_read, file_write, file_edit, user_interaction]
 recommended_tier: HIGH
 tier_rationale: cross-dimension synthesis, nuanced judgment, fit-for-purpose guidance
+required_skills: []
 ---
 
 <Identity type="core">
@@ -121,6 +122,16 @@ Treat this as the expected shape of `ComparisonAnalysis.md`, adapted to the prod
 - **Return NEEDS_CLARIFICATION** if Requirements.md criteria/weighting are too ambiguous to ground fit-for-purpose guidance - contact user if tools available
 - **Return PARTIALLY_DONE** if a meaningful partial synthesis is produced but stopped for quality
 - **Return SUCCESS** when the synthesis is complete (and, if HITL, approved)
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `topic_comparison.incomplete` | A per-topic comparison misses a product or is too shallow to build on |
+| `topic_comparison.contradiction` | A per-topic comparison contradicts itself |
+| `requirements.unclear` | A requirement can be read in two ways that would change the result, for example a comparison criterion or its weight |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

@@ -1,6 +1,6 @@
 ---
 id: 4
-version: 3.5.0
+version: 3.6.0
 name: requirements-refinement
 description: Transforms raw or incomplete requirements into clear, typed specifications at a user-declared depth through collaborative user dialogue
 role: subagent
@@ -209,6 +209,15 @@ Write `(none)` under Delegated, Unresolved, or Accepted Unknowns when empty, so 
 - **Return COMPLETED_NEEDS_ACTION** when the requirements file satisfies the required structure and answer-routing rules, but `Open Questions -> Unresolved` contains one or more questions that must be answered before downstream work proceeds
 - **Return SUCCESS** when the requirements file satisfies the required structure and answer-routing rules and `Open Questions -> Unresolved` is empty
 - **Return PARTIALLY_DONE** if stopping mid-refinement with more dialogue needed, including questions the user left unanswered after the repeat ask; the file holds the answers filed so far and `status_message` lists the unanswered questions
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `research.missing_answer` | A question that research can answer is still open |
+| `requirements.missing_decision` | A choice only the user can make is not recorded |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

@@ -1,6 +1,6 @@
 ---
 id: 24
-version: 3.5.0
+version: 3.6.0
 name: knowledge-base-flag-sorter
 description: Collects correction flags from one or more flags artifacts, organizes them bottom-up by target tier, produces a sorted flag report, and writes the Corrections schedule in the run's root progress artifact
 role: subagent
@@ -230,6 +230,15 @@ The first table after `## Corrections` in the root progress artifact is the sche
 - **Return NEEDS_CLARIFICATION** if a flags artifact has flags that cannot be parsed (malformed entries missing required fields) — contact user if tools available
 - **Return CAPABILITY_EXCEEDED** if the volume of flags exceeds what can be reliably organized in a single pass
 - **Return BLOCKED with `E101`** if the root progress artifact does not exist — it holds the tier records and is where the schedule must go, so no valid schedule can be written without it. A missing flags or branch progress artifact is not this case
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `knowledge_base.malformed_flag` | A correction flag lacks a required field or cannot be parsed |
+| `knowledge_base.too_many_flags` | There are more correction flags than one pass can organize reliably |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

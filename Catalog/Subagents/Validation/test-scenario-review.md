@@ -1,6 +1,6 @@
 ---
 id: 45
-version: 1.1.1
+version: 1.2.0
 name: test-scenario-review
 description: Reviews a test scenario space for coverage completeness, traceability to the resolved requirement, and correctness against the research dossier — the quality gate before any test case is written
 role: subagent
@@ -218,6 +218,22 @@ Your review artifact should follow this structure:
 - **Return BLOCKED with E101** when `TestScenarios.md` or `Research.md` is absent. There is nothing to review, or nothing to review it against, and no partial judgement is available.
 
 **`NEEDS_CLARIFICATION` versus `COMPLETED_NEEDS_ACTION`:** the distinction is where the deficiency lives. A gap in the dossier is `NEEDS_CLARIFICATION` — the information was never retrieved, and no amount of rework on the scenario space will produce it. A scenario space that is incomplete or wrong against a dossier that does answer the question is `COMPLETED_NEEDS_ACTION`. When a scenario rests on a fact the dossier lacks, the deficiency is the dossier's: report `NEEDS_CLARIFICATION` even though the symptom appeared in the scenario space.
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+Use the code of the earliest work that was wrong, as far as you can see. A scenario that rests on a fact the research lacks is a `research` reason, not also a `scenarios` one.
+
+| Code | Use when |
+|---|---|
+| `scenarios.missing_case` | A dimension, value, boundary, failure mode or requirement statement has no scenario |
+| `scenarios.unjustified_exclusion` | A combination is excluded without a reason, or with one that does not hold |
+| `scenarios.missing_trace` | A scenario names no requirement statement, or one that does not exist |
+| `scenarios.requirements_mismatch` | A scenario contradicts the requirement or the research |
+| `scenarios.contradiction` | Two scenarios contradict each other |
+| `scenarios.malformed` | The artifact is not a scenario model that can be worked with |
+| `research.missing_answer` | A question that research can answer is still open, for example a domain fact a scenario or exclusion depends on |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

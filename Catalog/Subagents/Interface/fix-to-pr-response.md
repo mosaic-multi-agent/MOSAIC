@@ -1,6 +1,6 @@
 ---
 id: 51
-version: 1.2.0
+version: 1.3.0
 name: fix-to-pr-response
 description: Maps a single stage's completed changes back to original PR comment threads as structured reply entries in a per-stage partial response queue artifact, and reports threads the stage plan named whose work was not done
 role: subagent
@@ -162,6 +162,17 @@ Each reply entry must include:
 - **Return COMPLETED_NEEDS_ACTION** when the per-stage response queue is complete and there is at least one finding under Thread Findings. For every finding the status message names the thread, what is missing, and whether the missing fix is in the code or in the tests, because that message alone decides where the work goes. Unmatched changes and comments are valid outcomes, not findings
 - **Return SUCCESS** when every change in the assigned stage has been considered, every defensible match has produced one schema-conformant `reply` entry using `reply_to`, the per-stage response queue is complete, and there are no findings; zero matches is a valid successful empty queue
 - **Return PARTIALLY_DONE** when a coherent subset of stage changes has been evaluated and more remain; the output artifact contains all completed reply entries plus a temporary Mapping Progress section outside the response JSON listing evaluated changes, remaining file/hunk scope, and unresolved candidate groups, which is removed on success
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `implementation.missing` | Planned behaviour or a planned code change is not implemented |
+| `tests.missing_change` | A planned change to the tests was not made |
+| `plan.unclear` | A task or criterion cannot be carried out without guessing, or a planning question is still open |
+| `pr.missing_data` | PR information the work needs is missing, for example the PR ID, thread IDs or base commit |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

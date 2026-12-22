@@ -1,6 +1,6 @@
 ---
 id: 37
-version: 2.3.1
+version: 2.4.0
 name: checkpoint-restore-git
 description: Restores the working tree to a previously captured checkpoint and reconciles the branch with work already committed
 role: subagent
@@ -273,6 +273,22 @@ Nothing is rewound. Your invocation produces an ordinary Execution Log row like 
 - **Never return `PARTIALLY_DONE`.** A half-restored tree is worse than an untouched one. If you cannot complete, stop before writing anything.
 - **Never retry a failed git command.** A failure here is a repository condition, and a second attempt may compound a partial change.
 - **Refuse before acting, never after.** Every check above is performed before the first write. Once files are overwritten, no status code recovers the work.
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `repository.not_found` | The working directory holds no git repository |
+| `repository.wrong_branch` | `HEAD` is detached or not on the run's recorded branch |
+| `repository.operation_in_progress` | A rebase or merge is in progress |
+| `repository.missing_commit` | A branch or commit the work needs does not exist in the repository |
+| `repository.invalid_checkpoint` | The target commit exists but is not a checkpoint of this run |
+| `repository.user_commits` | The user made commits after the checkpoint that a restore would undo |
+| `repository.concurrent_run` | Another run may be active in the working directory |
+| `repository.command_failed` | A git command failed for a reason no other code names |
+| `invocation.incomplete` | The task invocation lacks something the work needs, for example the target checkpoint or the recorded branch |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

@@ -1,6 +1,6 @@
 ---
 id: 31
-version: 3.3.1
+version: 3.4.0
 name: hw-schema-planner
 description: Plans HW schematic research by discovering all sheets via hw-schema tools and creating HWResearchProgress.md with one research stage per sheet
 role: subagent
@@ -147,6 +147,16 @@ Keep every existing stage's `Status` as you found it — the research agents own
 - **Return BLOCKED (E101)** if the schematic project fails to load (invalid path, corrupted project, parsing errors)
 - **Return SUCCESS** when HWResearchProgress.md holds every in-scope discovered sheet as a stage in a `## Stages` table satisfying the Sheet Schedule Contract and, in a revision, every started or completed stage is kept as Revising the Schedule requires (the common case)
 - **Return NEEDS_CLARIFICATION** if Requirements.md contains ambiguous scope constraints that cannot be resolved without user input (e.g., "only the power sheets" without specifying which sheets are power sheets)
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `requirements.unclear` | A requirement can be read in two ways that would change the result, for example which sheets are in scope |
+| `requirements.missing_fact` | A fact only the user can supply is not recorded, for example the schematic project path |
+| `environment.unavailable` | A tool, service, credential or live system the work needs is not available, for example the schematic tools or project |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---

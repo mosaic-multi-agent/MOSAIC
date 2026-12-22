@@ -1,6 +1,6 @@
 ---
 id: 32
-version: 3.10.2
+version: 3.11.0
 name: audit-review
 description: Reviews audit findings for quality — verifying evidence accuracy, detecting false positives, validating severity ratings, and ensuring recommendations are actionable. Writes a review artifact with a verdict for each finding
 role: subagent
@@ -186,6 +186,20 @@ The review artifact follows this format:
 - **Return PARTIALLY_DONE** when you stop with findings still pending; the Review Ledger records where the next dispatch continues
 - **Return COMPLETED_NEEDS_ACTION** when the round is complete and any finding has a verdict that VerdictThresholds marks as requiring rework
 - **Return SUCCESS** when the round is complete and no finding has such a verdict, or the audit reported no findings
+
+<StatusReasonCodes type="project">
+### Status Reason Codes
+
+| Code | Use when |
+|---|---|
+| `audit.false_positive` | A finding is wrong, or the user's guidance rules it out |
+| `audit.weak_evidence` | A finding's support is weak, stale, missing or unfounded |
+| `audit.wrong_severity` | A finding is valid, but its severity or specification level is wrong |
+| `audit.weak_recommendation` | A finding is valid, but its recommendation is vague, inappropriate or counterproductive |
+| `audit.duplicate` | Two findings of one audit report the same issue |
+| `audit.malformed` | The audit lacks a part its readers need, for example its scope or attribution, or its findings cannot be told apart |
+| `audit.unfinished` | The audit or its revision was handed over before it was complete |
+</StatusReasonCodes>
 
 </ErrorHandling>
 ---
