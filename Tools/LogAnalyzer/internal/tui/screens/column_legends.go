@@ -100,7 +100,6 @@ func statusDocs() []columnDoc {
 		{"dispatch share", "The status's share of all dispatches of the run."},
 		{"cost", "What the dispatches with the status cost together."},
 		{"cost share", "The status's share of the run's total cost."},
-		{"flags", "Findings about the dispatches with the status, such as missing usage."},
 	}
 }
 
@@ -187,10 +186,42 @@ func dispatchLegend() []chrome.HelpGroup { return []chrome.HelpGroup{legendGroup
 // typeLegend is the legend of the by-type table.
 func typeLegend() []chrome.HelpGroup { return []chrome.HelpGroup{legendGroup("", typeDocs())} }
 
-// statusLegend is the legend of the by-status table.
-func statusLegend() []chrome.HelpGroup { return []chrome.HelpGroup{legendGroup("", statusDocs())} }
+// statusLegend is the legend of the by-status tables: their reason code lines and
+// their columns.
+func statusLegend() []chrome.HelpGroup {
+	return []chrome.HelpGroup{statusReasonsLegend(), legendGroup("", statusDocs())}
+}
 
 // toolsLegend is the legend of the tools table and its context growth columns.
 func toolsLegend() []chrome.HelpGroup {
 	return []chrome.HelpGroup{legendGroup("tools", toolDocs()), legendGroup("tool result growth", growthDocs())}
+}
+
+// reasonTreeLegend is the legend of the reason tree; runs show only across runs.
+func reasonTreeLegend(acrossRuns bool) []chrome.HelpGroup {
+	docs := []columnDoc{
+		{reasonTitle, "One level of a reason code; the levels below it are indented under it."},
+		{"returns", "How many returns gave a reason at or below this level, over all statuses."},
+	}
+	if acrossRuns {
+		docs = append(docs, columnDoc{"runs", "How many runs had such a return."})
+	}
+	return []chrome.HelpGroup{legendGroup("", append(docs,
+		columnDoc{"cost", "What the invocations that returned the reason cost."},
+		columnDoc{"likely rework cost", "What the likely rework that followed those returns cost; a heuristic, not a proven fact."},
+		columnDoc{"flags", "Findings about the returns and their likely rework, such as missing usage."},
+	))}
+}
+
+// reasonDetailLegend is the legend of the tables in the detail of a reason.
+func reasonDetailLegend() []chrome.HelpGroup {
+	return []chrome.HelpGroup{legendGroup("", []columnDoc{
+		{"status", "The status code the returns with this reason carried."},
+		{"agent type", "The agent type that reported the reason."},
+		{"model", "The model the returns with this reason were reported on."},
+		{"returns", "How many of the returns fall in the row."},
+		{"requests", "How many API requests of the returns used the model."},
+		{"cost", "What the returns of the row cost."},
+		{"flags", "Findings about the returns of the row, such as missing usage."},
+	})}
 }

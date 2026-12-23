@@ -30,6 +30,8 @@ type instanceActivity struct {
 	status    string
 	model     domain.ModelID
 	provider  domain.ProviderID
+
+	reasonCodes domain.StatusReasonCodes
 }
 
 // runActivityState accumulates the run model of one run.
@@ -116,13 +118,14 @@ func (rs *runState) recordInvocationStart(id domain.AgentInstanceID, at time.Tim
 }
 
 // recordInvocationEnd notes an invocation_end for the resolved instance. The
-// last end wins for status, model and end time; absence on the last end is
+// last end wins for status, reason codes, model and end time; absence on the last end is
 // kept rather than filled from an earlier one.
 func (rs *runState) recordInvocationEnd(id domain.AgentInstanceID, end *domain.InvocationEndFields, at time.Time) {
 	ia := rs.activityState().instance(id)
 	ia.endEvents++
 	ia.endedAt = at
 	ia.status = end.StatusCode
+	ia.reasonCodes = end.ReasonCodes
 	ia.model = end.Model
 	ia.provider = end.Provider
 }
@@ -178,6 +181,7 @@ func applyInstanceActivity(inv *domain.Invocation, ia *instanceActivity) {
 	inv.EndEvents = ia.endEvents
 	inv.EndedAt = ia.endedAt
 	inv.StatusCode = ia.status
+	inv.ReasonCodes = ia.reasonCodes
 	inv.Model = ia.model
 	inv.Provider = ia.provider
 }

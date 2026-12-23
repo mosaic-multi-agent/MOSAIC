@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -60,7 +61,7 @@ func TestOpenCodeSafetyNet_AppendsInvocationEndWhenFolderExistsWithoutOne(t *tes
 
 	got, err := net.Invoke(context.Background(), domain.AgentReference{Identifier: "Research"}, mlProtocolRequest(mlRunID))
 
-	if err != nil || got != mock.Response {
+	if err != nil || !reflect.DeepEqual(got, mock.Response) {
 		t.Fatalf("returned (%+v, %v), want the wrapped adapter's result unchanged", got, err)
 	}
 	evs := mlReadEvents(t, events)
@@ -127,7 +128,7 @@ func TestOpenCodeSafetyNet_WritesNothingWhenFolderIsAbsent(t *testing.T) {
 
 	got, err := net.Invoke(context.Background(), domain.AgentReference{}, mlProtocolRequest(mlRunID))
 
-	if err != nil || got != mock.Response {
+	if err != nil || !reflect.DeepEqual(got, mock.Response) {
 		t.Fatalf("returned (%+v, %v), want the wrapped result unchanged", got, err)
 	}
 	if _, statErr := os.Stat(filepath.Join(ws, "OrchestrationLogs")); statErr == nil {
@@ -206,7 +207,7 @@ func TestOpenCodeSafetyNet_WriteFailureNeverChangesTheResult(t *testing.T) {
 
 	got, err := net.Invoke(context.Background(), domain.AgentReference{}, mlProtocolRequest(mlRunID))
 
-	if err != nil || got != mock.Response {
+	if err != nil || !reflect.DeepEqual(got, mock.Response) {
 		t.Fatalf("returned (%+v, %v), want the wrapped adapter's result unchanged", got, err)
 	}
 }

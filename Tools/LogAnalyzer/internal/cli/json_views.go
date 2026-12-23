@@ -92,20 +92,24 @@ type jsonOverview struct {
 	UnattributedShare *jsonRatio  `json:"unattributed_share,omitempty"`
 }
 
-func encodeOverview(o domain.RunOverview) jsonOverview {
-	models := make([]jsonModelFigures, len(o.ByModel))
-	for i, m := range o.ByModel {
-		models[i] = jsonModelFigures{
+func encodeModelFigures(figures []domain.ModelFigures) []jsonModelFigures {
+	out := make([]jsonModelFigures, len(figures))
+	for i, m := range figures {
+		out[i] = jsonModelFigures{
 			Model: string(m.Model), Provider: string(m.Provider), Priced: m.Priced, Requests: m.Requests, Totals: encodeTotals(m.Totals),
 		}
 	}
+	return out
+}
+
+func encodeOverview(o domain.RunOverview) jsonOverview {
 	ov := jsonOverview{
 		Totals:            encodeTotals(o.Totals),
 		Orchestrator:      encodeTotals(o.Orchestrator),
 		Subagents:         encodeGroupFigures(o.Subagents),
 		OrchestratorShare: encodeRatio(o.OrchestratorShare),
 		SubagentShare:     encodeRatio(o.SubagentShare),
-		ByModel:           models,
+		ByModel:           encodeModelFigures(o.ByModel),
 		CacheHitRatio:     encodeRatio(o.CacheHitRatio),
 	}
 	if o.Unattributed != nil {
@@ -145,6 +149,8 @@ type jsonDispatch struct {
 	Cache        jsonCache          `json:"cache"`
 	Repeat       bool               `json:"repeat"`
 	LikelyRework bool               `json:"likely_rework"`
+
+	StatusReasonCodes *jsonReturnReasonCodes `json:"status_reason_codes"`
 }
 
 func stringOrNull(s string) *string {
@@ -184,6 +190,8 @@ func encodeDispatch(d domain.Dispatch) jsonDispatch {
 		Cache:          encodeCache(d.Cache),
 		Repeat:         d.Repeat,
 		LikelyRework:   d.LikelyRework,
+
+		StatusReasonCodes: encodeReturnReasonCodes(inv),
 	}
 }
 

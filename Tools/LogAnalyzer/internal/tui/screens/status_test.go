@@ -123,31 +123,24 @@ func TestStatus_UnpricedModelsMarkTheGroupPartial(t *testing.T) {
 
 	line := rowFor(t, statusView(run, wideW, tallH), "$12.34")
 
-	if !strings.Contains(line, "$12.34 (partial)") || !strings.Contains(line, "model-x") {
-		t.Errorf("row %q must mark the amount partial and name the unpriced model", line)
+	if !strings.Contains(line, "$12.34 (partial)") {
+		t.Errorf("row %q must mark the amount partial", line)
 	}
 }
 
-func TestStatus_LabelsAssumedTierCacheWrites(t *testing.T) {
+func TestStatus_HasNoFlagsColumnOrBadges(t *testing.T) {
+	colourOff(t)
 	run := statusRun()
+	run.ByStatus.Run[0].Figures.UnpricedModels = []domain.PricingKey{{Model: "model-x"}}
+	run.ByStatus.Run[0].Figures.Open = 1
 	run.ByStatus.Run[1].Figures.Totals.AssumedTierCacheWrite = 12345
-
-	line := rowFor(t, statusView(run, wideW, tallH), "$2.50")
-
-	if !strings.Contains(line, screens.AssumedTierLabel(nil)) || !strings.Contains(line, "12,345") {
-		t.Errorf("row %q must carry %q and the grouped count", line, screens.AssumedTierLabel(nil))
-	}
-}
-
-func TestStatus_LabelsMissingTokenUsage(t *testing.T) {
-	run := statusRun()
 	run.ByStatus.Run[3].Figures.MissingUsage = 2
+	run.ByStatus.ByAgentType[1].Groups[1].Figures.MissingUsage = 1
 
-	line := rowFor(t, statusView(run, wideW, tallH), "$4.56")
+	view := statusView(run, tableW, tallH)
 
-	if !strings.Contains(line, screens.MissingUsageLabel) {
-		t.Errorf("row %q must carry %q", line, screens.MissingUsageLabel)
-	}
+	assertNotContains(t, view, "flags", "model-x", screens.AssumedTierLabel(nil), "12,345",
+		screens.MissingUsageLabel, "["+screens.OpenLabel)
 }
 
 func TestStatus_CompleteRunHasNoIncompletenessLabels(t *testing.T) {
@@ -205,16 +198,5 @@ func TestStatus_RunWithoutStatusDataStillRenders(t *testing.T) {
 
 	if strings.TrimSpace(view) == "" {
 		t.Error("a run without status groups must still render a page")
-	}
-}
-
-func TestStatus_AgentTypeSectionLabelsOpenAndMissingUsage(t *testing.T) {
-	run := statusRun()
-	run.ByStatus.ByAgentType[1].Groups[1].Figures.MissingUsage = 1
-
-	line := rowFor(t, statusView(run, wideW, tallH), "$0.09")
-
-	if !strings.Contains(line, screens.OpenLabel) || !strings.Contains(line, screens.MissingUsageLabel) {
-		t.Errorf("agent-type open row %q must carry %q and %q", line, screens.OpenLabel, screens.MissingUsageLabel)
 	}
 }

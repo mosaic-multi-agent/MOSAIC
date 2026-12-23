@@ -16,7 +16,7 @@ var fullTitles = map[string][]string{
 	"dispatches":         {"instance", "status", "cost", "peak context", "cache hit", "cache write", "write cost", "net cache", "unread cache writes"},
 	"by type drill-down": {"instance", "status", "cost", "peak context", "cache hit", "cache write", "write cost"},
 	"by type":            {"type", "invocations", "total", "average", "average peak context", "maximum peak context", "cache hit", "repeat spend"},
-	"by status":          {"status", "dispatches", "dispatch share", "cost", "cost share", "flags"},
+	"by status":          {"status", "dispatches", "dispatch share", "cost", "cost share"},
 	"tools":              {"tool", "calls", "errors", "average duration", "minimum duration", "maximum duration", "unpaired"},
 	"context": {"instance", "model", "rewrites", "API calls", "first context", "context at first write", "peak context",
 		"final context", "logged", "harness", "detected only", "unapplied", "cost"},

@@ -1,3 +1,20 @@
+# Unreleased
+
+## Tools
+
+### Runner v1.17.2
+#### Changes
+- **The response the Runner logs itself keeps `status_reason_codes`.** This applies to OpenCode and OpenCode V2 when the logging plugin did not record the end of an invocation. The Runner's dispatch log carries the field too. Routing is unaffected
+
+### LogAnalyzer v1.8.0
+#### Changes
+- **Status reason codes are read from agent responses** and shown with the status of a single dispatch on the Session screen and in the detail lines under the Timeline chart
+- **By status counts the reason codes under each status**, for the whole run and per agent type: the number of dispatches with each code, and with badly formatted or unknown codes
+- **By status no longer has a flags column.** Incomplete cost is still marked in the cost cell
+- **By status and Across runs have a reasons page (`v`):** a tree of reasons with returns, their cost and the cost of the likely rework after them, a detail view per reason, and counts of returns without a code, badly formatted values and unknown codes
+- **`report --format json` carries the same information** per run and across runs, as added keys
+- **Digest format 1.6.0** keeps the codes, and of badly formatted values only their number. Digests from earlier versions open with unknown codes
+
 # 0.8.2 (2026-12-10)
 
 > **To upgrade:**

@@ -282,6 +282,8 @@ type jsonRunReport struct {
 	// UsageIngest is present only when usage of the run is still pending or its
 	// ingest state is unreadable.
 	UsageIngest *jsonUsageIngest `json:"usage_ingest,omitempty"`
+
+	StatusReasons jsonStatusReasons `json:"status_reasons"`
 }
 
 // jsonUsageIngest is the wire shape of a run's pending-usage state.
@@ -318,6 +320,8 @@ func encodeRunReport(r domain.RunReport) jsonRunReport {
 		Rework:       encodeRework(r.Rework),
 		Cache:        encodeCache(r.Cache),
 		WallTime:     encodeWallTime(r.WallTime),
+
+		StatusReasons: encodeStatusReasons(r.StatusReasons),
 	}
 	if r.Unattributed != nil {
 		u := encodeActorReport(*r.Unattributed)

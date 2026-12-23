@@ -58,6 +58,8 @@ type Invocation struct {
 	EndEvents  int        // number of invocation_end events observed
 	ToolCalls  []ToolCall
 	Usage      []InvocationUsage // identical to the matching ActorAggregate.Invocations; nil when none
+
+	ReasonCodes StatusReasonCodes // from the last invocation_end; zero when Open
 }
 
 // Duration is EndedAt-StartedAt; ok only when Closed, both timestamps are

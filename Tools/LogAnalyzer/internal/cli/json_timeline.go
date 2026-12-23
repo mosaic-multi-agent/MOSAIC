@@ -15,6 +15,8 @@ type jsonTimelineEntry struct {
 	EndedAt    *string  `json:"ended_at"`
 	DurationMS *int64   `json:"duration_ms"`
 	Overlaps   []string `json:"overlaps"`
+
+	StatusReasonCodes *jsonReturnReasonCodes `json:"status_reason_codes"`
 }
 
 type jsonTimelineCompaction struct {
@@ -58,6 +60,8 @@ func encodeTimeline(t domain.Timeline) jsonTimeline {
 			EndedAt:    timeOrNull(inv.EndedAt),
 			DurationMS: duration,
 			Overlaps:   overlaps,
+
+			StatusReasonCodes: encodeReturnReasonCodes(inv),
 		})
 	}
 	for _, c := range t.Compactions {

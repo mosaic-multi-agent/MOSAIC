@@ -80,7 +80,7 @@ func arAcrossJSON(t *testing.T, report domain.Report) map[string]any {
 func TestEncodeReport_CarriesTheAcrossRunsSection(t *testing.T) {
 	across := arAcrossJSON(t, arAcrossRunsReport())
 
-	assertKeySet(t, "across_runs", sortedKeys(across), []string{"runs", "by_agent_type"})
+	assertKeySet(t, "across_runs", sortedKeys(across), []string{"runs", "by_agent_type", "status_reasons"})
 }
 
 func TestEncodeReport_AcrossRuns_RunItemsCarryTotalsAndSubagentFigures(t *testing.T) {

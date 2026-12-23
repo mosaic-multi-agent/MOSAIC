@@ -13,7 +13,7 @@ const (
 	KeyAcrossRuns     = "a" // on the runs list only
 	KeyHelp           = "?" // toggles the help overlay
 	KeySort           = "o" // cycles the sort order of a table view
-	KeyToggleView     = "v" // switches the Overview (visual / figures-only) and the Timeline (Gantt / list)
+	KeyToggleView     = "v" // switches the Overview (visual / figures-only), the Timeline (Gantt / list), By status and Across runs (tables / reasons)
 	KeyGroup          = "g" // Timeline: dispatch order / grouped by agent type
 	KeyMarkUserTool   = "u" // Tools view: marks the selected tool as user-interaction
 	KeyMarkRun        = "m" // runs list: marks / unmarks the selected run for comparison

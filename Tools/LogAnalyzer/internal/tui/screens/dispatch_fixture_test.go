@@ -29,6 +29,8 @@ func dispatchOf(id, agentType, status string, cents int64) domain.Dispatch {
 			State:      domain.InvocationClosed,
 			StatusCode: status,
 			EndEvents:  1,
+
+			ReasonCodes: noReasonCodes(),
 		},
 		Totals: moneyTotals(cents),
 	}
@@ -123,6 +125,7 @@ func dispatchD6() domain.Dispatch {
 	d := dispatchOf("builder#4", "builder", "", 0)
 	d.Invocation.State = domain.InvocationOpen
 	d.Invocation.EndEvents = 0
+	d.Invocation.ReasonCodes = domain.StatusReasonCodes{} // an open invocation has none
 	d.Totals = domain.Totals{Money: domain.CategoryMoney{Total: domain.UnpricedMoney()}}
 	d.UnpricedModels = []domain.PricingKey{{Model: "model-x"}}
 	return d

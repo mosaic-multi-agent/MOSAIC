@@ -84,6 +84,9 @@ type ProtocolResponse struct {
 	ResultData      string     `json:"result_data,omitempty"`
 	ErrorCode       ErrorCode  `json:"error_code,omitempty"`
 	ErrorReason     string     `json:"error_reason,omitempty"`
+	// StatusReasonCodes is the status_reason_codes value as the agent returned it.
+	// Statistics only: never validated and never read for routing. nil when absent.
+	StatusReasonCodes json.RawMessage `json:"status_reason_codes,omitempty"`
 }
 
 // AgentReference is a resolved agent: the workflow's identifier plus the

@@ -30,7 +30,7 @@ const SupportedSchemaMajor = 1
 
 // Event is one decoded log line. Only the envelope and the field blocks this tool
 // consumes are modelled. Large payload bodies (prompt, response, content,
-// tool_input, tool_output) are deliberately NOT decoded.
+// tool_input, tool_output) are deliberately NOT kept.
 type Event struct {
 	// Envelope
 	SchemaVersion string
@@ -125,6 +125,8 @@ type InvocationEndFields struct {
 	Provider        ProviderID // "" when absent
 	Usage           TokenUsage // all-absent when token_usage was absent
 	HasUsage        bool       // false when the token_usage key was absent entirely
+
+	ReasonCodes StatusReasonCodes // from response; zero = unknown
 }
 
 // UsageRecordFields holds the fields from a usage_record event: the usage of

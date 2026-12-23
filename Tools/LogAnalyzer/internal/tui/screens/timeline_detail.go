@@ -4,16 +4,18 @@ import (
 	"strings"
 
 	tuicommon "mosaic-common/tui"
+	"mosaic-common/tui/kit/textwidth"
 
 	"mosaic-log-analyzer/internal/domain"
 )
 
 // stripLines is the fixed line count of the Gantt's detail strip.
-const stripLines = 3
+const stripLines = 4
 
-// detailStrip renders the three lines for the invocation under the cursor:
+// detailStrip renders the four lines for the invocation under the cursor:
 // instance and type; logged start, end, duration and status; cost, the
-// invocations it ran in parallel with, and peak and final context.
+// invocations it ran in parallel with, and peak and final context; the reason
+// codes of its return, blank when it has none.
 func (s *TimelineScreen) detailStrip(e domain.TimelineEntry) []string {
 	inv := e.Invocation
 	paint := func(role tuicommon.StyleRole, text string) string {
@@ -43,7 +45,11 @@ func (s *TimelineScreen) detailStrip(e domain.TimelineEntry) []string {
 	}
 	third := "cost " + paint(cost.Role, cost.Text) + "  parallel with " + parallelText(e) +
 		"  peak " + contextWithBand(peak, paint) + "  final " + contextWithBand(final, paint)
-	return []string{first, second, third}
+	fourth := ""
+	if text := reasonCodesText(inv); text != "" {
+		fourth = textwidth.Truncate(reasonLinePrefix+text, s.width)
+	}
+	return []string{first, second, third, fourth}
 }
 
 // dispatchOf finds the dispatch row of an invocation among the by-type groups.

@@ -21,6 +21,8 @@ func closedDispatch(id, status string, cents int64) domain.Dispatch {
 			State:      domain.InvocationClosed,
 			StatusCode: status,
 			EndEvents:  1,
+
+			ReasonCodes: noReasonCodes(),
 		},
 		Totals: moneyTotals(cents),
 	}

@@ -26,4 +26,6 @@ type AgentTypeAcrossRuns struct {
 type AcrossRuns struct {
 	Runs        []RunSummary          // named runs only, Report.Runs order
 	ByAgentType []AgentTypeAcrossRuns // ascending by agent type, "" last
+
+	StatusReasons StatusReasonFigures // summed over the named runs
 }

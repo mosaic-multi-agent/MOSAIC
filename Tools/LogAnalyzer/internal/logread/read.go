@@ -72,6 +72,7 @@ type wireEvent struct {
 	CallLabel       string           `json:"call_label"`
 	RequestedTools  json.RawMessage  `json:"requested_tools"`
 	ToolInput       json.RawMessage  `json:"tool_input"`
+	Response        json.RawMessage  `json:"response"`
 
 	wireLifecycle
 }
@@ -224,6 +225,7 @@ func buildEvent(wire wireEvent) domain.Event {
 			StatusCode:      wire.StatusCode,
 			Model:           domain.ModelID(wire.Model),
 			Provider:        domain.ProviderID(wire.Provider),
+			ReasonCodes:     readReasonCodes(wire.StatusCode, wire.Response),
 		}
 		if wire.TokenUsage != nil {
 			fields.HasUsage = true

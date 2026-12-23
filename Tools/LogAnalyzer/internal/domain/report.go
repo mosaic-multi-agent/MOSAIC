@@ -70,6 +70,8 @@ type RunReport struct {
 	// UsageIngest says whether usage of this run is still pending in its ingest
 	// state; the zero value means there is nothing to report.
 	UsageIngest UsageIngestState
+
+	StatusReasons StatusReasonFigures // reason figures of the run's returns
 }
 
 // Report is the complete analysis output rendered by both frontends.

@@ -43,6 +43,13 @@ Output sent to a pipe or file skips the TUI; `--tui` forces it.
 
 Every command takes `--path`.
 
+`report --format json` also carries the [status reason codes](#status-reason-codes), as added keys:
+
+- `status_reason_codes` on every dispatch and timeline entry: `known`, `codes`, `malformed` (badly formatted values) and `malformed_count`. It is `null` for an open invocation. `known: false` means the codes are unknown; `known: true` with no codes and a count of 0 is a return without a code.
+- `status_reasons` on every run (also the `unattributable` one) and on `across_runs`: `returns`, the `tree` (each level with `code`, `runs`, `returns`, `by_status`, `reported_by`, `reported_on_models`, `likely_rework` and `children`), `without_code`, `malformed`, `unknown`, and the flags `reporters_are_not_the_source`, `costs_overlap` and `likely_rework_heuristic`, which are always `true`.
+
+The output of `total` is unchanged.
+
 ### The runs list
 
 The first screen lists the runs of the source with their start, cost, invocations, duration and findings. `enter` opens a run. Its other keys:
@@ -51,7 +58,7 @@ The first screen lists the runs of the source with their start, cost, invocation
 |-----|--------|
 | `o` | Cycle the sort order |
 | `m`, then `c` | Mark two runs (A, then B) and compare them by agent type: invocations, tokens, cost and peak context, with the change from A to B |
-| `a` | Across-runs view: every run's cost, and each agent type summed over all runs |
+| `a` | Across-runs view: every run's cost, and each agent type summed over all runs. `v` there switches to the [reasons page](#status-reason-codes) |
 | `e` / `E` | Export the selected run / all runs as a digest |
 | `f` | Open the [findings overlay](#findings-overlay-and-export) |
 | `p` | Enter model prices |
@@ -137,7 +144,7 @@ A run has seven views, on keys `1` to `7`. Press `?` on any screen for its keys 
 | `1` | **Dispatches** | Every dispatched instance with its status, cost, tokens, duration, peak context, cache figures and flags |
 | `2` | **Overview** | Cost split, token categories, models, outcomes, wall time, waits and the cache block. `v` switches between the visual and the figures-only version |
 | `3` | **By type** | Cost and context per agent type, including repeated dispatches and likely rework (a heuristic). `enter` lists a type's dispatches |
-| `4` | **By status** | Dispatches and cost per returned status code |
+| `4` | **By status** | Dispatches and cost per returned status code, with the [reason codes counted under each status](#codes-on-by-status). `v` switches to the [reasons for the statuses](#the-reasons-page) |
 | `5` | **Tools** | Tool use and [context growth](#context-growth-per-tool). `u` marks a tool as user-interaction tool |
 | `6` | **Timeline** | [Lanes per actor](#timeline). `v` switches between Gantt and list, `g` groups the lanes by agent type |
 | `7` | **Context** | [Context size per agent](#context) and compactions |
@@ -146,12 +153,94 @@ A run has seven views, on keys `1` to `7`. Press `?` on any screen for its keys 
 
 Press `enter` on a row of Dispatches, of a By type drill-down, or of Context to open the Session screen of that actor (the orchestrator or one dispatched instance). It shows:
 
-- the **head**: who the actor is, its model, status and totals, and a **cost split** of what its calls cost,
+- the **head**: who the actor is, its model, status and totals, and a **cost split** of what its calls cost. A `Reason codes:` line under the status shows the [reasons](#status-reason-codes) the instance gave, wrapped in full; the orchestrator has none,
 - the **findings** about the actor, as measured facts,
 - the **per-call table**: for each API call its time, model, kind (main or compaction), context, tokens, cost, the **requested tools**, and the **result growth** after the call (the tool result only, see below), with notes for the first write, compactions and rewrites,
 - the **actor's tools**: the tools it used with their figures and growth.
 
 The requested tools show `not provided` when the log does not record them (see below).
+
+### Status reason codes
+
+A status says what happened; the reason codes an agent returns with it say why, for example `tests.false_green` with `COMPLETED_NEEDS_ACTION`. A code is a path of two or more levels, from general to specific. Which codes exist is up to your project's agent instructions; the analyzer needs no list of them.
+
+#### Codes of one return
+
+The codes of a single dispatch are shown in two places: the `Reason codes:` line of its [Session screen](#session-screen), wrapped in full, and the detail lines under the [Timeline](#timeline) chart, cut to the width. The tables of dispatches and the Timeline list do not show them.
+
+| Text | Meaning |
+|------|---------|
+| `tests.false_green, tests.missing_case` | The codes the instance returned |
+| `badly formatted: "tests", "7"` | Values that are not in the code format, as written. Both kinds can appear, codes first, separated by `; ` |
+| `2 badly formatted` | The same, from a digest, which keeps only their number |
+| `codes unknown` | It cannot be told what the return carried (see below) |
+| (empty) | The return was read and had no code, or the invocation is still open |
+
+**Codes are unknown** when the logs do not give a readable answer object for the logged status: no response was logged, it has no status, its JSON is broken, or the last status named in it differs from the logged one. Runs opened from a digest written by an earlier version are unknown too. Unknown is not the same as "without a code".
+
+#### Codes on By status
+
+On By status (`4`), the lines under a status row count the reason codes of the dispatches with that status. They appear in the `Run` table (all dispatches of the run) and in the table of every agent type:
+
+```text
+  COMPLETED_NEEDS_ACTION       3  ...
+       2  tests.false_green
+       1  plan.unclear
+       1  (badly formatted)
+       1  (codes unknown)
+```
+
+| Line | Meaning |
+|------|---------|
+| number and code | How many dispatches with the status reported the code. A dispatch with several codes counts under each, so the numbers can add up to more than the dispatches of the status |
+| `(badly formatted)` | How many dispatches reported at least one code in the wrong format. Such a dispatch also counts under its well-formed codes |
+| `(codes unknown)` | How many dispatches returned with codes that cannot be told (see above) |
+
+Codes are listed most frequent first, equal numbers by name, then `(badly formatted)` and `(codes unknown)`. A problem line is left out when its number is 0, and a status with nothing to count has no extra line. Dispatches that are still open are not counted. A long code continues on further lines. `o` sorts the status rows, and each row keeps its lines.
+
+To see which codes a single dispatch returned, open its Session screen from Dispatches or a By type drill-down, or select it on the Timeline chart.
+
+#### The reasons page
+
+Press `v` on By status (`4`) for the run, or on Across runs (`a`) for all named runs, and `v` again to go back.
+
+| Key | Action on the reasons page |
+|-----|----------------------------|
+| `up`/`down`, `k`/`j` | Select a level of the tree; past the last one, scroll the rest of the page |
+| `enter` | Open the detail of the selected level |
+| `o` | Cycle the sort order: returns, cost, likely rework cost, name. Children stay under their parent |
+| `v` | Back to the status tables or across-runs tables |
+| `esc`, `q` | From the detail, back to the tree; from the tree, leave the view |
+
+The tree has these columns. Each level is indented under the level above it.
+
+| Column | Meaning |
+|--------|---------|
+| `reason` | One level of a code |
+| `returns` | Returns that gave a reason at or below this level |
+| `runs` | Across runs only: how many runs had such a return |
+| `cost` | What the invocations that returned the reason cost (**cost of the returns**) |
+| `likely rework cost` | What the likely rework that followed those returns cost |
+| `flags` | Incomplete figures, such as missing usage or an unpriced model |
+
+On a narrow terminal `flags` is dropped first, then `likely rework cost`.
+
+**How to read the tree:**
+
+- A **return** is a subagent invocation that has ended. A level includes everything below it and counts an invocation once, so `tests` can be smaller than the sum of its children. A level can also have returns of its own.
+- **Costs overlap.** An invocation counts in full under each of its reasons, so costs can add up to more than the total.
+- **Cost of the returns** is what it cost to find and report the problem: the invocations that gave the reason. **Likely rework cost** is what was probably spent because of it afterwards: the later dispatches counted as [likely rework](#what-the-views-show) whose cause is one of those returns. The causes are the previous dispatch of the same agent type when it did not end `SUCCESS`, and the latest finished dispatch before the rework when it ended `COMPLETED_NEEDS_ACTION`. It is a heuristic, because the logs do not record the workflow step of a dispatch.
+- **The agent types and models are the reporters:** those that returned the code, not those whose work was wrong. A code such as `tests.false_green` is typically reported by the reviewer of the tests, not by their author.
+
+`enter` shows one level: its returns, runs (across runs), cost and likely rework cost, then `Statuses`, `Reported by agent type` and `Reported on model` (which counts requests).
+
+Below the tree, each part appears only when it has something to count:
+
+- **Returns without a code**, by status and by agent type. The agent may have had no codes defined, none may have applied, or it forgot; the logs do not tell which.
+- **Badly formatted codes**: each value as written with its number of returns. They stay outside the tree. A return with both good and bad values is in the tree and here. Values from a digest are counted as `kept only as a number`.
+- **Returns with unknown codes**, across runs with the number of runs that have them.
+
+When no return has a code, a line says so instead of the tree and the returns without a code; badly formatted and unknown returns are still listed.
 
 ### Context growth per tool
 
@@ -178,6 +267,8 @@ The Timeline draws one lane per actor. Two kinds of time are shaded, each with i
 | `between sessions` | Time between two sessions of the run in which nobody worked |
 
 Compaction markers (logged and detected) are in the legend as well. Idle stretches **longer than 10 minutes** with nobody working (a wait on the user, or time between sessions) are collapsed: the chart does not give them their full width but marks them with their length, so a long break does not squeeze the working time into a sliver.
+
+The [reason codes](#status-reason-codes) of a return appear in the detail strip of the selected invocation as a `Reason codes:` line, cut to the width.
 
 ### Context
 
@@ -243,7 +334,7 @@ mosaic-log-analyzer export --out run.digest.json --run <run-id>
 
 Leave out `--run` to export every run; in the TUI, press `e` or `E`. The file name must end in `.digest.json`. To read a digest, open it as a [source](#starting-the-tool): all views work on it.
 
-- **What stays in a digest:** token counts, model and provider names, timestamps, agent types, status codes, tool names (including MCP server names), and run, session and call ids. Check these are fine to share.
+- **What stays in a digest:** token counts, model and provider names, timestamps, agent types, status codes, status reason codes (badly formatted ones only as a number, never their text), tool names (including MCP server names), and run, session and call ids. Check these are fine to share.
 - **Costs use the reader's prices.** A digest holds tokens, not money, so the same run can show a different cost with a different `pricing.yaml`.
 - **Findings** keep their kind but lose their detail text.
 - **Digests beside logs are merged.** A digest in a logs folder, or in the working directory on a default start, adds its runs to the list. If a run exists twice, the logs win, then the most recently written digest; a finding reports the discarded copy.

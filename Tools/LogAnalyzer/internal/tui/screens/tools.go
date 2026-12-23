@@ -99,7 +99,7 @@ func (s *ToolsScreen) body() []string {
 	}
 	order := s.sort.Active()
 	section := func(title string, tools []domain.ToolFigures, cursor int) tableSection {
-		return tableSection{title, toolsTable(tools, order, cursor, width, st)}
+		return tableSection{title: title, table: toolsTable(tools, order, cursor, width, st)}
 	}
 	sections := []tableSection{
 		section("Run", tb.Run, clampIndex(s.cursor, len(tb.Run))),

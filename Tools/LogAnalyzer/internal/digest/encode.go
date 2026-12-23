@@ -114,8 +114,12 @@ func encodeSession(s domain.RunSession) sessionDoc {
 
 func encodeInvocation(inv domain.Invocation) invocationDoc {
 	state := stateClosed
+	// An open invocation is not a return, so it has no codes to write.
+	var codes, malformed json.RawMessage
 	if inv.State == domain.InvocationOpen {
 		state = stateOpen
+	} else {
+		codes, malformed = encodeReasonCodes(inv.ReasonCodes)
 	}
 	return invocationDoc{
 		InstanceID: string(inv.Actor.Instance),
@@ -128,6 +132,9 @@ func encodeInvocation(inv domain.Invocation) invocationDoc {
 		EndedAt:    formatTime(inv.EndedAt),
 		EndEvents:  inv.EndEvents,
 		ToolCalls:  encodeToolCalls(inv.ToolCalls),
+
+		StatusReasonCodes:    codes,
+		MalformedReasonCodes: malformed,
 	}
 }
 

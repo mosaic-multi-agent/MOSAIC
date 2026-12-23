@@ -4,8 +4,9 @@ import "mosaic-log-analyzer/internal/domain"
 
 // buildAcrossRuns builds the across-runs view over the named runs only. The
 // unattributable bucket is not part of runs and so never appears here.
-func buildAcrossRuns(runs []domain.RunReport) domain.AcrossRuns {
+func buildAcrossRuns(runs []domain.RunReport, table domain.PricingTable, settings domain.AnalysisSettings) domain.AcrossRuns {
 	var out domain.AcrossRuns
+	var dispatches [][]domain.Dispatch
 	for _, r := range runs {
 		out.Runs = append(out.Runs, domain.RunSummary{
 			Run:            r.Run,
@@ -14,8 +15,19 @@ func buildAcrossRuns(runs []domain.RunReport) domain.AcrossRuns {
 			UnpricedModels: r.UnpricedModels,
 			Subagents:      r.Overview.Subagents,
 		})
+		dispatches = append(dispatches, runDispatches(r))
 	}
 	out.ByAgentType = buildAcrossRunsByType(runs)
+	out.StatusReasons = buildStatusReasons(dispatches, table, settings)
+	return out
+}
+
+// runDispatches lists a run's dispatches, carrying the run's own rework marks.
+func runDispatches(r domain.RunReport) []domain.Dispatch {
+	var out []domain.Dispatch
+	for _, g := range r.ByAgentType {
+		out = append(out, g.Dispatches...)
+	}
 	return out
 }
 

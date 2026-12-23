@@ -4,9 +4,9 @@ package screens_test
 // labels names the tier that was assumed, not a fixed 5m tier.
 //
 // Rules under test:
-//   - The overview (both versions), the status table, the by-type table and the
-//     across-runs run and type rows carry "assumed 1h tier" for a 1h figure and
-//     never "assumed 5m".
+//   - The overview (both versions), the by-type table and the across-runs run and
+//     type rows carry "assumed 1h tier" for a 1h figure and never "assumed 5m".
+//   - The status table has no flags, so it carries no assumed tier at all.
 
 import (
 	"testing"
@@ -32,16 +32,15 @@ func TestOverview_AssumedTierFlagNamesTheTierInBothVersions(t *testing.T) {
 	}
 }
 
-func TestStatus_AssumedTierFlagNamesTheTier(t *testing.T) {
+func TestStatus_ShowsNoAssumedTierFlag(t *testing.T) {
 	colourOff(t)
 	run := statusRun()
 	run.ByStatus.Run[1].Figures.Totals.AssumedTierCacheWrite = 12345
 	run.ByStatus.Run[1].Figures.Totals.AssumedTiers = oneHour
 
-	line := rowFor(t, statusView(run, wideW, tallH), "$2.50")
+	view := statusView(run, wideW, tallH)
 
-	assertContains(t, line, screens.FormatAssumedTier(12345, oneHour))
-	assertNotContains(t, line, "assumed 5m")
+	assertNotContains(t, view, screens.FormatAssumedTier(12345, oneHour), "assumed")
 }
 
 func TestAgentTypesTable_AssumedTierFlagNamesTheTier(t *testing.T) {

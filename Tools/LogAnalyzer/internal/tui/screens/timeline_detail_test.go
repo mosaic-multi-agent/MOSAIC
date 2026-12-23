@@ -1,10 +1,11 @@
 package screens_test
 
-// The cursor and the detail strip of the Gantt: three fixed lines with the
+// The cursor and the detail strip of the Gantt: four fixed lines with the
 // selected invocation's instance and type; logged start, end, duration and
 // status; cost, the invocations it ran in parallel with, and peak and final
-// context with their band names. Open invocations follow the overlap rule of the
-// analysis, so the strip agrees with the bars.
+// context with their band names; and the reason codes, or a blank line. Open
+// invocations follow the overlap rule of the analysis, so the strip agrees with
+// the bars.
 
 import (
 	"strings"
@@ -127,7 +128,7 @@ func TestGanttDetail_BandNamesAreDrawnInTheBandRoles(t *testing.T) {
 	assertNotContains(t, raw, rolePrefix(tuicommon.RoleSignalBad))
 }
 
-func TestGanttDetail_StripIsThreeFixedLinesForEveryCursorPosition(t *testing.T) {
+func TestGanttDetail_StripHeightIsConstantForEveryCursorPosition(t *testing.T) {
 	s := openTimeline(t, timelineRun(), wideW, tallH)
 	want := lineCount(s.View(wideW, tallH))
 

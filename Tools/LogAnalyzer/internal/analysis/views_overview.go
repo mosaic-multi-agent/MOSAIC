@@ -45,19 +45,23 @@ func share(part, whole domain.MoneyValue) domain.Ratio {
 // the providers ascending with "" first. A row is priced only when the strict
 // lookup of its own provider finds an entry.
 func buildByModel(run domain.RunAggregate, table domain.PricingTable, settings domain.AnalysisSettings) []domain.ModelFigures {
-	byKey := make(map[domain.PricingKey][]domain.InvocationUsage)
-	collect := func(a domain.ActorAggregate) {
-		for _, u := range withTokens(a.Invocations) {
-			key := domain.PricingKey{Provider: u.Provider, Model: u.Model}
-			byKey[key] = append(byKey[key], u)
-		}
-	}
-	collect(run.Orchestrator)
+	usages := append([]domain.InvocationUsage(nil), run.Orchestrator.Invocations...)
 	if run.Unattributed != nil {
-		collect(*run.Unattributed)
+		usages = append(usages, run.Unattributed.Invocations...)
 	}
 	for _, a := range run.Agents {
-		collect(a)
+		usages = append(usages, a.Invocations...)
+	}
+	return modelFigures(usages, table, settings)
+}
+
+// modelFigures groups and prices the requests among usages, in the row order of
+// buildByModel. Entries without any token count are in no row.
+func modelFigures(usages []domain.InvocationUsage, table domain.PricingTable, settings domain.AnalysisSettings) []domain.ModelFigures {
+	byKey := make(map[domain.PricingKey][]domain.InvocationUsage)
+	for _, u := range withTokens(usages) {
+		key := domain.PricingKey{Provider: u.Provider, Model: u.Model}
+		byKey[key] = append(byKey[key], u)
 	}
 
 	keys := make([]domain.PricingKey, 0, len(byKey))

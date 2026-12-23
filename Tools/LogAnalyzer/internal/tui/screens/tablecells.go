@@ -158,7 +158,8 @@ func badgeLabels(labels []string) string {
 
 // stackedTableLines draws tables stacked in one view with one shared column layout,
 // so they line up and hide the same columns. Each section's heading line comes
-// first. A section whose table has no columns is just its heading.
+// first. A section whose table has no columns is just its heading. The lines under
+// a row take no part in the column layout.
 func stackedTableLines(sections []tableSection, width int, st Styles) []string {
 	var tables []table.Table
 	for i := range sections {
@@ -175,7 +176,24 @@ func stackedTableLines(sections []tableSection, width int, st Styles) []string {
 			continue
 		}
 		height := layout.HeaderHeight() + len(s.table.Rows)
-		out = append(out, strings.Split(layout.Render(s.table, height, st.Theme), "\n")...)
+		rendered := strings.Split(layout.Render(s.table, height, st.Theme), "\n")
+		out = append(out, withLinesUnderRows(rendered, layout.HeaderHeight(), s.under)...)
+	}
+	return out
+}
+
+// withLinesUnderRows inserts under[i] after the line of data row i of a rendered
+// table whose first headerHeight lines are its header.
+func withLinesUnderRows(rendered []string, headerHeight int, under [][]string) []string {
+	if len(under) == 0 {
+		return rendered
+	}
+	var out []string
+	for i, line := range rendered {
+		out = append(out, line)
+		if row := i - headerHeight; row >= 0 && row < len(under) {
+			out = append(out, under[row]...)
+		}
 	}
 	return out
 }
@@ -184,6 +202,7 @@ func stackedTableLines(sections []tableSection, width int, st Styles) []string {
 type tableSection struct {
 	title string
 	table table.Table
+	under [][]string // lines below each data row, by row; may be nil
 }
 
 // renderTableLines draws the table into body lines: the header, whatever height

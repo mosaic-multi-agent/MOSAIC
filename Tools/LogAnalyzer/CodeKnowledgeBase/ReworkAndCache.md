@@ -11,6 +11,8 @@ A repeat with a start time is **likely rework** when either holds:
 - the previous dispatch of the same type did not end `SUCCESS` (open, closed without a status, or any other status code, compared exactly as logged);
 - the most recent other dispatch of any type whose end time is set and at or before the repeat's start ended `COMPLETED_NEEDS_ACTION` (when several share that end time, any one qualifies).
 
+`Dispatch.ReworkCauses` lists every dispatch that made a condition true, from both conditions; among several at the latest end time, only those that ended `COMPLETED_NEEDS_ACTION`. A cause can be open. The status reason figures (`status_reason_figures.go`) put a rework dispatch under each level holding one of its causes, once per level, matched within one run because instance ids repeat between runs. Causes that are open, without a code, badly formatted only or unknown put the cost under no reason. See [SchemaAndCompactions.md](SchemaAndCompactions.md#status-reason-codes).
+
 First dispatches of a type and repeats without a start time are never likely rework. The result is a heuristic: logs do not record the workflow step of a dispatch (`domain.ReworkLimitNote`), and every place that shows it must say so.
 
 ## Outcome split

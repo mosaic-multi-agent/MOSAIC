@@ -16,6 +16,7 @@ import (
 // than from the actor's context records.
 type sessionInfo struct {
 	status      string
+	reasons     string // reason codes text of the return, empty when it has none
 	models      []string
 	effort      domain.EffortLevels
 	duration    time.Duration
@@ -45,6 +46,7 @@ func sessionInfoOf(run domain.RunReport, actor domain.ActorRef) sessionInfo {
 			if d.Invocation.Actor == actor {
 				info.setReport(domain.ActorReport{Models: d.Models, Totals: d.Totals, Effort: d.Effort})
 				info.status = statusText(d.Invocation)
+				info.reasons = reasonCodesText(d.Invocation)
 				info.duration, info.hasDuration = d.Invocation.Duration()
 				return info
 			}
@@ -116,10 +118,25 @@ func sessionHeadLines(st Styles, width int, run domain.RunReport, actor domain.A
 	lines := []string{
 		clip(st.Subtitle, width, sessionTitle(actor)),
 		clip(st.Body, width, "Status: "+info.status+"   Model: "+model),
-		clip(st.Body, width, "Effort: "+effort+"   Duration: "+FormatDuration(info.duration, info.hasDuration)),
-		clip(st.Body, width, "Cost: "+cost+"   Share of run cost: "+share),
 	}
+	lines = append(lines, reasonHeadLines(st, width, info.reasons)...)
+	lines = append(lines,
+		clip(st.Body, width, "Effort: "+effort+"   Duration: "+FormatDuration(info.duration, info.hasDuration)),
+		clip(st.Body, width, "Cost: "+cost+"   Share of run cost: "+share))
 	return append(lines, costSplitLines(st, width, money)...)
+}
+
+// reasonHeadLines show the reason codes of the return in full, wrapped to the
+// width; there is no line when there is nothing to show.
+func reasonHeadLines(st Styles, width int, reasons string) []string {
+	if reasons == "" {
+		return nil
+	}
+	var lines []string
+	for _, l := range wrapKeepingSpaces(reasonLinePrefix+reasons, width) {
+		lines = append(lines, clip(st.Body, width, l))
+	}
+	return lines
 }
 
 // costSplitLines list the four token categories of a cost with amount and percent

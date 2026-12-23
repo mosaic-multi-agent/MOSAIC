@@ -27,12 +27,16 @@ type jsonAgentTypeAcrossRuns struct {
 type jsonAcrossRuns struct {
 	Runs        []jsonRunSummary          `json:"runs"`
 	ByAgentType []jsonAgentTypeAcrossRuns `json:"by_agent_type"`
+
+	StatusReasons jsonStatusReasons `json:"status_reasons"`
 }
 
 func encodeAcrossRuns(a domain.AcrossRuns) jsonAcrossRuns {
 	out := jsonAcrossRuns{
 		Runs:        make([]jsonRunSummary, len(a.Runs)),
 		ByAgentType: make([]jsonAgentTypeAcrossRuns, len(a.ByAgentType)),
+
+		StatusReasons: encodeStatusReasons(a.StatusReasons),
 	}
 	for i, s := range a.Runs {
 		out.Runs[i] = jsonRunSummary{

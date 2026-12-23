@@ -77,6 +77,9 @@ type Dispatch struct {
 	Cache          CacheFigures
 	Repeat         bool
 	LikelyRework   bool
+	// ReworkCauses are the instances whose dispatches made LikelyRework true:
+	// distinct, ascending, nil when LikelyRework is false.
+	ReworkCauses []AgentInstanceID
 }
 
 // AgentTypeGroup is one agent type's dispatches (V2).
@@ -104,6 +107,24 @@ type StatusGroup struct {
 	Kind    StatusKind
 	Code    string // set only for StatusReported
 	Figures GroupFigures
+	// Reasons counts the reason codes of the group. Set only in a
+	// StatusBreakdown; zero in the status splits of the reason figures.
+	Reasons StatusReasonCounts
+}
+
+// StatusReasonCounts counts the dispatches of one status by the reason codes
+// they reported. One dispatch can count under several codes, so the counts can
+// add up to more than the dispatches. Open dispatches are in no count.
+type StatusReasonCounts struct {
+	Codes     []ReasonCodeCount // ascending by Code; nil when none
+	Malformed int               // dispatches with at least one badly formatted value
+	Unknown   int               // dispatches whose codes are unknown
+}
+
+// ReasonCodeCount is one full reason code and the dispatches that reported it.
+type ReasonCodeCount struct {
+	Code       string // as reported, for example "tests.false_green"
+	Dispatches int    // at least 1
 }
 
 // AgentTypeStatus is one agent type's status groups.

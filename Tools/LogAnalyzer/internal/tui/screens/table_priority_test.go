@@ -60,13 +60,13 @@ func TestToolsTable_ShareBarIsDroppedBeforeEveryFigureColumn(t *testing.T) {
 	assertDropOrder(t, render, "tool", []string{"share"}, []string{"average duration", "minimum duration", "maximum duration", "unpaired"}, []string{"tool"})
 }
 
-func TestStatusTable_ShareBarsAreDroppedBeforeTheFlags(t *testing.T) {
+func TestStatusTable_ShareBarsAreDroppedBeforeTheFigures(t *testing.T) {
 	render := func(width int) string {
 		colourOff(t)
 		return screens.NewStatusScreen(statusRun(), width, tallH, paletteStyles()).View(width, tallH)
 	}
 
-	assertDropOrder(t, render, "status", []string{"dispatch share", "cost share"}, []string{"flags"}, []string{"status"})
+	assertDropOrder(t, render, "status", []string{"dispatch share", "cost share"}, []string{"dispatches", "cost", "status"})
 }
 
 func TestTimelineInvocationTable_StatusOutlastsTheTimesAndTheOverlap(t *testing.T) {

@@ -181,6 +181,9 @@ func parseHeader(view, anchorWord string) (headerBlock, bool) {
 		if l == "" || (l[0] != ' ' && l[0] != '>') || strings.TrimSpace(l) == "" {
 			break
 		}
+		if anchorWord == "status" && strings.HasPrefix(l, "    ") {
+			continue // a reason code line under a status row, not a row
+		}
 		b.rows = append(b.rows, l)
 		rows = append(rows, runesOf(l))
 	}

@@ -19,7 +19,7 @@ var allowedKeys = map[string][]string{
 	"orchestrator": {"usage", "tool_calls"},
 	"agent":        {"instance_id", "agent_type", "usage"},
 	"invocation": {"instance_id", "agent_type", "state", "status_code", "model", "provider", "started_at",
-		"ended_at", "end_events", "tool_calls"},
+		"ended_at", "end_events", "tool_calls", "status_reason_codes", "malformed_reason_codes"},
 	"usage": {"record_id", "at", "model", "provider", "effort", "service_tier", "harness", "session_id", "tokens"},
 	"tokens": {"input_tokens", "cache_read_tokens", "cache_creation_tokens", "cache_creation_5m_tokens",
 		"cache_creation_1h_tokens", "output_tokens", "reasoning_tokens"},
@@ -102,6 +102,34 @@ func TestEncode_FindingDetailAndPathNeverAppearInFile(t *testing.T) {
 		if strings.Contains(text, marker) {
 			t.Errorf("file leaks %q", marker)
 		}
+	}
+	checkKeys(t, "digest", "top", readJSONObject(t, path))
+}
+
+func TestEncode_BadlyFormattedReasonValuesNeverAppearInFile(t *testing.T) {
+	const textMarker, objectMarker = "REASON-MARKER-5d20", "OBJECT-MARKER-a8c4"
+	run := sparseRun()
+	run.Activity.Invocations = []domain.Invocation{reasonInvocation("coder#1", domain.InvocationClosed,
+		domain.NewStatusReasonCodes(
+			[]string{"tests.false_green"},
+			[]string{"free text " + textMarker, `{"note": "` + objectMarker + `"}`},
+		))}
+	path := writeDigest(t, digestOf(run))
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, marker := range []string{textMarker, objectMarker} {
+		if strings.Contains(string(raw), marker) {
+			t.Errorf("file leaks %q", marker)
+		}
+	}
+	invs := writtenInvocations(t, path)
+	requireAtLeast(t, "written invocations", len(invs), 1)
+	if invs[0]["malformed_reason_codes"] != float64(2) {
+		t.Errorf("malformed_reason_codes = %#v, want 2", invs[0]["malformed_reason_codes"])
 	}
 	checkKeys(t, "digest", "top", readJSONObject(t, path))
 }

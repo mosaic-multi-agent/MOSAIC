@@ -9,7 +9,7 @@ import (
 )
 
 // Version is the digest_version this package writes. MAJOR.MINOR.PATCH.
-const Version = "1.5.0"
+const Version = "1.6.0"
 
 // formatName is the value of the top-level "format" key.
 const formatName = "mosaic-run-digest"
@@ -133,6 +133,9 @@ type invocationDoc struct {
 	EndedAt    string        `json:"ended_at,omitempty"`
 	EndEvents  int           `json:"end_events"`
 	ToolCalls  []toolCallDoc `json:"tool_calls,omitempty"`
+
+	StatusReasonCodes    json.RawMessage `json:"status_reason_codes,omitempty"`    // key omitted when unknown or open
+	MalformedReasonCodes json.RawMessage `json:"malformed_reason_codes,omitempty"` // number only; key omitted when 0
 }
 
 type usageDoc struct {

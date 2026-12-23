@@ -51,7 +51,7 @@ var sessHighEffort = domain.EffortLevels{{Level: "high", Records: 3}}
 // sessDispatch is a dispatch of one invocation.
 func sessDispatch(ref domain.ActorRef, status string, secs int, models []domain.ModelID, effort domain.EffortLevels, totals domain.Totals) domain.Dispatch {
 	d := domain.Dispatch{
-		Invocation: domain.Invocation{Actor: ref, State: domain.InvocationClosed, StatusCode: status, EndEvents: 1},
+		Invocation: domain.Invocation{Actor: ref, State: domain.InvocationClosed, StatusCode: status, EndEvents: 1, ReasonCodes: noReasonCodes()},
 		Models:     models,
 		Totals:     totals,
 		Effort:     effort,

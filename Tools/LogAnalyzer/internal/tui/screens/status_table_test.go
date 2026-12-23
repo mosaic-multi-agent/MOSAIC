@@ -218,8 +218,6 @@ func TestStatusTable_WithColourOffEveryMarkerStaysAsTextAndNoEscapeSequenceRemai
 	run := statusRun()
 	run.ByStatus.Run[0].Figures.UnpricedModels = []domain.PricingKey{{Model: "model-x"}}
 	run.ByStatus.Run[0].Figures.Totals.Money = domain.CategoryMoney{Total: known(1234), Complete: false}
-	run.ByStatus.Run[1].Figures.Totals.AssumedTierCacheWrite = 4321
-	run.ByStatus.Run[3].Figures.MissingUsage = 1
 	run.ByStatus.Run[2].Figures.Totals.Money = domain.CategoryMoney{Total: domain.UnpricedMoney()}
 
 	view := statusView(run, tableW, tallH)
@@ -227,8 +225,7 @@ func TestStatusTable_WithColourOffEveryMarkerStaysAsTextAndNoEscapeSequenceRemai
 	if view != stripStyling(view) {
 		t.Errorf("colour off must leave no escape sequences: %q", view)
 	}
-	assertContains(t, view, "(partial)", screens.UnpricedMarker, screens.AssumedTierLabel(nil), screens.MissingUsageLabel,
-		screens.NoStatusLabel, screens.OpenLabel)
+	assertContains(t, view, "(partial)", screens.UnpricedMarker, screens.NoStatusLabel, screens.OpenLabel)
 	assertNotContains(t, view, "$0.00")
 }
 

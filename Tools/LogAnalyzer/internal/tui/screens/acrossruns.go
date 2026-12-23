@@ -12,28 +12,42 @@ import (
 // acrossTitle is the title of the across-runs page.
 const acrossTitle = "Log Analyzer — Across Runs"
 
-// acrossKeys are the short help keys of the across-runs view.
+// noNamedRunsLine is shown alone when the source has no named runs.
+const noNamedRunsLine = "No named runs."
+
+// acrossTablesName names the default page on the reasons page.
+const acrossTablesName = "tables"
+
+// acrossQuitKey ends the short help of every page of the view.
+var acrossQuitKey = tuicommon.HelpEntry{Key: "ctrl+c", Desc: "quit"}
+
+// acrossKeys are the short help keys of the across-runs tables.
 var acrossKeys = []tuicommon.HelpEntry{
-	{Key: "↑/↓", Desc: "scroll"}, {Key: KeySort, Desc: "sort"}, {Key: "esc", Desc: "back"}, {Key: "ctrl+c", Desc: "quit"},
+	{Key: "↑/↓", Desc: "scroll"}, {Key: KeySort, Desc: "sort"}, {Key: KeyToggleView, Desc: "reasons"}, {Key: "esc", Desc: "back"}, acrossQuitKey,
 }
 
-// acrossOverlayGroups are the keys listed by the help overlay of the view.
-func acrossOverlayGroups() []chrome.HelpGroup {
+// acrossScreenKeys are the overlay entries of the keys of the across-runs tables.
+var acrossScreenKeys = []tuicommon.HelpEntry{sortKeyEntry, {Key: KeyToggleView, Desc: "show the reasons for the statuses"}}
+
+// acrossOverlayGroups are the keys listed by the help overlay of the view:
+// the keys of the shown page and what moving and leaving do on it.
+func acrossOverlayGroups(screenKeys []tuicommon.HelpEntry, moveDesc, escDesc string) []chrome.HelpGroup {
 	return []chrome.HelpGroup{
-		{Title: "This screen", Entries: []tuicommon.HelpEntry{sortKeyEntry}},
+		{Title: "This screen", Entries: screenKeys},
 		{Title: "Navigation", Entries: []tuicommon.HelpEntry{
-			{Key: "↑/↓ j/k", Desc: "scroll"},
-			{Key: "esc", Desc: "back to the runs list"},
+			{Key: "↑/↓ j/k", Desc: moveDesc},
+			{Key: "esc", Desc: escDesc},
 			{Key: "q", Desc: "same as esc"},
 			{Key: KeyHelp, Desc: "show or hide this help"},
-			{Key: "ctrl+c", Desc: "quit"},
+			acrossQuitKey,
 		}},
 	}
 }
 
 // AcrossRunsScreen shows the figures across all named runs (V6): the runs side
 // by side with their totals, then each agent type summed over the runs with its
-// per-run averages. The unattributable bucket is never shown.
+// per-run averages. A second page shows the reasons the returns of all runs gave
+// for their status. The unattributable bucket is never shown.
 type AcrossRunsScreen struct {
 	across domain.AcrossRuns
 	scroll pageScroller
@@ -43,12 +57,25 @@ type AcrossRunsScreen struct {
 	styles Styles
 	back   bool
 	pageChrome
+
+	reasons   reasonsPage
+	onReasons bool
 }
 
 // NewAcrossRunsScreen builds the across-runs screen for the report.
 func NewAcrossRunsScreen(report domain.Report, width, height int, styles Styles) *AcrossRunsScreen {
-	return &AcrossRunsScreen{across: report.AcrossRuns, width: width, height: height, styles: styles,
-		sort: newAcrossSortCycle()}
+	across := report.AcrossRuns
+	return &AcrossRunsScreen{across: across, width: width, height: height, styles: styles,
+		sort: newAcrossSortCycle(), reasons: newReasonsPage(across.StatusReasons, acrossReasonsScope(across))}
+}
+
+// acrossReasonsScope is the scope of the reasons page across runs.
+func acrossReasonsScope(across domain.AcrossRuns) reasonsScope {
+	scope := reasonsScope{acrossRuns: true}
+	if len(across.Runs) == 0 {
+		scope.emptyLine = noNamedRunsLine
+	}
+	return scope
 }
 
 // ID implements Screen.
@@ -67,7 +94,13 @@ func (s *AcrossRunsScreen) Update(msg tea.Msg) (Screen, tea.Cmd) {
 	if s.help.handle(k) {
 		return s, nil
 	}
+	if s.onReasons && s.reasons.handle(k, s.width, PageBodyHeight(s.height), s.styles) {
+		return s, nil
+	}
 	switch k {
+	case KeyToggleView:
+		s.onReasons = !s.onReasons
+		s.reasons.closeDetail()
 	case "esc", "q":
 		s.back = true
 	case KeySort:
@@ -82,22 +115,50 @@ func (s *AcrossRunsScreen) Update(msg tea.Msg) (Screen, tea.Cmd) {
 // View implements Screen.
 func (s *AcrossRunsScreen) View(width, height int) string {
 	s.width, s.height = width, height
+	if s.onReasons {
+		return s.viewReasons(width, height)
+	}
 	body := s.body()
 	w := ScrollWindow(s.scroll.offset, -1, len(body), PageBodyHeight(height))
 	s.scroll.offset = w.Offset
-	badges := []PageBadge{
-		{Text: countLabel(len(s.across.Runs), "run"), Role: tuicommon.RoleDataActor},
-		{Text: s.sort.Label(), Role: tuicommon.RoleSignalMuted},
-	}
-	page := Page{Title: acrossTitle, Badges: badges, Keys: acrossKeys, Help: true, Hint: FormatScrollHint(w, len(body))}
-	return s.render(page, withLegend(acrossOverlayGroups(), acrossRunsLegend()...), body[w.Offset:w.End()], width, height, s.styles)
+	page := s.page(s.sort.Label(), acrossKeys, FormatScrollHint(w, len(body)))
+	groups := acrossOverlayGroups(acrossScreenKeys, "scroll", "back to the runs list")
+	return s.render(page, withLegend(groups, acrossRunsLegend()...), body[w.Offset:w.End()], width, height, s.styles)
 }
 
-// body renders every line of the view; the caller scrolls through it.
+// viewReasons draws the reasons page in place of the tables.
+func (s *AcrossRunsScreen) viewReasons(width, height int) string {
+	p := &s.reasons
+	visible, w, total := p.view(width, PageBodyHeight(height), s.styles)
+	moveDesc, escDesc := "select a reason, then scroll", "back to the runs list"
+	if p.detailOpen {
+		moveDesc, escDesc = "scroll", "back to the reason tree"
+	}
+	page := s.page(p.sortLabel(), s.reasonKeys(), FormatScrollHint(w, total))
+	groups := acrossOverlayGroups(p.screenKeys("across-runs tables"), moveDesc, escDesc)
+	return s.render(page, withLegend(groups, p.legend()...), visible, width, height, s.styles)
+}
+
+// page is the chrome of the view; an empty sort label has no badge.
+func (s *AcrossRunsScreen) page(sortLabel string, keys []tuicommon.HelpEntry, hint string) Page {
+	badges := []PageBadge{{Text: countLabel(len(s.across.Runs), "run"), Role: tuicommon.RoleDataActor}}
+	if sortLabel != "" {
+		badges = append(badges, PageBadge{Text: sortLabel, Role: tuicommon.RoleSignalMuted})
+	}
+	return Page{Title: acrossTitle, Badges: badges, Keys: keys, Help: true, Hint: hint}
+}
+
+// reasonKeys are the short help keys of the reasons page; findings and export
+// are not offered across runs.
+func (s *AcrossRunsScreen) reasonKeys() []tuicommon.HelpEntry {
+	return append(s.reasons.helpKeys(acrossTablesName), acrossQuitKey)
+}
+
+// body renders every line of the tables; the caller scrolls through it.
 func (s *AcrossRunsScreen) body() []string {
 	st, width := s.styles, s.width
 	if len(s.across.Runs) == 0 {
-		return []string{clip(st.Muted, width, "No named runs.")}
+		return []string{clip(st.Muted, width, noNamedRunsLine)}
 	}
 	order := s.sort.Active()
 	out := []string{clip(st.Subtitle, width, "Runs")}
@@ -110,7 +171,12 @@ func (s *AcrossRunsScreen) body() []string {
 }
 
 // Help implements Screen.
-func (s *AcrossRunsScreen) Help() string { return shortHelpText("", acrossKeys) }
+func (s *AcrossRunsScreen) Help() string {
+	if s.onReasons {
+		return shortHelpText("", s.reasonKeys())
+	}
+	return shortHelpText("", acrossKeys)
+}
 
 // Back reports whether the user asked to leave the view.
 func (s *AcrossRunsScreen) Back() bool { return s.back }

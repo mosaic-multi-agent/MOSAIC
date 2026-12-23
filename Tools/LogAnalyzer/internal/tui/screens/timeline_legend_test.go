@@ -176,15 +176,15 @@ func TestGanttLegend_WrapsBetweenEntriesAtNarrowWidthsAndStaysInsideTheTerminal(
 }
 
 func TestGanttLegend_CountsInTheBodyBudgetAndTakesLanesFirstWhenShort(t *testing.T) {
-	// The frame takes 4 lines; the axis, orchestrator lane and detail strip take 5 more.
+	// The frame takes 4 lines; the axis, orchestrator lane and detail strip take 6 more.
 	cases := []struct {
 		height     int
 		wantLanes  int
 		wantLegend bool
 	}{
-		{height: 4 + 5 + 1, wantLanes: 1, wantLegend: false}, // one lane fits, no room for the legend
-		{height: 4 + 5 + 2, wantLanes: 1, wantLegend: true},  // one lane plus the one-line legend
-		{height: 4 + 5 + 3, wantLanes: 2, wantLegend: true},
+		{height: 4 + 6 + 1, wantLanes: 1, wantLegend: false}, // one lane fits, no room for the legend
+		{height: 4 + 6 + 2, wantLanes: 1, wantLegend: true},  // one lane plus the one-line legend
+		{height: 4 + 6 + 3, wantLanes: 2, wantLegend: true},
 	}
 	for _, tc := range cases {
 		view := timelineView(t, timelineRun(), wideW, tc.height)

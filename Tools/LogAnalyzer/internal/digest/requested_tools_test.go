@@ -2,8 +2,8 @@ package digest_test
 
 // Behaviour of the run digest for requested tools: the field of every usage
 // entry is written exactly when provided, reading the digest back reproduces
-// provided, empty and not-provided apart, the digest version is the one that
-// introduced the field, and older digests decode with the field not provided.
+// provided, empty and not-provided apart, the written digest version is the
+// current one, and older digests decode with the field not provided.
 
 import (
 	"path/filepath"
@@ -99,13 +99,13 @@ func TestWrite_RequestedToolsKey_IsWrittenExactlyWhenProvided(t *testing.T) {
 	}
 }
 
-func TestWrite_DigestVersion_IsTheOneThatIntroducedRequestedTools(t *testing.T) {
+func TestWrite_DigestVersion_IsTheCurrentOne(t *testing.T) {
 	d := domain.Digest{Aggregate: domain.Aggregate{Runs: []domain.RunAggregate{requestedToolsRun()}}}
 
 	doc := readJSONObject(t, writeDigest(t, d))
 
-	if doc["digest_version"] != "1.5.0" {
-		t.Errorf("digest_version = %v, want 1.5.0", doc["digest_version"])
+	if doc["digest_version"] != "1.6.0" {
+		t.Errorf("digest_version = %v, want 1.6.0", doc["digest_version"])
 	}
 }
 
@@ -141,7 +141,7 @@ func TestRead_CurrentDigestEntryWithInvalidRequestedTools_ReadsAsNotProvided(t *
 	}
 	for name, value := range cases {
 		t.Run(name, func(t *testing.T) {
-			doc := validDoc("1.5.0")
+			doc := validDoc("1.6.0")
 			doc["runs"] = []any{map[string]any{
 				"run_id": runA,
 				"orchestrator": map[string]any{"usage": []any{map[string]any{

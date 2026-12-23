@@ -88,7 +88,7 @@ func Price(agg domain.Aggregate, table domain.PricingTable, settings domain.Anal
 		Unattributable:  unattribReport,
 		UnpricedModels:  unpriced,
 		UnpricedReasons: unpricedReasons(unpriced, table),
-		AcrossRuns:      buildAcrossRuns(runReports),
+		AcrossRuns:      buildAcrossRuns(runReports, table, settings),
 		Quality:         domain.NewQualitySummary(nil),
 		Currency:        table.Currency(),
 	}, findings
@@ -239,6 +239,7 @@ func priceRunAggregate(run domain.RunAggregate, table domain.PricingTable, setti
 	rr.Overview = buildOverview(run, rr, dispatches, table, settings)
 	rr.ByAgentType = buildAgentTypeGroups(groups, rr.Context, table, settings)
 	rr.Rework = buildReworkFigures(dispatches)
+	rr.StatusReasons = buildStatusReasons([][]domain.Dispatch{dispatches}, table, settings)
 	rr.Cache = buildRunCache(run, rr.Context, rr.Totals, table, settings)
 	rr.OrchestratorCache = buildOrchestratorCache(run, rr.Context, orchReport.Totals, table, settings)
 	rr.ByStatus = buildStatusBreakdown(dispatches, groups)

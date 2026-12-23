@@ -127,6 +127,7 @@ func TestEncodeReport_Timeline_EntryKeysAreExactlyTheContractedSet(t *testing.T)
 
 	assertKeySet(t, "timeline entry", sortedKeys(e), []string{
 		"actor", "agent_type", "state", "status_code", "started_at", "ended_at", "duration_ms", "overlaps",
+		"status_reason_codes",
 	})
 }
 

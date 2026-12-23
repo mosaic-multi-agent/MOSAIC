@@ -206,6 +206,7 @@ func decodeInvocation(id invocationDoc, agents map[string]domain.ActorAggregate)
 		inv.State = domain.InvocationOpen
 	case stateClosed:
 		inv.State = domain.InvocationClosed
+		inv.ReasonCodes = decodeReasonCodes(id.StatusReasonCodes, id.MalformedReasonCodes)
 	default:
 		return inv, invalidf("an invocation has a missing or unknown state")
 	}

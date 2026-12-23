@@ -30,10 +30,21 @@ The first-write heuristic (`analysis/context_firstwrite.go`) is computed per ses
 
 Digest version 1.2.0 stores `ended_at` and `shape` per compaction and restores them as written; an unknown shape makes the digest invalid. Digests below 1.2.0 hold one entry per logged event; on load the legacy rule is applied per actor over the stored order (a digest records no stream, so out-of-order timestamps or several streams per actor may pair differently from the logs path; accepted).
 
-## Field inventory: schema 1.4.0 and 1.5.0 fields
+## Status reason codes
+
+- **Value.** `domain.StatusReasonCodes` (on `InvocationEndFields` and `Invocation`) is either unknown (the zero value) or known: distinct codes in the `area.problem[.detail]` format, plus badly formatted values kept as written or, from a digest, only counted. Known with neither is "without a code". `ParseStatusReasonCodes` reads the raw field: absent, `null` and `[]` are without a code; any other non-list value is one badly formatted value.
+- **Tying to the status** (`logread/status_reason_codes.go`). The source is the innermost JSON object with a text `status_code` around the last quoted `status_code` mention in the response text, the way the loggers take the status. Its status must equal the logged one. Every doubt (no response or status, no mention, broken JSON, different status) is unknown, never "without a code". No finding is raised and no other response text is kept.
+- **Run model.** The last `invocation_end` of an instance supplies the codes with the status; unknown there is not filled from an earlier end. An open invocation also has the zero value, so check `State` before reading it as unknown.
+- **Figures.** `analysis.Price` builds `domain.StatusReasonFigures` per run and across runs (`status_reason_figures.go`), so repricing updates them. A return is a closed subagent invocation. Every level of a code's path counts a return once, so costs of different reasons overlap.
+- **Per-status counts** (`analysis/views_status.go`). Every group of `RunReport.ByStatus` (run and per agent type) has `StatusGroup.Reasons` (`domain.StatusReasonCounts`); it is zero in the status splits of the reason figures, and not exported in the report JSON. Counts are dispatches: each distinct full code once (no parent levels, so one dispatch can count under several codes), `Malformed` once per dispatch with any badly formatted value (in addition to its codes), `Unknown` when the codes are unknown (including returns without a status). A return without a code and an open dispatch count nowhere. `Codes` is ordered by code; the By status screen (`tui/screens/status_reasons.go`) reorders by count and draws the lines.
+- **Digest 1.6.0** (`digest/reason_codes.go`). Invocation entries carry `status_reason_codes` (omitted when unknown or open, `[]` when known and none) and `malformed_reason_codes` (a number, omitted when 0). The text of a badly formatted value is never written. A missing or wrongly typed value reads as unknown and never invalidates the digest; this is decided by the key, not the version.
+- **Report JSON** (`cli/json_status_reasons.go`). Added keys only, `schema_version` stays `"1"`: `status_reason_codes` per dispatch and timeline entry (`null` when open) and `status_reasons` per run object (also `unattributable`) and on `across_runs`. Lists are never null. `total` output is unchanged.
+
+## Field inventory
 
 | Field | Decision | Reason |
 |---|---|---|
+| `status_reason_codes` in the `invocation_end.response` text | read | The only part of the response that is kept; read with the status, as above. |
 | `compaction.phase` (1.5.0) | read | Drives pairing; unknown values decode as no phase. |
 | Compaction written to the stream of the compacted actor (1.5.0) | relied on | Per-stream pairing and actor attribution use the stream the event came from. |
 | `usage_record.source` value `otel` (1.4.0) | read | `source` is already carried verbatim as a forensic string; the new value needs no handling. |

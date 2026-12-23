@@ -17,12 +17,16 @@ var tlBase = time.Date(2026, 10, 1, 10, 0, 0, 0, time.UTC)
 func tlAt(sec int) time.Time { return tlBase.Add(time.Duration(sec) * time.Second) }
 
 func tlInvocation(id, typ string, state domain.InvocationState, start, end time.Time) domain.Invocation {
-	return domain.Invocation{
+	inv := domain.Invocation{
 		Actor:     domain.ActorRef{Kind: domain.ActorAgentInstance, Instance: domain.AgentInstanceID(id), Type: typ},
 		State:     state,
 		StartedAt: start,
 		EndedAt:   end,
 	}
+	if state == domain.InvocationClosed {
+		inv.ReasonCodes = noReasonCodes()
+	}
+	return inv
 }
 
 func tlClosed(id, typ string, start, end time.Time, overlaps ...domain.AgentInstanceID) domain.TimelineEntry {

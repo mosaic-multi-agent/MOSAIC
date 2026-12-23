@@ -4,6 +4,8 @@ package cli_test
 // all hold marker strings must contain none of them.
 
 import (
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -24,6 +26,8 @@ var e2eContentMarkers = []string{
 	"LEAK_NOTIFICATION_AGENT",
 	"LEAK_CWD_RUN",
 	"LEAK_CWD_SESSION",
+	"LEAK_REASON_TEXT",
+	"LEAK_REASON_OBJECT",
 }
 
 func TestDigestExport_ContainsNoContentMarker(t *testing.T) {
@@ -55,5 +59,30 @@ func TestDigestExport_MarkerRunStillReportsItsFacts(t *testing.T) {
 	}
 	if v := e2eTokens(run, "input"); v != float64(105) {
 		t.Errorf("marker run input = %v, want 105 (orchestrator 100 plus worker 5)", v)
+	}
+}
+
+func TestDigestExport_MarkerRunKeepsReasonCodesAndOnlyTheNumberOfBadValues(t *testing.T) {
+	digestPath := e2eExport(t, e2eFixture("marker"), "")
+
+	content := e2eReadFile(t, digestPath)
+
+	var doc struct {
+		Runs []struct {
+			Invocations []map[string]any `json:"invocations"`
+		} `json:"runs"`
+	}
+	if err := json.Unmarshal([]byte(content), &doc); err != nil {
+		t.Fatalf("digest is not JSON: %v", err)
+	}
+	if len(doc.Runs) != 1 || len(doc.Runs[0].Invocations) != 1 {
+		t.Fatalf("runs = %+v, want one run with one invocation", doc.Runs)
+	}
+	inv := doc.Runs[0].Invocations[0]
+	if !reflect.DeepEqual(inv["status_reason_codes"], []any{"tests.false_green"}) {
+		t.Errorf("status_reason_codes = %#v, want tests.false_green", inv["status_reason_codes"])
+	}
+	if inv["malformed_reason_codes"] != float64(2) {
+		t.Errorf("malformed_reason_codes = %#v, want 2", inv["malformed_reason_codes"])
 	}
 }

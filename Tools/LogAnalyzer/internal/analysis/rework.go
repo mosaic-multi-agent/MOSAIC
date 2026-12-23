@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"slices"
 	"sort"
 	"time"
 
@@ -38,11 +39,12 @@ func startOrder(dispatches []domain.Dispatch) []int {
 	return order
 }
 
-// markRework sets Repeat and LikelyRework on every dispatch. A repeat is a
-// dispatch whose agent type has an earlier dispatch in start order. A repeat
-// with a start time is likely rework when the previous dispatch of its type did
-// not end SUCCESS, or when the most recent other dispatch that had ended by its
-// start ended COMPLETED_NEEDS_ACTION.
+// markRework sets Repeat, LikelyRework and ReworkCauses on every dispatch. A
+// repeat is a dispatch whose agent type has an earlier dispatch in start order.
+// A repeat with a start time is likely rework when the previous dispatch of its
+// type did not end SUCCESS, or when the most recent other dispatch that had
+// ended by its start ended COMPLETED_NEEDS_ACTION. The dispatches that made
+// either condition true are its causes.
 func markRework(dispatches []domain.Dispatch) {
 	previous := make(map[string]int)
 	for _, i := range startOrder(dispatches) {
@@ -57,31 +59,41 @@ func markRework(dispatches []domain.Dispatch) {
 		if started.IsZero() {
 			continue
 		}
-		dispatches[i].LikelyRework = !endedSuccessfully(dispatches[prev]) ||
-			recentlyNeededAction(dispatches, i, started)
+		causes := recentlyNeededAction(dispatches, i, started)
+		if !endedSuccessfully(dispatches[prev]) {
+			causes = append(causes, dispatches[prev].Invocation.Actor.Instance)
+		}
+		dispatches[i].ReworkCauses = distinctAscending(causes)
+		dispatches[i].LikelyRework = len(causes) > 0
 	}
 }
 
-// recentlyNeededAction reports whether, among the dispatches other than self
-// that ended at or before at, one with the latest end time ended
+// recentlyNeededAction returns, among the dispatches other than self that ended
+// at or before at, those with the latest end time that ended
 // COMPLETED_NEEDS_ACTION.
-func recentlyNeededAction(dispatches []domain.Dispatch, self int, at time.Time) bool {
+func recentlyNeededAction(dispatches []domain.Dispatch, self int, at time.Time) []domain.AgentInstanceID {
 	var latest time.Time
-	needed := false
+	var needed []domain.AgentInstanceID
 	for j, d := range dispatches {
 		ended := d.Invocation.EndedAt
-		if j == self || ended.IsZero() || ended.After(at) {
+		if j == self || ended.IsZero() || ended.After(at) || ended.Before(latest) {
 			continue
 		}
-		switch {
-		case latest.IsZero() || ended.After(latest):
+		if ended.After(latest) {
 			latest = ended
-			needed = d.Invocation.StatusCode == statusNeedsAction
-		case ended.Equal(latest):
-			needed = needed || d.Invocation.StatusCode == statusNeedsAction
+			needed = nil
+		}
+		if d.Invocation.StatusCode == statusNeedsAction {
+			needed = append(needed, d.Invocation.Actor.Instance)
 		}
 	}
 	return needed
+}
+
+// distinctAscending sorts the ids and drops repeats; nil when there are none.
+func distinctAscending(ids []domain.AgentInstanceID) []domain.AgentInstanceID {
+	slices.Sort(ids)
+	return slices.Compact(ids)
 }
 
 // buildOutcomeSplit divides the dispatches by how each ended.

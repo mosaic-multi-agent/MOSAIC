@@ -19,6 +19,8 @@ const (
 	SortStart       SortKey = "start"
 	SortErrors      SortKey = "errors"
 	SortFinal       SortKey = "final"
+	SortReturns     SortKey = "returns"
+	SortReworkCost  SortKey = "likely rework cost"
 )
 
 // SortOrder is one offered sort: a key and a direction.
