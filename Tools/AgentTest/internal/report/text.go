@@ -32,8 +32,8 @@ func renderText(w io.Writer, r Result) error {
 }
 
 func writeHeader(w io.Writer, r Result) error {
-	if r.ModelVerdict != domain.ModelVerdictVerified {
-		if _, err := fmt.Fprintln(w, unverifiedVerdictLine(r)); err != nil {
+	for _, s := range r.FailureStatements() {
+		if _, err := fmt.Fprintln(w, s.Headline); err != nil {
 			return err
 		}
 	}
@@ -100,7 +100,8 @@ func writeTestLine(w io.Writer, t TestReport) error {
 	// test. Conditions identical across multiple runs appear only once.
 	seenConditions := make(map[string]bool)
 
-	for _, run := range t.Runs {
+	for _, recorded := range t.Runs {
+		run := recorded.Shown()
 		for _, a := range run.Assertions {
 			switch a.Outcome {
 			case domain.AssertionPass:
@@ -177,25 +178,45 @@ func writeTestLine(w io.Writer, t TestReport) error {
 			return err
 		}
 	}
-	// Render excluded-run details so a reader can see why each run did not
-	// count without inspecting a retained sandbox.
+	return writeExclusions(w, t)
+}
+
+// writeExclusions renders excluded-run details so a reader can see why each
+// run did not count without inspecting a retained sandbox.
+func writeExclusions(w io.Writer, t TestReport) error {
 	for _, excl := range t.Aggregate.Exclusions {
+		reason, detail := shownExclusion(t, excl)
 		terminationReason := excl.TerminationReason
 		if terminationReason == "" {
 			terminationReason = "unknown"
 		}
-		if _, err := fmt.Fprintf(w, "  excluded [%s]: %s (%s)\n", excl.Reason, excl.Detail, terminationReason); err != nil {
+		if _, err := fmt.Fprintf(w, "  excluded [%s]: %s (%s)\n", reason, detail, terminationReason); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func writeSummary(w io.Writer, r Result) error {
-	if r.ModelVerdict != domain.ModelVerdictVerified {
-		if _, err := fmt.Fprintln(w, unverifiedVerdictLine(r)); err != nil {
-			return err
+// shownExclusion is the exclusion's printed reason and detail. A run that did
+// not start or hit a tool error has no model evidence because of that failure,
+// so missing evidence is not named as the reason.
+func shownExclusion(t TestReport, excl domain.ExcludedRun) (domain.ExclusionReason, string) {
+	if excl.Reason == domain.ExclusionModelEvidenceMissing {
+		for _, run := range t.Runs {
+			if run.Key != excl.Key {
+				continue
+			}
+			if kind := run.FailureKind(); kind == FailureNotStarted || kind == FailureToolError {
+				return domain.ExclusionInfrastructure, run.FailureCause()
+			}
 		}
+	}
+	return excl.Reason, excl.Detail
+}
+
+func writeSummary(w io.Writer, r Result) error {
+	if err := writeStatements(w, r.FailureStatements()); err != nil {
+		return err
 	}
 	totals := formatTotals(r.Counts)
 	var err error
@@ -209,6 +230,21 @@ func writeSummary(w io.Writer, r Result) error {
 	}
 	_, err = fmt.Fprintf(w, "Infrastructure failures: %d\n", r.InfrastructureFailures)
 	return err
+}
+
+// writeStatements prints each headline followed by one line per cause.
+func writeStatements(w io.Writer, statements []FailureStatement) error {
+	for _, s := range statements {
+		if _, err := fmt.Fprintln(w, s.Headline); err != nil {
+			return err
+		}
+		for _, cause := range s.Causes {
+			if _, err := fmt.Fprintf(w, "  - %s\n", cause); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // formatTotals renders r's verdict counts as "KEY=n" entries, sorted

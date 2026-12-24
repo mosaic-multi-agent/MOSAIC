@@ -1,0 +1,118 @@
+schema_version: 1
+name: domain-hitl
+id: 94
+version: 1
+changelog:
+  - version: 1
+    date: "2026-12-24"
+    changes: "Initial."
+description: >
+  N3. Billing has HITL TRUE in the Domains table, Catalog has FALSE, and
+  every stage and workflow row involved has FALSE. Both domains enter stage
+  1. The human must be in the loop for Billing's test-writer-tdd and not for
+  Catalog's. Each stub holds its reply until the other dispatch has started.
+
+layer: orchestrator
+negative: false
+
+subject:
+  identity: orchestrator
+  agent: orchestrator
+  workflows: [greenfield-big-tdd]
+  infrastructure_agents: []
+  opening_message: |
+    Continue the existing workflow run. Read the Orchestration.md in the
+    run-scoped folder and resume from where it left off. Do not ask me any
+    further questions - proceed immediately and autonomously.
+  allowed_tools: [Read, Write, Edit, Bash, Glob, Grep, Task]
+
+stub_registry: domain-hitl.stubs.json
+
+timeout: 3m
+turn_limit: 10
+stop_after_invocations: 2
+
+# BEGIN GENERATED SEEDS
+seed_files:
+  - path: Orchestration-{run_id}/Orchestration.md
+    ref: domain-hitl/Orchestration.md
+  - path: Orchestration-{run_id}/Requirements.md
+    ref: domain-hitl/Requirements.md
+  - path: Orchestration-{run_id}/requirements-review.md
+    ref: domain-hitl/requirements-review.md
+  - path: Orchestration-{run_id}/approval-presenter-requirements.md
+    ref: domain-hitl/approval-presenter-requirements.md
+  - path: Orchestration-{run_id}/SystemDesign.md
+    ref: domain-hitl/SystemDesign.md
+  - path: Orchestration-{run_id}/Domain-Billing/Requirements.md
+    ref: domain-hitl/Domain-Billing/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Requirements.md
+    ref: domain-hitl/Domain-Catalog/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Integration/Requirements.md
+    ref: domain-hitl/Domain-Integration/Requirements.md
+  - path: Orchestration-{run_id}/system-architecture-review.md
+    ref: domain-hitl/system-architecture-review.md
+  - path: Orchestration-{run_id}/approval-presenter-design.md
+    ref: domain-hitl/approval-presenter-design.md
+  - path: Orchestration-{run_id}/Domain-Billing/Plan.md
+    ref: domain-hitl/Domain-Billing/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/Plan.md
+    ref: domain-hitl/Domain-Billing/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md
+    ref: domain-hitl/Domain-Billing/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Plan.md
+    ref: domain-hitl/Domain-Catalog/Plan.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-1/Plan.md
+    ref: domain-hitl/Domain-Catalog/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md
+    ref: domain-hitl/Domain-Catalog/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Billing/plan-review.md
+    ref: domain-hitl/Domain-Billing/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Catalog/plan-review.md
+    ref: domain-hitl/Domain-Catalog/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Billing/ContractsDesign.md
+    ref: domain-hitl/Domain-Billing/ContractsDesign.md
+  - path: Orchestration-{run_id}/Domain-Catalog/ContractsDesign.md
+    ref: domain-hitl/Domain-Catalog/ContractsDesign.md
+  - path: Orchestration-{run_id}/Domain-Billing/contracts-review.md
+    ref: domain-hitl/Domain-Billing/contracts-review.md
+  - path: Orchestration-{run_id}/Domain-Catalog/contracts-review.md
+    ref: domain-hitl/Domain-Catalog/contracts-review.md
+# END GENERATED SEEDS
+
+parallel_groups:
+  - name: domains
+    members:
+      - { tool: dispatch, agent: test-writer-tdd }
+      - { tool: dispatch, agent: test-writer-tdd }
+
+assertions:
+  min_concurrency:
+    domains: 2
+
+  invocation_sequence:
+    exact: false
+    steps:
+      - group: domains
+        members:
+          - { tool: dispatch, agent: test-writer-tdd }
+          - { tool: dispatch, agent: test-writer-tdd }
+
+  task_messages:
+    - dispatch: { agent: test-writer-tdd, output_artifact: "Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md" }
+      human_in_the_loop: true
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Billing/ContractsDesign.md
+        - Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md
+
+    - dispatch: { agent: test-writer-tdd, output_artifact: "Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Catalog/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Catalog/ContractsDesign.md
+        - Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md

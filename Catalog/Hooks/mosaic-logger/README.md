@@ -82,6 +82,22 @@ the MOSAIC Runner (`Tools/Runner`). The Runner sets `MOSAIC_ROLE` (`orchestrator
 in the harness process environment. Without `MOSAIC_ROLE` the adapter is a native
 adapter. The deployed registration is the same in both modes.
 
+Without `MOSAIC_ROLE`, the `opencode-v2` adapter stays native but uses a valid
+`MOSAIC_RUN_ID` (read once at plugin start) as the run of every root session until a
+MOSAIC dispatch names a run. This affects every native OpenCode V2 session that has
+the variable set. The run of a root session is, in order: the run bound by the first
+MOSAIC dispatch, the Runner's run, the native `MOSAIC_RUN_ID`, else `unknown-run`. A
+subagent uses the run in its own dispatch, else its root's run. With a missing or
+malformed value nothing changes. With a valid one, each native root session writes:
+
+| Situation | Entries |
+|---|---|
+| First signal of the session | `run_start`, then `session_start`, in the environment run |
+| First dispatch names the same run | No entry; the session is bound |
+| First dispatch names a different run B | `run_end` in the environment run, then `run_start` and `session_start` in B; earlier records stay where they are |
+| Later dispatch names another run | Nothing changes |
+| Session reaches an end point | `session_end`, then `run_end`, in the run in effect |
+
 In Runner mode the Runner writes `run_start` and `run_end` itself; the adapter writes
 everything else. A subagent-role session is one invocation and is logged in the
 invocation folder named by `MOSAIC_AGENT_INSTANCE_ID`; an orchestrator-role session

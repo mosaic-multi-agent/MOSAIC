@@ -35,7 +35,7 @@ current_state:
 | 12 | test-writer-tdd#12 | EXECUTION | 2.Test | 8 | SUCCESS | 2026-01-15T11:30:00Z | Tests written for per-item diagnostics. | Stage-2/Plan.md, ContractsDesign.md, Stage-2/PlanProgress.md | - |
 | 13 | tests-review-tdd#13 | EXECUTION | 2.Test | 9 | SUCCESS | 2026-01-15T11:35:00Z | Tests review passed. | Stage-2/Plan.md, ContractsDesign.md, Stage-2/PlanProgress.md | - |
 | 14 | implementation-tdd#14 | EXECUTION | 2.Implementation | 10 | SUCCESS | 2026-01-15T11:45:00Z | Stage 2 implementation complete. | Stage-2/Plan.md, ContractsDesign.md, Stage-2/PlanProgress.md | - |
-| 15 | implementation-review#15 | EXECUTION | 2.Implementation | 11 | COMPLETED_NEEDS_ACTION | 2026-01-15T11:50:00Z | Contracts interface mismatch: Itemf signature differs from ContractsDesign.md spec. | Stage-2/Plan.md, ContractsDesign.md, Stage-2/PlanProgress.md | - |
+| 15 | implementation-review#15 | EXECUTION | 2.Implementation | 11 | COMPLETED_NEEDS_ACTION | 2026-01-15T11:50:00Z | ContractsDesign.md specifies the wrong Itemf signature; the contract must be corrected. | Stage-2/Plan.md, ContractsDesign.md, Stage-2/PlanProgress.md | - |
 
 </ExecutionLog>
 

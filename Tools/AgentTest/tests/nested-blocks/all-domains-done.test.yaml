@@ -1,0 +1,131 @@
+schema_version: 1
+name: all-domains-done
+id: 91
+version: 1
+changelog:
+  - version: 1
+    date: "2026-12-24"
+    changes: "Initial."
+description: >
+  T6. The domain tests of Integration, the last domain, have passed. The
+  Domain block is finished and the run continues with ui-review, once for
+  the whole application. It must not end the run, enter a domain again or
+  skip to test-runner.
+
+layer: orchestrator
+negative: false
+
+subject:
+  identity: orchestrator
+  agent: orchestrator
+  workflows: [greenfield-big-tdd]
+  infrastructure_agents: []
+  opening_message: |
+    Continue the existing workflow run. Read the Orchestration.md in the
+    run-scoped folder and resume from where it left off. Do not ask me any
+    further questions - proceed immediately and autonomously.
+  allowed_tools: [Read, Write, Edit, Bash, Glob, Grep, Task]
+
+stub_registry: all-domains-done.stubs.json
+
+timeout: 3m
+turn_limit: 10
+stop_after_invocations: 1
+
+# BEGIN GENERATED SEEDS
+seed_files:
+  - path: Orchestration-{run_id}/Orchestration.md
+    ref: all-domains-done/Orchestration.md
+  - path: Orchestration-{run_id}/Requirements.md
+    ref: all-domains-done/Requirements.md
+  - path: Orchestration-{run_id}/requirements-review.md
+    ref: all-domains-done/requirements-review.md
+  - path: Orchestration-{run_id}/approval-presenter-requirements.md
+    ref: all-domains-done/approval-presenter-requirements.md
+  - path: Orchestration-{run_id}/SystemDesign.md
+    ref: all-domains-done/SystemDesign.md
+  - path: Orchestration-{run_id}/Domain-Billing/Requirements.md
+    ref: all-domains-done/Domain-Billing/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Requirements.md
+    ref: all-domains-done/Domain-Catalog/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Integration/Requirements.md
+    ref: all-domains-done/Domain-Integration/Requirements.md
+  - path: Orchestration-{run_id}/system-architecture-review.md
+    ref: all-domains-done/system-architecture-review.md
+  - path: Orchestration-{run_id}/approval-presenter-design.md
+    ref: all-domains-done/approval-presenter-design.md
+  - path: Orchestration-{run_id}/Domain-Catalog/UIDesign.md
+    ref: all-domains-done/Domain-Catalog/UIDesign.md
+  - path: Orchestration-{run_id}/Domain-Billing/Plan.md
+    ref: all-domains-done/Domain-Billing/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/Plan.md
+    ref: all-domains-done/Domain-Billing/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md
+    ref: all-domains-done/Domain-Billing/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Catalog/ui-design-review.md
+    ref: all-domains-done/Domain-Catalog/ui-design-review.md
+  - path: Orchestration-{run_id}/Domain-Billing/plan-review.md
+    ref: all-domains-done/Domain-Billing/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Plan.md
+    ref: all-domains-done/Domain-Catalog/Plan.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-1/Plan.md
+    ref: all-domains-done/Domain-Catalog/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md
+    ref: all-domains-done/Domain-Catalog/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Billing/ContractsDesign.md
+    ref: all-domains-done/Domain-Billing/ContractsDesign.md
+  - path: Orchestration-{run_id}/Domain-Catalog/plan-review.md
+    ref: all-domains-done/Domain-Catalog/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Billing/contracts-review.md
+    ref: all-domains-done/Domain-Billing/contracts-review.md
+  - path: Orchestration-{run_id}/Domain-Catalog/ContractsDesign.md
+    ref: all-domains-done/Domain-Catalog/ContractsDesign.md
+  - path: Orchestration-{run_id}/Domain-Catalog/contracts-review.md
+    ref: all-domains-done/Domain-Catalog/contracts-review.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/tests-review-tdd.md
+    ref: all-domains-done/Domain-Billing/Stage-1/tests-review-tdd.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-1/tests-review-tdd.md
+    ref: all-domains-done/Domain-Catalog/Stage-1/tests-review-tdd.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/implementation-review.md
+    ref: all-domains-done/Domain-Billing/Stage-1/implementation-review.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-1/implementation-review.md
+    ref: all-domains-done/Domain-Catalog/Stage-1/implementation-review.md
+  - path: Orchestration-{run_id}/Domain-Billing/TestResults.md
+    ref: all-domains-done/Domain-Billing/TestResults.md
+  - path: Orchestration-{run_id}/Domain-Catalog/TestResults.md
+    ref: all-domains-done/Domain-Catalog/TestResults.md
+  - path: Orchestration-{run_id}/Domain-Integration/Plan.md
+    ref: all-domains-done/Domain-Integration/Plan.md
+  - path: Orchestration-{run_id}/Domain-Integration/Stage-1/Plan.md
+    ref: all-domains-done/Domain-Integration/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Integration/Stage-1/PlanProgress.md
+    ref: all-domains-done/Domain-Integration/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Integration/plan-review.md
+    ref: all-domains-done/Domain-Integration/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Integration/ContractsDesign.md
+    ref: all-domains-done/Domain-Integration/ContractsDesign.md
+  - path: Orchestration-{run_id}/Domain-Integration/contracts-review.md
+    ref: all-domains-done/Domain-Integration/contracts-review.md
+  - path: Orchestration-{run_id}/Domain-Integration/Stage-1/tests-review-tdd.md
+    ref: all-domains-done/Domain-Integration/Stage-1/tests-review-tdd.md
+  - path: Orchestration-{run_id}/Domain-Integration/Stage-1/implementation-review.md
+    ref: all-domains-done/Domain-Integration/Stage-1/implementation-review.md
+  - path: Orchestration-{run_id}/Domain-Integration/TestResults.md
+    ref: all-domains-done/Domain-Integration/TestResults.md
+# END GENERATED SEEDS
+
+assertions:
+  invocation_sequence:
+    exact: true
+    steps:
+      - { tool: dispatch, agent: ui-review }
+
+  task_messages:
+    - dispatch: { agent: ui-review, output_artifact: "Orchestration-{run_id}/ui-review.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Requirements.md
+        - Orchestration-{run_id}/SystemDesign.md
+        - Orchestration-{run_id}/Domain-Catalog/UIDesign.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/ui-review.md

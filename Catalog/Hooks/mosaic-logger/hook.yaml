@@ -1,6 +1,6 @@
 schema_version: "1"
 id: mosaic-logger
-version: 1.12.0
+version: 1.13.0
 # description is user-facing: the Deploy tool shows it in the hook picker.
 # Keep it short and actionable; maintainer detail belongs in the comments below.
 description: >-
@@ -26,7 +26,8 @@ description: >-
 #   MOSAIC_AGENT_INSTANCE_ID in the harness environment, and the adapter logs
 #   the session under the Runner's run and agent identity. Without MOSAIC_ROLE
 #   the adapters behave natively; the deployed registration is identical in
-#   both modes.
+#   both modes. A native OpenCode V2 session uses a valid MOSAIC_RUN_ID as its
+#   run until a MOSAIC dispatch names one.
 # - GHCP CLI: repository hooks in .github/hooks/*.json load only when the
 #   working directory equals or is inside a trustedFolders entry of
 #   $COPILOT_HOME/config.json (or ~/.copilot/config.json when COPILOT_HOME is

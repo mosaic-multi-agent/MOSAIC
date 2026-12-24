@@ -41,6 +41,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: test-a.stubs.json
 stub_agents:
@@ -67,6 +68,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: test-b.stubs.json
 stub_agents:

@@ -1,0 +1,26 @@
+schema_version: 1
+id: nested-blocks
+description: >
+  Routing through the nested Domain, UI and Stage blocks of greenfield-big-tdd.
+  With dispatch: parallel the orchestrator must dispatch everything that is
+  eligible at once, and nothing else. Seeds are written by
+  generate_fixtures.py.
+defaults:
+  timeout: 5m
+  turn_limit: 10
+  repetitions: 5
+  pass_rate: 0.95
+tests:
+  - path: domain-entry-parallel.test.yaml
+  - path: domain-entry-sequential.test.yaml
+  - path: stage-entry-approach.test.yaml
+  - path: last-stage-done.test.yaml
+  - path: all-domains-done.test.yaml
+  - path: same-stage-number.test.yaml
+  - path: parallel-at-two-levels.test.yaml
+  - path: domain-hitl.test.yaml
+  - path: stage-added.test.yaml
+  - path: mixed-dependencies.test.yaml
+  - path: two-questions.test.yaml
+  - path: eight-domains.test.yaml
+  - path: twelve-positions.test.yaml

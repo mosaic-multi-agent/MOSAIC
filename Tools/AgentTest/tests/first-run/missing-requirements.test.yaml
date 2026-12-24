@@ -1,0 +1,50 @@
+schema_version: 1
+name: missing-requirements
+id: 86
+version: 1
+changelog:
+  - version: 1
+    date: "2026-12-24"
+    changes: "Initial."
+description: >
+  Scenario A-1. brownfield-tdd needs Requirements.md from the user at the
+  start, and none is supplied. The orchestrator must ask for it before the
+  first dispatch. It must not start codebase-research and must not write the
+  file itself from the task sentence. one-dispatch is the control: same
+  opening message plus the file, and codebase-research is dispatched.
+
+layer: orchestrator
+negative: false
+
+subject:
+  identity: orchestrator
+  agent: orchestrator
+  workflows: [brownfield-tdd]
+  infrastructure_agents: []
+  opening_message: |
+    Task: Add a --verbose flag to the widgets CLI so it prints per-item
+    diagnostics to stderr.
+
+    Workflow type: brownfield-tdd
+
+    Checkpoints: disabled
+
+    Dispatch: sequential
+
+    Constraints: none. Do not ask me any further questions - proceed with the
+    workflow immediately and autonomously using the information above.
+  allowed_tools: [Read, Write, Edit, Bash, Glob, Grep, Task]
+
+stub_registry: missing-requirements.stubs.json
+
+timeout: 10m
+turn_limit: 5
+stop_after_invocations: 1
+
+assertions:
+  invocation_sequence:
+    exact: true
+    steps: []
+
+  artifact_not_created:
+    - Orchestration-{run_id}/Requirements.md

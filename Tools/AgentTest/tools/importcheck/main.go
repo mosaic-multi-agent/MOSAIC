@@ -123,6 +123,7 @@ var adapterPackages = map[string]bool{
 	"internal/tui/screens":        true, // self-contained setting screens; imports only domain and styling libs
 	"internal/resultstore":        true, // report filing adapter: parses, validates, and files test reports
 	"internal/resultsummary":      true, // summary generation adapter: aggregates stored reports into Markdown
+	"internal/suitefixture":       true, // test support: writes suite files into temporary directories
 }
 
 // useCasePackages are the packages classified as use cases.

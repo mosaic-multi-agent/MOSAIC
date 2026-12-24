@@ -5,7 +5,8 @@ description: >
   deployed from the test catalogue via --catalog-folder and driven by the
   real brownfield-tdd workflow, makes its first dispatch; a stub answers it
   and the run early-exits. Proves the CLI's own plumbing works end-to-end
-  against a live claude-code harness.
+  against a live claude-code harness. Also covers a fresh start without the
+  required Requirements.md.
 defaults:
   timeout: 10m
   turn_limit: 5
@@ -14,3 +15,4 @@ defaults:
 tests:
   - path: one-dispatch.test.yaml
   - path: research-routing.test.yaml
+  - path: missing-requirements.test.yaml

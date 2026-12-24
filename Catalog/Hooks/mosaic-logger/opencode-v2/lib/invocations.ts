@@ -28,6 +28,7 @@ import {
   markChild,
   rememberDispatch,
   rootOf,
+  runOfRoot,
   type Dispatch,
   type InstanceState,
   type Invocation,
@@ -108,7 +109,7 @@ function takeFallbackDispatch(state: InstanceState, child: string): Dispatch | u
 
 function invocationRun(state: InstanceState, parent: string, dispatch: Dispatch | undefined): string {
   if (state.mode?.runId !== undefined) return state.mode.runId;
-  return dispatch?.runId ?? rootOf(state, parent)?.bound ?? UNKNOWN_RUN;
+  return dispatch?.runId ?? runOfRoot(state, rootOf(state, parent));
 }
 
 /** A folder name no other invocation of the run uses. */

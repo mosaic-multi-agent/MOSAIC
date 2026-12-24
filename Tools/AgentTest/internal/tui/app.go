@@ -452,6 +452,7 @@ type Model struct {
 
 	// Results/detail screen state.
 	resultsCursor      int
+	resultsScroll      int // scroll position of the failure reasons on the results screen
 	detailScrollOffset int // scroll position on the test-detail screen; reset on every drill-in
 
 	statusMsg   string
@@ -1625,16 +1626,10 @@ func (m Model) updateResults(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.resetToModeSelect(), nil
 
 	case msg.Type == tea.KeyPgDown:
-		if m.showFailureDetail {
-			m.detailPane.ScrollDown()
-		}
-		return m, nil
+		return m.scrollResults(1), nil
 
 	case msg.Type == tea.KeyPgUp:
-		if m.showFailureDetail {
-			m.detailPane.ScrollUp()
-		}
-		return m, nil
+		return m.scrollResults(-1), nil
 	}
 	return m, nil
 }

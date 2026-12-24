@@ -61,6 +61,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: happy-path.stubs.json
 stub_agents:
@@ -190,6 +191,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: does-not-exist.stubs.json
 `,
@@ -226,6 +228,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: happy-path.stubs.json
 assertions:
@@ -267,6 +270,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: happy-path.stubs.json
 seed_files:
@@ -307,6 +311,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: happy-path.stubs.json
 parallel_groups:
@@ -395,6 +400,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: happy-path.stubs.json
 repetitions: -1
@@ -415,6 +421,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: happy-path.stubs.json
 pass_rate: 1.5
@@ -435,6 +442,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: happy-path.stubs.json
 timeout: -15m
@@ -455,6 +463,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: happy-path.stubs.json
 turn_limit: -1
@@ -522,6 +531,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: does-not-exist.stubs.json
 seed_files:
@@ -628,6 +638,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: happy-path.stubs.json
 seed_files:

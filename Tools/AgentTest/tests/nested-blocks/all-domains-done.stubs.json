@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "test_id": "all-domains-done",
+  "on_unmatched": "halt",
+  "stubs": [
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "ui-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/ui-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "UI of the application reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/ui-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# UI Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    }
+  ]
+}

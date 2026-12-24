@@ -58,6 +58,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   definition: .claude/agents/orchestrator.md
+  workflows: []
 stub_registry: happy-path.stubs.json
 assertions:
   final_state:
@@ -229,6 +230,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: some-agent
+  workflows: []
   infrastructure_agents: []
 stub_registry: happy-path.stubs.json
 assertions:

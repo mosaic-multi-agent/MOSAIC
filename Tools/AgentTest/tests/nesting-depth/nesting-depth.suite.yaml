@@ -1,0 +1,15 @@
+schema_version: 1
+id: nesting-depth
+description: >
+  Shows where a model starts to lose track of nested blocks: 8, 16 and 32
+  dispatches at 3, 4 and 5 levels. The workflows are made up. pass_rate is 0,
+  so the suite never fails on a wrong run; read the verdicts of the single runs.
+defaults:
+  timeout: 10m
+  turn_limit: 40
+  repetitions: 5
+  pass_rate: 0.0
+tests:
+  - path: nesting-depth-3.test.yaml
+  - path: nesting-depth-4.test.yaml
+  - path: nesting-depth-5.test.yaml

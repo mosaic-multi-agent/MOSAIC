@@ -12,6 +12,7 @@ package launch
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"sync"
 
@@ -129,12 +130,14 @@ func firstLineObserver(onFirst func()) func([]byte) {
 // produced are handed to the decoder supplied at construction, unmodified.
 //
 // Launch returns a domain.SubjectResult on every path on which the subject
-// actually started, including a run the caller cancelled. It returns an
-// error only when the subject could not be started at all — signalled by
-// mosaic-common/harness.ErrExecutableNotFound or by the resolver — and then
-// the returned result carries domain.DispositionSpawnFailed rather than being
-// zero-valued, because a zero value would read downstream as a subject that
-// completed silently.
+// actually started, including a run the caller cancelled. A subject that
+// could not be started at all — signalled by
+// mosaic-common/harness.ErrExecutableNotFound or by the resolver — yields an
+// unmarked error and a result carrying domain.DispositionSpawnFailed rather
+// than being zero-valued, because a zero value would read downstream as a
+// subject that completed silently. A subject that ran but whose output the
+// decoder rejected, by error or panic, yields a
+// *domain.SubjectLaunchedError and domain.DispositionInfrastructureStop.
 //
 // When a SinkFactory was set via WithSinkFactory, Launch calls it once per
 // plan to obtain the per-run diagnostic sink and its closer, and calls the
@@ -182,17 +185,34 @@ func (l *Launcher) Launch(ctx context.Context, plan domain.SpawnPlan) (domain.Su
 		OnStdoutLine: firstLineObserver(plan.OnFirstOutput),
 	})
 
-	result, decErr := l.dec(resp, runErr)
-	if decErr != nil {
-		return domain.SubjectResult{Disposition: domain.DispositionSpawnFailed}, decErr
-	}
+	result, decErr := l.decode(resp, runErr)
 
-	if runErr != nil && errors.Is(runErr, commonharness.ErrExecutableNotFound) {
+	if errors.Is(runErr, commonharness.ErrExecutableNotFound) {
 		// The subject never started: propagate the failure alongside the
-		// decoder's spawn-failed result rather than only the result, so a
-		// caller checking err alone still sees the failure.
+		// spawn-failed result rather than only the result, so a caller
+		// checking err alone still sees the failure.
+		if decErr != nil {
+			return domain.SubjectResult{Disposition: domain.DispositionSpawnFailed}, decErr
+		}
 		return result, runErr
 	}
 
+	if decErr != nil {
+		// The subject ran and its outcome cannot be read: a fault of the tool,
+		// not a failed start.
+		return domain.SubjectResult{Disposition: domain.DispositionInfrastructureStop},
+			&domain.SubjectLaunchedError{Err: decErr}
+	}
+
 	return result, nil
+}
+
+// decode runs the decoder, turning a panic in it into an error.
+func (l *Launcher) decode(resp commonharness.Response, runErr error) (result domain.SubjectResult, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("launch: recovered panic in the decoder: %v", r)
+		}
+	}()
+	return l.dec(resp, runErr)
 }

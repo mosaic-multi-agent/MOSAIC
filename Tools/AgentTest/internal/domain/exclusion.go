@@ -14,9 +14,9 @@ const (
 	// not about the subject.
 	ExclusionSpawnFailed ExclusionReason = "spawn_failed"
 
-	// ExclusionInfrastructure: a runner error or recovered panic prevented
-	// the attempt from starting (the run_not_started condition), or the tool
-	// failed during the run (the infrastructure_fault condition). Evidence
+	// ExclusionInfrastructure: the subject was not launched (the
+	// run_not_started condition), or the tool failed during or after the run
+	// (the infrastructure_fault condition). Evidence
 	// about the infrastructure, not about the subject.
 	// Lowest in the precedence chain:
 	//   state_integrity > spawn_failed > infrastructure.

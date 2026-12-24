@@ -267,8 +267,9 @@ func buildArgs(req domain.RenderAgentRequest, opts Options) []string {
 		args = append(args, "--model", req.Model)
 	}
 
-	// The nil/empty distinction: nil means "not specified" (flag absent);
-	// non-nil empty means "explicitly none" (flag present with empty value).
+	// Non-nil empty means "explicitly none" (flag present with empty value).
+	// nil reaches here only for a source-file render, which has no selection;
+	// for a catalogue agent it is invalid and Render refuses it.
 	if req.Workflows != nil {
 		args = append(args, "--workflows", strings.Join(req.Workflows, ","))
 	}
@@ -311,7 +312,12 @@ func buildArgs(req domain.RenderAgentRequest, opts Options) []string {
 // Non-zero exit without decodable envelope → ErrRenderFailed with empty Reason.
 // Invocation failure (binary missing, etc.) → ErrToolUnavailable.
 // Port timeout exceeded → ErrTimedOut.
+// Catalogue agent without a workflow selection → ErrWorkflowsUnspecified, tool not started.
 func (d *deployer) Render(ctx context.Context, req domain.RenderAgentRequest) (domain.RenderAgentResult, error) {
+	if err := checkRenderSelection(req); err != nil {
+		return domain.RenderAgentResult{}, err
+	}
+
 	invoke := d.opts.Invoke
 	if invoke == nil {
 		invoke = execCommandRunner
@@ -396,9 +402,8 @@ func (d *deployer) Render(ctx context.Context, req domain.RenderAgentRequest) (d
 // subcommand from the request, options, and an optional selections file path.
 // This is the only place the deploy subcommand's flag names are spelled.
 //
-// Unlike buildArgs for render, --workflows is always emitted — even when the
-// caller supplies nil — to prevent a nil selection from resolving silently to
-// an empty deployment that succeeds while writing only the orchestrator.
+// --workflows is always emitted. A nil selection is invalid and is refused by
+// Deploy before the arguments are built.
 func buildDeployArgs(req domain.DeployRequest, opts Options, selectionsPath string) []string {
 	args := []string{"deploy"}
 
@@ -406,11 +411,8 @@ func buildDeployArgs(req domain.DeployRequest, opts Options, selectionsPath stri
 	args = append(args, "--harness", req.HarnessID)
 	args = append(args, "--workspace", req.WorkspaceRoot)
 
-	// --workflows is ALWAYS emitted on the deploy subcommand. nil Workflows
-	// ("caller did not specify") still emits the flag with an empty value rather
-	// than omitting it: an omitted flag causes the tool to silently resolve to
-	// an empty list, deploying only the orchestrator while reporting success.
-	// strings.Join handles nil and empty slices identically, producing "".
+	// An explicitly empty selection emits the flag with an empty value: an
+	// omitted flag would leave the tool to resolve the selection itself.
 	args = append(args, "--workflows", strings.Join(req.Workflows, ","))
 
 	// --auto-confirm suppresses the plan-review gate, which fires before every
@@ -517,7 +519,12 @@ func writeSelectionsFile(tierModels map[string]string, infrastructureAgentIDs []
 // Invocation failure (binary missing, etc.) → ErrToolUnavailable.
 // Port timeout exceeded → ErrTimedOut.
 // Caller cancellation → the cancellation error propagated as-is.
+// No workflow selection → ErrWorkflowsUnspecified, tool not started.
 func (d *deployer) Deploy(ctx context.Context, req domain.DeployRequest) (domain.DeployResult, error) {
+	if err := checkDeploySelection(req); err != nil {
+		return domain.DeployResult{}, err
+	}
+
 	invoke := d.opts.Invoke
 	if invoke == nil {
 		invoke = execCommandRunner

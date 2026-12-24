@@ -19,9 +19,10 @@ const DefaultSpawnTimeout = 30 * time.Minute
 // Arguments and stdin come from the shared V2 builder.
 //
 // The environment relocates user configuration into the run's control
-// directory and pins PWD to the sandbox subject directory: V2 derives its
-// project from PWD, and the launcher appends Env to the inherited environment,
-// so a stale inherited PWD would otherwise select the wrong project.
+// directory, carries the attempt's run ID to the logger bundle and pins PWD to
+// the sandbox subject directory: V2 derives its project from PWD, and the
+// launcher appends Env to the inherited environment, so a stale inherited PWD
+// would otherwise select the wrong project.
 //
 // The plugin leaves its marker before the host starts the parent session, so
 // the plan asks for the plugin to be checked at the first output line.
@@ -40,7 +41,10 @@ func (a *Adapter) SpawnPlan(_ context.Context, subject domain.SubjectUnderTest, 
 		return domain.SpawnPlan{}, fmt.Errorf("opencode-v2: building spawn arguments: %w", err)
 	}
 
-	env := []string{fmt.Sprintf("%s=%s", ConfigHomeEnvVar, relocatedConfigHome(p.Sandbox))}
+	env := []string{
+		fmt.Sprintf("%s=%s", ConfigHomeEnvVar, relocatedConfigHome(p.Sandbox)),
+		fmt.Sprintf("%s=%s", RunIDEnvVar, p.Sandbox.Key.RunID),
+	}
 	return domain.SpawnPlan{
 		Executable:               CLIExecutable,
 		Args:                     args,

@@ -108,9 +108,11 @@ type Request struct {
 // domain.AttemptEvaluator for the nil case.
 //
 // The returned TestResult is eval's own return value with RetainedSandboxPath
-// resolved after teardown. The error return is reserved for a fault that
-// prevented the attempt from starting at all; teardown has still run when it
-// is returned, and the result reflects what eval produced for that attempt.
+// resolved after teardown. The error return reports a fault of the tool or a
+// subject that could not be started; teardown has still run when it is
+// returned. An error that is a *domain.SubjectLaunchedError occurred after the
+// subject was launched; any other claims no launch. The result then holds what
+// eval produced, or is zero when eval was not reached.
 func Run(ctx context.Context, d Deps, req Request, eval domain.AttemptEvaluator) (result domain.TestResult, runErr error) {
 	start := d.Clock.Now()
 
@@ -123,20 +125,31 @@ func Run(ctx context.Context, d Deps, req Request, eval domain.AttemptEvaluator)
 		sb           domain.Sandbox
 		ledger       SetupLedger
 		sandboxKnown bool
+		evaluated    *domain.TestResult // set once eval has returned
 	)
+
+	tracker := &launchTracker{inner: d.Launcher}
+	d.Launcher = tracker
 
 	defer func() {
 		if r := recover(); r != nil {
+			var retention RetentionOutcome
 			if sandboxKnown {
-				_, _ = Teardown(d, ledger, AttemptOutcome{Policy: req.Retention, Failed: true})
+				retention, _ = Teardown(d, ledger, AttemptOutcome{Policy: req.Retention, Failed: true})
 			}
 			result = domain.TestResult{}
-			runErr = fmt.Errorf("runner: recovered panic: %v", r)
+			if evaluated != nil {
+				result = *evaluated
+				if retention.Retained {
+					result.RetainedSandboxPath = retention.Path
+				}
+			}
+			runErr = recoveredPanicError(r, tracker.launched)
 		}
 	}()
 
 	var setupErr error
-	sb, ledger, setupErr = setup(ctx, d, req)
+	sb, ledger, setupErr = setup(ctx, d, &req)
 	if ledger.SandboxRoot != "" {
 		sandboxKnown = true
 	}
@@ -222,6 +235,8 @@ func Run(ctx context.Context, d Deps, req Request, eval domain.AttemptEvaluator)
 		result.ObservedSubjectModels = append([]string(nil), evidence.ObservedSubjectModels.Models...)
 		result.HarnessVersion = evidence.HarnessVersion
 	}
+	afterEval := result
+	evaluated = &afterEval
 
 	retention, _ := Teardown(d, ledger, AttemptOutcome{Policy: req.Retention, Failed: failed})
 
@@ -238,7 +253,10 @@ func Run(ctx context.Context, d Deps, req Request, eval domain.AttemptEvaluator)
 // setup creates the sandbox and populates it, appending to the ledger before
 // each thing it creates is used, so a failure between two steps still leaves
 // the ledger describing what exists.
-func setup(ctx context.Context, d Deps, req Request) (domain.Sandbox, SetupLedger, error) {
+//
+// setup writes the deployed subject definition path into req, so the launch
+// receives the same path as provisioning.
+func setup(ctx context.Context, d Deps, req *Request) (domain.Sandbox, SetupLedger, error) {
 	var ledger SetupLedger
 	var targets []definitionTarget
 

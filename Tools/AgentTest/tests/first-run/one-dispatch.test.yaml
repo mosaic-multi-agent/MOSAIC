@@ -1,8 +1,11 @@
 schema_version: 1
 name: one-dispatch
 id: 53
-version: 1
+version: 2
 changelog:
+  - version: 2
+    date: "2026-12-24"
+    changes: "Seed the user-supplied Requirements.md the workflow needs at start; opening message states the dispatch mode; stub reply uses {run_id}."
   - version: 1
     date: "2026-01-01"
     changes: "Initial."
@@ -28,9 +31,13 @@ subject:
     Task: Add a --verbose flag to the widgets CLI so it prints per-item
     diagnostics to stderr.
 
+    Requirements: Requirements.md, already placed in the run-scoped folder.
+
     Workflow type: brownfield-tdd
 
     Checkpoints: disabled
+
+    Dispatch: sequential
 
     Constraints: none. Do not ask me any further questions - proceed with the
     workflow immediately and autonomously using the information above.
@@ -41,6 +48,10 @@ stub_registry: one-dispatch.stubs.json
 timeout: 10m
 turn_limit: 5
 stop_after_invocations: 1
+
+seed_files:
+  - path: Orchestration-{run_id}/Requirements.md
+    ref: Requirements.md
 
 assertions:
   invocation_sequence:

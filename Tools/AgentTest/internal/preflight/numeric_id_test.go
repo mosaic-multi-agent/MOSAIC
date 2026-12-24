@@ -34,6 +34,7 @@ func versionedDefinition(name string, numericID int) string {
 		"subject:\n" +
 		"  identity: orchestrator\n" +
 		"  agent: orchestrator\n" +
+		"  workflows: []\n" +
 		"  infrastructure_agents: []\n" +
 		"stub_registry: " + name + ".stubs.json\n"
 }

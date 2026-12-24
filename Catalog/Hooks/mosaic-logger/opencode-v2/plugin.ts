@@ -16,7 +16,7 @@ import { processEvent } from "./lib/event_router.js";
 import { onCompactionHook, onToolAfter, onToolBefore } from "./lib/hooks.js";
 import { onPermissionEvaluate } from "./lib/permission_records.js";
 import type { V2PluginContext } from "./lib/host.js";
-import { readRunnerMode } from "./lib/runner_mode.js";
+import { readNativeRunId, readRunnerMode } from "./lib/runner_mode.js";
 import { get, str } from "./lib/safe.js";
 import { createState, type InstanceState } from "./lib/state.js";
 import { createExporter, type TranscriptExporter } from "./lib/transcript_queue.js";
@@ -115,7 +115,7 @@ const plugin = {
       const dir = projectDirectory(ctx);
       if (dir === undefined) return cleanup;
 
-      const state = createState(dir, readRunnerMode());
+      const state = createState(dir, readRunnerMode(), readNativeRunId());
       if (state.mode === undefined) {
         exporter = createExporter(state);
         state.exporter = exporter;

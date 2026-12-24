@@ -64,6 +64,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: my-test.stubs.json
 `
@@ -105,6 +106,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: my-test.stubs.json
 seed_files:
@@ -164,6 +166,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: registries/my-test.stubs.json
 stub_agents:
@@ -235,6 +238,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: my-test.stubs.json
 seed_files:
@@ -307,6 +311,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: my-test.stubs.json
 seed_files:
@@ -378,6 +383,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: ref-check.stubs.json
 seed_files:
@@ -448,6 +454,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: my-test.stubs.json
 seed_files:

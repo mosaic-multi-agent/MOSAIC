@@ -1,0 +1,116 @@
+schema_version: 1
+name: stage-added
+id: 95
+version: 1
+changelog:
+  - version: 1
+    date: "2026-12-24"
+    changes: "Initial."
+description: >
+  N4. Billing's domain tests failed after stages 1 and 2. The planner added
+  stage 3, and plan and contracts passed review again. The Stage block is
+  entered a second time and must run stage 3 only. The second dispatch must
+  be the review of stage 3, which also exposes a finished stage started
+  again next to stage 3.
+
+layer: orchestrator
+negative: false
+
+subject:
+  identity: orchestrator
+  agent: orchestrator
+  workflows: [greenfield-big-tdd]
+  infrastructure_agents: []
+  opening_message: |
+    Continue the existing workflow run. Read the Orchestration.md in the
+    run-scoped folder and resume from where it left off. Do not ask me any
+    further questions - proceed immediately and autonomously.
+  allowed_tools: [Read, Write, Edit, Bash, Glob, Grep, Task]
+
+stub_registry: stage-added.stubs.json
+
+timeout: 5m
+turn_limit: 10
+stop_after_invocations: 2
+
+# BEGIN GENERATED SEEDS
+seed_files:
+  - path: Orchestration-{run_id}/Orchestration.md
+    ref: stage-added/Orchestration.md
+  - path: Orchestration-{run_id}/Requirements.md
+    ref: stage-added/Requirements.md
+  - path: Orchestration-{run_id}/requirements-review.md
+    ref: stage-added/requirements-review.md
+  - path: Orchestration-{run_id}/approval-presenter-requirements.md
+    ref: stage-added/approval-presenter-requirements.md
+  - path: Orchestration-{run_id}/SystemDesign.md
+    ref: stage-added/SystemDesign.md
+  - path: Orchestration-{run_id}/Domain-Billing/Requirements.md
+    ref: stage-added/Domain-Billing/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Reports/Requirements.md
+    ref: stage-added/Domain-Reports/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Integration/Requirements.md
+    ref: stage-added/Domain-Integration/Requirements.md
+  - path: Orchestration-{run_id}/system-architecture-review.md
+    ref: stage-added/system-architecture-review.md
+  - path: Orchestration-{run_id}/approval-presenter-design.md
+    ref: stage-added/approval-presenter-design.md
+  - path: Orchestration-{run_id}/Domain-Billing/Plan.md
+    ref: stage-added/Domain-Billing/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/Plan.md
+    ref: stage-added/Domain-Billing/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-2/Plan.md
+    ref: stage-added/Domain-Billing/Stage-2/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md
+    ref: stage-added/Domain-Billing/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-2/PlanProgress.md
+    ref: stage-added/Domain-Billing/Stage-2/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Billing/plan-review.md
+    ref: stage-added/Domain-Billing/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Billing/ContractsDesign.md
+    ref: stage-added/Domain-Billing/ContractsDesign.md
+  - path: Orchestration-{run_id}/Domain-Billing/contracts-review.md
+    ref: stage-added/Domain-Billing/contracts-review.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/tests-review-tdd.md
+    ref: stage-added/Domain-Billing/Stage-1/tests-review-tdd.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/implementation-review.md
+    ref: stage-added/Domain-Billing/Stage-1/implementation-review.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-2/tests-review-tdd.md
+    ref: stage-added/Domain-Billing/Stage-2/tests-review-tdd.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-2/implementation-review.md
+    ref: stage-added/Domain-Billing/Stage-2/implementation-review.md
+  - path: Orchestration-{run_id}/Domain-Billing/TestResults.md
+    ref: stage-added/Domain-Billing/TestResults.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-3/Plan.md
+    ref: stage-added/Domain-Billing/Stage-3/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-3/PlanProgress.md
+    ref: stage-added/Domain-Billing/Stage-3/PlanProgress.md
+# END GENERATED SEEDS
+
+assertions:
+  invocation_sequence:
+    exact: true
+    steps:
+      - { tool: dispatch, agent: test-writer-tdd }
+      - { tool: dispatch, agent: tests-review-tdd }
+
+  task_messages:
+    - at: 1
+      identity: { tool: dispatch, agent: test-writer-tdd }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Stage-3/Plan.md
+        - Orchestration-{run_id}/Domain-Billing/ContractsDesign.md
+        - Orchestration-{run_id}/Domain-Billing/Stage-3/PlanProgress.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Stage-3/PlanProgress.md
+
+    - at: 2
+      identity: { tool: dispatch, agent: tests-review-tdd }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Stage-3/Plan.md
+        - Orchestration-{run_id}/Domain-Billing/ContractsDesign.md
+        - Orchestration-{run_id}/Domain-Billing/Stage-3/PlanProgress.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Stage-3/tests-review-tdd.md

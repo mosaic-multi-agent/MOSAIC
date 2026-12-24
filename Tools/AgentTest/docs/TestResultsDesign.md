@@ -390,9 +390,9 @@ For reference, these fields in the report schema feed the storage and summary sy
 - `verdict`, `reasons`, `assertions`, `conditions`
 - `termination_reason`
 
-**Per-report:** `model_verdict` (`MODEL_VERIFIED` / `MODEL_UNVERIFIED`), `model_label` (the common observed model when verified, otherwise empty) and `unverified_runs`. A suite with any invalid run (mismatch or no evidence), or with no runs, is `MODEL_UNVERIFIED` and carries no model label in its text heading, summary, progress line or TUI display. All additions are additive; stored reports without them still decode.
+**Per-report:** `model_verdict` (`MODEL_VERIFIED` / `MODEL_UNVERIFIED` / `NO_MODEL_RESULT`), `model_label` (the common observed model when verified, otherwise empty) and `unverified_runs`. Each failed run has one kind: did not start, tool error or model unverified (see `Design.md`). A suite with no runs, or with a run of kind model unverified, is `MODEL_UNVERIFIED`; `unverified_runs` counts those runs only. Otherwise a suite with a run that did not start or hit a tool error is `NO_MODEL_RESULT`. Only a `MODEL_VERIFIED` suite carries a model label. The report may change as long as summary creation can still read it, including stored older reports.
 
-**Schema changes made (additive):** The string `test_id` field in per-test and per-run JSON was renamed to `test_name`. A new integer `test_id` field was added at per-test and per-run levels, carrying the stable numeric identity from the test definition. A new `test_version` field was added at the per-run level. These changes are additive at the wire level — old consumers reading `test_id` as a string will encounter an integer instead.
+**Schema changes made:** The string `test_id` field in per-test and per-run JSON was renamed to `test_name`. A new integer `test_id` field was added at per-test and per-run levels, carrying the stable numeric identity from the test definition. A new `test_version` field was added at the per-run level. These changes are additive at the wire level — old consumers reading `test_id` as a string will encounter an integer instead.
 
 ---
 

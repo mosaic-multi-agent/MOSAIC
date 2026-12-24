@@ -37,9 +37,9 @@ func ExclusionOf(r domain.TestResult) domain.ExclusionReason {
 	if r.ModelValidity == domain.ModelNoEvidence {
 		return domain.ExclusionModelEvidenceMissing
 	}
-	// Infrastructure: a runner error or recovered panic prevented the attempt
-	// from starting, or the tool failed while answering a call. Evidence about
-	// the infrastructure, not the subject. Lowest precedence in the chain.
+	// Infrastructure: the subject was not launched, or the tool failed during
+	// or after the run. Evidence about the infrastructure, not the subject.
+	// Lowest precedence in the chain.
 	if hasReason(r.Reasons, domain.ReasonInfrastructure) {
 		return domain.ExclusionInfrastructure
 	}

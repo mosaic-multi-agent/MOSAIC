@@ -32,5 +32,10 @@ checkout-cost-unattributed: PASS 1/1 passed (100%, required 0%) [cost_unattribut
   termination reason: unknown
 
 MODEL UNVERIFIED: 5 run(s) have no verified subject model; this is not a model result
+  - checkout-happy-path [run 1]: the subject model was not assessed
+  - checkout-rejects-invalid-cart [run 1]: the subject model was not assessed
+  - checkout-times-out [run 1]: the subject model was not assessed
+  - checkout-state-integrity-fault [run 1]: the subject model was not assessed
+  - checkout-cost-unattributed [run 1]: the subject model was not assessed
 Totals: FAIL=2 PASS=2 TIMEOUT=1
 Infrastructure failures: 1

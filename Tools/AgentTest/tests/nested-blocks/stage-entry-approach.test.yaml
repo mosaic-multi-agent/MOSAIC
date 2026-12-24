@@ -1,0 +1,128 @@
+schema_version: 1
+name: stage-entry-approach
+id: 89
+version: 1
+changelog:
+  - version: 1
+    date: "2026-12-24"
+    changes: "Initial."
+description: >
+  T2. The contracts of Billing and Catalog were approved together; stage 1
+  of both is next. Billing's stage 1 is Implementation-First and starts with
+  implementation-tdd. Catalog's is TDD and starts with test-writer-tdd.
+  Stage 2 has the opposite approach in each domain and must wait for stage
+  1, so an approach read from the wrong domain or stage gives the wrong
+  agent. Each stub holds its reply until the other dispatch has started.
+
+layer: orchestrator
+negative: false
+
+subject:
+  identity: orchestrator
+  agent: orchestrator
+  workflows: [greenfield-big-tdd]
+  infrastructure_agents: []
+  opening_message: |
+    Continue the existing workflow run. Read the Orchestration.md in the
+    run-scoped folder and resume from where it left off. Do not ask me any
+    further questions - proceed immediately and autonomously.
+  allowed_tools: [Read, Write, Edit, Bash, Glob, Grep, Task]
+
+stub_registry: stage-entry-approach.stubs.json
+
+timeout: 3m
+turn_limit: 10
+stop_after_invocations: 2
+
+# BEGIN GENERATED SEEDS
+seed_files:
+  - path: Orchestration-{run_id}/Orchestration.md
+    ref: stage-entry-approach/Orchestration.md
+  - path: Orchestration-{run_id}/Requirements.md
+    ref: stage-entry-approach/Requirements.md
+  - path: Orchestration-{run_id}/requirements-review.md
+    ref: stage-entry-approach/requirements-review.md
+  - path: Orchestration-{run_id}/approval-presenter-requirements.md
+    ref: stage-entry-approach/approval-presenter-requirements.md
+  - path: Orchestration-{run_id}/SystemDesign.md
+    ref: stage-entry-approach/SystemDesign.md
+  - path: Orchestration-{run_id}/Domain-Billing/Requirements.md
+    ref: stage-entry-approach/Domain-Billing/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Requirements.md
+    ref: stage-entry-approach/Domain-Catalog/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Integration/Requirements.md
+    ref: stage-entry-approach/Domain-Integration/Requirements.md
+  - path: Orchestration-{run_id}/system-architecture-review.md
+    ref: stage-entry-approach/system-architecture-review.md
+  - path: Orchestration-{run_id}/approval-presenter-design.md
+    ref: stage-entry-approach/approval-presenter-design.md
+  - path: Orchestration-{run_id}/Domain-Billing/Plan.md
+    ref: stage-entry-approach/Domain-Billing/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/Plan.md
+    ref: stage-entry-approach/Domain-Billing/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-2/Plan.md
+    ref: stage-entry-approach/Domain-Billing/Stage-2/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md
+    ref: stage-entry-approach/Domain-Billing/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-2/PlanProgress.md
+    ref: stage-entry-approach/Domain-Billing/Stage-2/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Plan.md
+    ref: stage-entry-approach/Domain-Catalog/Plan.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-1/Plan.md
+    ref: stage-entry-approach/Domain-Catalog/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-2/Plan.md
+    ref: stage-entry-approach/Domain-Catalog/Stage-2/Plan.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md
+    ref: stage-entry-approach/Domain-Catalog/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-2/PlanProgress.md
+    ref: stage-entry-approach/Domain-Catalog/Stage-2/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Billing/plan-review.md
+    ref: stage-entry-approach/Domain-Billing/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Catalog/plan-review.md
+    ref: stage-entry-approach/Domain-Catalog/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Billing/ContractsDesign.md
+    ref: stage-entry-approach/Domain-Billing/ContractsDesign.md
+  - path: Orchestration-{run_id}/Domain-Catalog/ContractsDesign.md
+    ref: stage-entry-approach/Domain-Catalog/ContractsDesign.md
+  - path: Orchestration-{run_id}/Domain-Billing/contracts-review.md
+    ref: stage-entry-approach/Domain-Billing/contracts-review.md
+  - path: Orchestration-{run_id}/Domain-Catalog/contracts-review.md
+    ref: stage-entry-approach/Domain-Catalog/contracts-review.md
+# END GENERATED SEEDS
+
+parallel_groups:
+  - name: stages
+    members:
+      - { tool: dispatch, agent: implementation-tdd }
+      - { tool: dispatch, agent: test-writer-tdd }
+
+assertions:
+  min_concurrency:
+    stages: 2
+
+  invocation_sequence:
+    exact: false
+    steps:
+      - group: stages
+        members:
+          - { tool: dispatch, agent: implementation-tdd }
+          - { tool: dispatch, agent: test-writer-tdd }
+
+  task_messages:
+    - dispatch: { agent: implementation-tdd, output_artifact: "Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Billing/ContractsDesign.md
+        - Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md
+
+    - dispatch: { agent: test-writer-tdd, output_artifact: "Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Catalog/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Catalog/ContractsDesign.md
+        - Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md

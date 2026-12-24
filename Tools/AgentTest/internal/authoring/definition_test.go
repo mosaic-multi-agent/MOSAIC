@@ -36,6 +36,7 @@ negative: false
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
   opening_message: |
     Build the thing described in Requirements.md.
@@ -110,6 +111,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 `),
@@ -166,6 +168,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 `),
@@ -199,6 +202,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 `),
@@ -233,6 +237,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 `),
@@ -267,6 +272,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 `),
@@ -300,6 +306,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 `),
@@ -334,6 +341,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 `),
@@ -368,6 +376,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 `),
@@ -398,6 +407,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 `),
@@ -432,6 +442,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 `),
@@ -470,6 +481,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 `),
@@ -500,6 +512,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 `),
@@ -556,6 +569,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
 stub_registry: stubs/d.stubs.json
 not_a_real_field: true
 `),
@@ -590,6 +604,7 @@ negative: true
 subject:
   identity: researcher
   agent: researcher
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 `),
@@ -623,6 +638,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 repetitions: 3
@@ -658,6 +674,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 timeout: 15m
@@ -693,6 +710,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 parallel_groups:
@@ -746,6 +764,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 seed_files:
@@ -791,6 +810,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 assertions:
@@ -973,6 +993,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 assertions:

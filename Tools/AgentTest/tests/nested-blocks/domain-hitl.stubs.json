@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "test_id": "domain-hitl",
+  "on_unmatched": "halt",
+  "stubs": [
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "test-writer-tdd",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Wrote the tests of Billing stage 1."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: true\n---\n# Stage 1 Progress: Invoices\n\n## Tasks\n\n- [x] T1.1: Write the tests\n- [ ] I1.1: Write the code\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "test-writer-tdd",
+          "output_artifact": "Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "test-writer-tdd",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Wrote the tests of Catalog stage 1."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Stage 1 Progress: Product prices\n\n## Tasks\n\n- [x] T1.1: Write the tests\n- [ ] I1.1: Write the code\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "test-writer-tdd",
+          "output_artifact": "Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "tests-review-tdd",
+        "invocation": 1,
+        "input_artifact": "Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Tests of Billing stage 1 reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Billing/Stage-1/tests-review-tdd.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: true\n---\n# Tests Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "tests-review-tdd",
+        "invocation": 1,
+        "input_artifact": "Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Tests of Catalog stage 1 reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Catalog/Stage-1/tests-review-tdd.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Tests Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    }
+  ]
+}

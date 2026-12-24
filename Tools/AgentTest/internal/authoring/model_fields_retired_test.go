@@ -34,6 +34,7 @@ subject:
   identity: orchestrator
   agent: orchestrator
   model: claude-sonnet-4-5
+  workflows: []
 stub_registry: stubs/d.stubs.json
 `),
 	}
@@ -72,6 +73,7 @@ subject:
   identity: orchestrator
   agent: orchestrator
   model: claude-sonnet-4-5
+  workflows: []
 stub_registry: stubs/d.stubs.json
 `),
 	}
@@ -110,6 +112,7 @@ subject:
   identity: orchestrator
   agent: orchestrator
   stub_model: claude-haiku-3-5
+  workflows: []
 stub_registry: stubs/d.stubs.json
 `),
 	}
@@ -147,6 +150,7 @@ subject:
   identity: orchestrator
   agent: orchestrator
   stub_model: claude-haiku-3-5
+  workflows: []
 stub_registry: stubs/d.stubs.json
 `),
 	}
@@ -185,6 +189,7 @@ subject:
   agent: orchestrator
   model: claude-sonnet-4-5
   stub_model: claude-haiku-3-5
+  workflows: []
 stub_registry: stubs/d.stubs.json
 `),
 	}
@@ -239,6 +244,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
   opening_message: "Build the thing."
   allowed_tools: [Task, Read, Write, Edit]
@@ -277,6 +283,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/minimal.stubs.json
 timeout: 5m

@@ -17,11 +17,10 @@ import (
 //
 // InfrastructureFailure is set when two or more runs in one repetition set
 // were excluded for the SAME reason — a fault that recurred after its single
-// retry — or when a runner error carried the infrastructure reason directly,
-// which needs no threshold because it was never retried. A fault of the tool
-// recorded during a run is retried, so it falls under the two-occurrence
-// threshold and one that the retry recovers from does not fail the test.
-// Requiring the same
+// retry — or on a single runner error, which needs no threshold because it was
+// never retried. A fault of the tool recorded during a run without a runner
+// error is retried, so it falls under the two-occurrence threshold and one
+// that the retry recovers from does not fail the test. Requiring the same
 // reason preserves the existing state-integrity behaviour exactly and stops
 // one state-integrity fault plus one unrelated spawn failure from being read
 // as a recurrence.
@@ -42,6 +41,12 @@ func Aggregate(results []domain.TestResult, policy domain.RepetitionPolicy) doma
 		}
 		if out.NumericID == 0 {
 			out.NumericID = r.NumericID
+		}
+
+		// A runner error was never retried, so one occurrence is enough,
+		// whatever the run is excluded for.
+		if r.RunnerError {
+			infrastructureReason = true
 		}
 
 		reason := ExclusionOf(r)
@@ -85,8 +90,9 @@ func Aggregate(results []domain.TestResult, policy domain.RepetitionPolicy) doma
 	// InfrastructureFailure is set when:
 	//  - any exclusion reason recurred (same reason appearing 2+ times means
 	//    the fault persisted after its single retry), or
-	//  - a runner error carried ReasonInfrastructure directly (never retried,
-	//    so no two-occurrence threshold applies).
+	//  - a runner error, an invalid-model exclusion or a counted run carrying
+	//    ReasonInfrastructure was seen (never retried, so no two-occurrence
+	//    threshold applies).
 	for _, count := range exclusionReasonCounts {
 		if count >= 2 {
 			out.InfrastructureFailure = true

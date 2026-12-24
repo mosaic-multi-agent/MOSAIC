@@ -31,10 +31,11 @@ type SubjectUnderTest struct {
 	CatalogAgentKey string
 
 	// Workflows pins the workflow set the subject is rendered with, for an
-	// orchestrator subject. nil means "not specified"; non-nil empty means
-	// "explicitly none". An orchestrator rendered with a different workflow set
-	// is a materially different agent, which is why a test can pin it rather
-	// than inherit a default.
+	// orchestrator subject. nil means no selection was made, which is invalid:
+	// every test definition must resolve it at parse time, and the deploy port
+	// refuses it. Non-nil empty means "explicitly none". An orchestrator
+	// rendered with a different workflow set is a materially different agent,
+	// which is why there is no default.
 	Workflows []string
 
 	// InfrastructureAgentIDs pins the infrastructure agent set deployed into

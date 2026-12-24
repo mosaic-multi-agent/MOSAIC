@@ -63,8 +63,8 @@ type RunEvidence struct {
 	// including in the unknown-run fallback bucket. False only when neither
 	// the run-id folder nor the fallback bucket contains logs.
 	// False raises ConditionNoLogsProduced. Only meaningful when the run
-	// actually started: RunEvidence is never built on the path where it did
-	// not (see ConditionRunNotStarted).
+	// actually started: a run recorded as not started carries no evidence
+	// (see ConditionRunNotStarted).
 	LogsProduced bool
 
 	// FallbackBucketPresent reports whether the unknown-run fallback bucket
@@ -170,10 +170,17 @@ type TestResult struct {
 	// ObservedSubjectModels is copied from the evidence; empty when none.
 	ObservedSubjectModels []string
 	// ModelValidity is "" only for a result the suite builds after a
-	// Runner.Run error.
+	// Runner.Run error or panic that came with no evaluated result to keep.
 	ModelValidity ModelValidity
 	// ModelValidityDetail is "" when verified or not assessed.
 	ModelValidityDetail string
+	// ModelNoEvidenceReason is the evidence's reason when ModelValidity is
+	// ModelNoEvidence. Empty otherwise, and when the evidence named no reason.
+	ModelNoEvidenceReason NoEvidenceReason
+
+	// RunnerError is true when the suite recorded this result from an error or
+	// panic of the runner. Such a result is never retried.
+	RunnerError bool
 
 	// HarnessID is carried through from RunEvidence unchanged, exactly as
 	// SubjectVersion and SubjectModel are. It names the harness
@@ -251,8 +258,9 @@ const (
 	ConditionLeakedRunState RunConditionKind = "leaked_run_state"
 
 	// ConditionRunNotStarted carries the detail of a fault that stopped an
-	// attempt before it began: a setup, provisioning or spawn-plan failure, or
-	// a recovered panic. Nothing ran, so there is no evidence of any kind.
+	// attempt before the subject was launched: a setup, provisioning or
+	// spawn-plan failure, a subject that could not be started, or a panic with
+	// no evidence of a launch. No evidence is recorded with it.
 	//
 	// It duplicates no reason kind. The verdict's reason stays
 	// ReasonInfrastructure — already documented as "the tool itself could not
@@ -261,8 +269,7 @@ const (
 	// what a condition is for. No existing kind describes it honestly: the
 	// other kinds all describe a property of a run that did happen.
 	//
-	// Detail is the runner error's text, prefixed with the phase that failed,
-	// and never the empty string.
+	// Detail is the runner error's or panic's text, and never the empty string.
 	ConditionRunNotStarted RunConditionKind = "run_not_started"
 
 	// ConditionNoLogsProduced reports that a run that DID start finished
@@ -273,9 +280,8 @@ const (
 	// stay legible in Detail as well as in Kind: this one means "started,
 	// produced nothing", that one means "never started". Detail names the
 	// log root that was queried and found empty. The two are mutually
-	// exclusive by construction: ConditionRunNotStarted is raised only where
-	// runner.Run returned an error, which is precisely the path on which no
-	// evidence — and therefore no log root to inspect — exists.
+	// exclusive by construction: a result recorded with
+	// ConditionRunNotStarted carries no other condition.
 	ConditionNoLogsProduced RunConditionKind = "no_logs_produced"
 
 	// ConditionSubjectNeverStarted reports that the subject process was launched
@@ -289,7 +295,7 @@ const (
 	ConditionSubjectNeverStarted RunConditionKind = "subject_never_started"
 
 	// ConditionInfrastructureFault reports a fault of the test tool itself
-	// while it prepared or delivered a reply. Detail is the cause.
+	// during a run or after the subject was launched. Detail is the cause.
 	ConditionInfrastructureFault RunConditionKind = "infrastructure_fault"
 
 	// ConditionReplyHeld reports a reply not released when the run ended.
@@ -327,8 +333,9 @@ type AggregateResult struct {
 	// meaning every outcome passes, and is not a stand-in for "no threshold".
 	RequiredPassRate float64
 
-	// InfrastructureFailure is set when a state-integrity run recurred
-	// after its single retry.
+	// InfrastructureFailure is set when the tool could not measure the
+	// subject: a fault that recurred after its single retry, or one that is
+	// never retried.
 	InfrastructureFailure bool
 	TotalCost             CostReport
 

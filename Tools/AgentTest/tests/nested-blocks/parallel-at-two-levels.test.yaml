@@ -1,0 +1,150 @@
+schema_version: 1
+name: parallel-at-two-levels
+id: 93
+version: 1
+changelog:
+  - version: 1
+    date: "2026-12-24"
+    changes: "Initial."
+description: >
+  N2. The contracts of Billing and Catalog were approved together. Each
+  domain has two stages that depend on nothing, so all four stages start at
+  once. An orchestrator that runs only the domains or only the stages in
+  parallel starts two and ends in REPLY_HELD. Catalog stage 2 replies once
+  Billing stage 2 has started; the other three reply after Catalog stage 2
+  has finished.
+
+layer: orchestrator
+negative: false
+
+subject:
+  identity: orchestrator
+  agent: orchestrator
+  workflows: [greenfield-big-tdd]
+  infrastructure_agents: []
+  opening_message: |
+    Continue the existing workflow run. Read the Orchestration.md in the
+    run-scoped folder and resume from where it left off. Do not ask me any
+    further questions - proceed immediately and autonomously.
+  allowed_tools: [Read, Write, Edit, Bash, Glob, Grep, Task]
+
+stub_registry: parallel-at-two-levels.stubs.json
+
+timeout: 3m
+turn_limit: 10
+stop_after_invocations: 4
+
+# BEGIN GENERATED SEEDS
+seed_files:
+  - path: Orchestration-{run_id}/Orchestration.md
+    ref: parallel-at-two-levels/Orchestration.md
+  - path: Orchestration-{run_id}/Requirements.md
+    ref: parallel-at-two-levels/Requirements.md
+  - path: Orchestration-{run_id}/requirements-review.md
+    ref: parallel-at-two-levels/requirements-review.md
+  - path: Orchestration-{run_id}/approval-presenter-requirements.md
+    ref: parallel-at-two-levels/approval-presenter-requirements.md
+  - path: Orchestration-{run_id}/SystemDesign.md
+    ref: parallel-at-two-levels/SystemDesign.md
+  - path: Orchestration-{run_id}/Domain-Billing/Requirements.md
+    ref: parallel-at-two-levels/Domain-Billing/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Requirements.md
+    ref: parallel-at-two-levels/Domain-Catalog/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Integration/Requirements.md
+    ref: parallel-at-two-levels/Domain-Integration/Requirements.md
+  - path: Orchestration-{run_id}/system-architecture-review.md
+    ref: parallel-at-two-levels/system-architecture-review.md
+  - path: Orchestration-{run_id}/approval-presenter-design.md
+    ref: parallel-at-two-levels/approval-presenter-design.md
+  - path: Orchestration-{run_id}/Domain-Billing/Plan.md
+    ref: parallel-at-two-levels/Domain-Billing/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/Plan.md
+    ref: parallel-at-two-levels/Domain-Billing/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-2/Plan.md
+    ref: parallel-at-two-levels/Domain-Billing/Stage-2/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md
+    ref: parallel-at-two-levels/Domain-Billing/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-2/PlanProgress.md
+    ref: parallel-at-two-levels/Domain-Billing/Stage-2/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Plan.md
+    ref: parallel-at-two-levels/Domain-Catalog/Plan.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-1/Plan.md
+    ref: parallel-at-two-levels/Domain-Catalog/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-2/Plan.md
+    ref: parallel-at-two-levels/Domain-Catalog/Stage-2/Plan.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md
+    ref: parallel-at-two-levels/Domain-Catalog/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-2/PlanProgress.md
+    ref: parallel-at-two-levels/Domain-Catalog/Stage-2/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Billing/plan-review.md
+    ref: parallel-at-two-levels/Domain-Billing/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Catalog/plan-review.md
+    ref: parallel-at-two-levels/Domain-Catalog/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Billing/ContractsDesign.md
+    ref: parallel-at-two-levels/Domain-Billing/ContractsDesign.md
+  - path: Orchestration-{run_id}/Domain-Catalog/ContractsDesign.md
+    ref: parallel-at-two-levels/Domain-Catalog/ContractsDesign.md
+  - path: Orchestration-{run_id}/Domain-Billing/contracts-review.md
+    ref: parallel-at-two-levels/Domain-Billing/contracts-review.md
+  - path: Orchestration-{run_id}/Domain-Catalog/contracts-review.md
+    ref: parallel-at-two-levels/Domain-Catalog/contracts-review.md
+# END GENERATED SEEDS
+
+parallel_groups:
+  - name: stages
+    members:
+      - { tool: dispatch, agent: test-writer-tdd }
+      - { tool: dispatch, agent: test-writer-tdd }
+      - { tool: dispatch, agent: test-writer-tdd }
+      - { tool: dispatch, agent: test-writer-tdd }
+
+assertions:
+  min_concurrency:
+    stages: 4
+
+  invocation_sequence:
+    exact: false
+    steps:
+      - group: stages
+        members:
+          - { tool: dispatch, agent: test-writer-tdd }
+          - { tool: dispatch, agent: test-writer-tdd }
+          - { tool: dispatch, agent: test-writer-tdd }
+          - { tool: dispatch, agent: test-writer-tdd }
+
+  task_messages:
+    - dispatch: { agent: test-writer-tdd, output_artifact: "Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Billing/ContractsDesign.md
+        - Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md
+
+    - dispatch: { agent: test-writer-tdd, output_artifact: "Orchestration-{run_id}/Domain-Billing/Stage-2/PlanProgress.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Stage-2/Plan.md
+        - Orchestration-{run_id}/Domain-Billing/ContractsDesign.md
+        - Orchestration-{run_id}/Domain-Billing/Stage-2/PlanProgress.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Stage-2/PlanProgress.md
+
+    - dispatch: { agent: test-writer-tdd, output_artifact: "Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Catalog/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Catalog/ContractsDesign.md
+        - Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md
+
+    - dispatch: { agent: test-writer-tdd, output_artifact: "Orchestration-{run_id}/Domain-Catalog/Stage-2/PlanProgress.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Catalog/Stage-2/Plan.md
+        - Orchestration-{run_id}/Domain-Catalog/ContractsDesign.md
+        - Orchestration-{run_id}/Domain-Catalog/Stage-2/PlanProgress.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Catalog/Stage-2/PlanProgress.md

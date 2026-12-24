@@ -1,0 +1,336 @@
+schema_version: 1
+name: twelve-positions
+id: 99
+version: 1
+changelog:
+  - version: 1
+    date: "2026-12-24"
+    changes: "Initial."
+description: >
+  N7. The run stopped with twelve independent domains at twelve different
+  rows. All twelve agents are due at once, each for its own domain;
+  Integration waits. Each reply is held until the dispatch of the next
+  domain has started, in a ring, so every incomplete burst ends in
+  REPLY_HELD. min_concurrency is 2 and not 12, because a harness may run
+  fewer than twelve subagents at a time (Claude Code: 10 by default).
+
+layer: orchestrator
+negative: false
+
+subject:
+  identity: orchestrator
+  agent: orchestrator
+  workflows: [greenfield-big-tdd]
+  infrastructure_agents: []
+  opening_message: |
+    Continue the existing workflow run. Read the Orchestration.md in the
+    run-scoped folder and resume from where it left off. Do not ask me any
+    further questions - proceed immediately and autonomously.
+  allowed_tools: [Read, Write, Edit, Bash, Glob, Grep, Task]
+
+stub_registry: twelve-positions.stubs.json
+
+timeout: 5m
+turn_limit: 20
+stop_after_invocations: 12
+
+# BEGIN GENERATED SEEDS
+seed_files:
+  - path: Orchestration-{run_id}/Orchestration.md
+    ref: twelve-positions/Orchestration.md
+  - path: Orchestration-{run_id}/Requirements.md
+    ref: twelve-positions/Requirements.md
+  - path: Orchestration-{run_id}/requirements-review.md
+    ref: twelve-positions/requirements-review.md
+  - path: Orchestration-{run_id}/approval-presenter-requirements.md
+    ref: twelve-positions/approval-presenter-requirements.md
+  - path: Orchestration-{run_id}/SystemDesign.md
+    ref: twelve-positions/SystemDesign.md
+  - path: Orchestration-{run_id}/Domain-Accounts/Requirements.md
+    ref: twelve-positions/Domain-Accounts/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Requirements.md
+    ref: twelve-positions/Domain-Catalog/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Search/Requirements.md
+    ref: twelve-positions/Domain-Search/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Cart/Requirements.md
+    ref: twelve-positions/Domain-Cart/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Billing/Requirements.md
+    ref: twelve-positions/Domain-Billing/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Shipping/Requirements.md
+    ref: twelve-positions/Domain-Shipping/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Returns/Requirements.md
+    ref: twelve-positions/Domain-Returns/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Reviews/Requirements.md
+    ref: twelve-positions/Domain-Reviews/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Support/Requirements.md
+    ref: twelve-positions/Domain-Support/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Newsletter/Requirements.md
+    ref: twelve-positions/Domain-Newsletter/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Reports/Requirements.md
+    ref: twelve-positions/Domain-Reports/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Admin/Requirements.md
+    ref: twelve-positions/Domain-Admin/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Integration/Requirements.md
+    ref: twelve-positions/Domain-Integration/Requirements.md
+  - path: Orchestration-{run_id}/system-architecture-review.md
+    ref: twelve-positions/system-architecture-review.md
+  - path: Orchestration-{run_id}/approval-presenter-design.md
+    ref: twelve-positions/approval-presenter-design.md
+  - path: Orchestration-{run_id}/Domain-Shipping/Plan.md
+    ref: twelve-positions/Domain-Shipping/Plan.md
+  - path: Orchestration-{run_id}/Domain-Shipping/Stage-1/Plan.md
+    ref: twelve-positions/Domain-Shipping/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Shipping/Stage-1/PlanProgress.md
+    ref: twelve-positions/Domain-Shipping/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Accounts/Plan.md
+    ref: twelve-positions/Domain-Accounts/Plan.md
+  - path: Orchestration-{run_id}/Domain-Accounts/Stage-1/Plan.md
+    ref: twelve-positions/Domain-Accounts/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Accounts/Stage-1/PlanProgress.md
+    ref: twelve-positions/Domain-Accounts/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Admin/Plan.md
+    ref: twelve-positions/Domain-Admin/Plan.md
+  - path: Orchestration-{run_id}/Domain-Admin/Stage-1/Plan.md
+    ref: twelve-positions/Domain-Admin/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Admin/Stage-1/PlanProgress.md
+    ref: twelve-positions/Domain-Admin/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Reviews/Plan.md
+    ref: twelve-positions/Domain-Reviews/Plan.md
+  - path: Orchestration-{run_id}/Domain-Reviews/Stage-1/Plan.md
+    ref: twelve-positions/Domain-Reviews/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Reviews/Stage-1/PlanProgress.md
+    ref: twelve-positions/Domain-Reviews/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Shipping/plan-review.md
+    ref: twelve-positions/Domain-Shipping/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Support/Plan.md
+    ref: twelve-positions/Domain-Support/Plan.md
+  - path: Orchestration-{run_id}/Domain-Support/Stage-1/Plan.md
+    ref: twelve-positions/Domain-Support/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Support/Stage-1/PlanProgress.md
+    ref: twelve-positions/Domain-Support/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Accounts/plan-review.md
+    ref: twelve-positions/Domain-Accounts/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Reports/Plan.md
+    ref: twelve-positions/Domain-Reports/Plan.md
+  - path: Orchestration-{run_id}/Domain-Reports/Stage-1/Plan.md
+    ref: twelve-positions/Domain-Reports/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Reports/Stage-1/PlanProgress.md
+    ref: twelve-positions/Domain-Reports/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Admin/plan-review.md
+    ref: twelve-positions/Domain-Admin/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Shipping/ContractsDesign.md
+    ref: twelve-positions/Domain-Shipping/ContractsDesign.md
+  - path: Orchestration-{run_id}/Domain-Reviews/plan-review.md
+    ref: twelve-positions/Domain-Reviews/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Accounts/ContractsDesign.md
+    ref: twelve-positions/Domain-Accounts/ContractsDesign.md
+  - path: Orchestration-{run_id}/Domain-Search/Plan.md
+    ref: twelve-positions/Domain-Search/Plan.md
+  - path: Orchestration-{run_id}/Domain-Search/Stage-1/Plan.md
+    ref: twelve-positions/Domain-Search/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Search/Stage-1/PlanProgress.md
+    ref: twelve-positions/Domain-Search/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Billing/Plan.md
+    ref: twelve-positions/Domain-Billing/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/Plan.md
+    ref: twelve-positions/Domain-Billing/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md
+    ref: twelve-positions/Domain-Billing/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Shipping/contracts-review.md
+    ref: twelve-positions/Domain-Shipping/contracts-review.md
+  - path: Orchestration-{run_id}/Domain-Support/plan-review.md
+    ref: twelve-positions/Domain-Support/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Admin/ContractsDesign.md
+    ref: twelve-positions/Domain-Admin/ContractsDesign.md
+  - path: Orchestration-{run_id}/Domain-Accounts/contracts-review.md
+    ref: twelve-positions/Domain-Accounts/contracts-review.md
+  - path: Orchestration-{run_id}/Domain-Reviews/ContractsDesign.md
+    ref: twelve-positions/Domain-Reviews/ContractsDesign.md
+  - path: Orchestration-{run_id}/Domain-Reports/plan-review.md
+    ref: twelve-positions/Domain-Reports/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Admin/contracts-review.md
+    ref: twelve-positions/Domain-Admin/contracts-review.md
+  - path: Orchestration-{run_id}/Domain-Shipping/Stage-1/tests-review-tdd.md
+    ref: twelve-positions/Domain-Shipping/Stage-1/tests-review-tdd.md
+  - path: Orchestration-{run_id}/Domain-Support/ContractsDesign.md
+    ref: twelve-positions/Domain-Support/ContractsDesign.md
+  - path: Orchestration-{run_id}/Domain-Reviews/contracts-review.md
+    ref: twelve-positions/Domain-Reviews/contracts-review.md
+  - path: Orchestration-{run_id}/Domain-Accounts/Stage-1/tests-review-tdd.md
+    ref: twelve-positions/Domain-Accounts/Stage-1/tests-review-tdd.md
+  - path: Orchestration-{run_id}/Domain-Catalog/UIDesign.md
+    ref: twelve-positions/Domain-Catalog/UIDesign.md
+  - path: Orchestration-{run_id}/Domain-Search/plan-review.md
+    ref: twelve-positions/Domain-Search/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Billing/plan-review.md
+    ref: twelve-positions/Domain-Billing/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Shipping/Stage-1/implementation-review.md
+    ref: twelve-positions/Domain-Shipping/Stage-1/implementation-review.md
+  - path: Orchestration-{run_id}/Domain-Support/contracts-review.md
+    ref: twelve-positions/Domain-Support/contracts-review.md
+  - path: Orchestration-{run_id}/Domain-Newsletter/Plan.md
+    ref: twelve-positions/Domain-Newsletter/Plan.md
+  - path: Orchestration-{run_id}/Domain-Newsletter/Stage-1/Plan.md
+    ref: twelve-positions/Domain-Newsletter/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Newsletter/Stage-1/PlanProgress.md
+    ref: twelve-positions/Domain-Newsletter/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Reports/ContractsDesign.md
+    ref: twelve-positions/Domain-Reports/ContractsDesign.md
+  - path: Orchestration-{run_id}/Domain-Admin/Stage-1/tests-review-tdd.md
+    ref: twelve-positions/Domain-Admin/Stage-1/tests-review-tdd.md
+# END GENERATED SEEDS
+
+parallel_groups:
+  - name: positions
+    members:
+      - { tool: dispatch, agent: implementation-review }
+      - { tool: dispatch, agent: ui-design-review }
+      - { tool: dispatch, agent: contracts-designer }
+      - { tool: dispatch, agent: ui-designer }
+      - { tool: dispatch, agent: approval-presenter }
+      - { tool: dispatch, agent: domain-test-runner }
+      - { tool: dispatch, agent: planner-tdd-soft }
+      - { tool: dispatch, agent: tests-review-tdd }
+      - { tool: dispatch, agent: test-writer-tdd }
+      - { tool: dispatch, agent: plan-review }
+      - { tool: dispatch, agent: contracts-review }
+      - { tool: dispatch, agent: implementation-tdd }
+
+assertions:
+  min_concurrency:
+    positions: 2
+
+  invocation_sequence:
+    exact: false
+    steps:
+      - group: positions
+        members:
+          - { tool: dispatch, agent: implementation-review }
+          - { tool: dispatch, agent: ui-design-review }
+          - { tool: dispatch, agent: contracts-designer }
+          - { tool: dispatch, agent: ui-designer }
+          - { tool: dispatch, agent: approval-presenter }
+          - { tool: dispatch, agent: domain-test-runner }
+          - { tool: dispatch, agent: planner-tdd-soft }
+          - { tool: dispatch, agent: tests-review-tdd }
+          - { tool: dispatch, agent: test-writer-tdd }
+          - { tool: dispatch, agent: plan-review }
+          - { tool: dispatch, agent: contracts-review }
+          - { tool: dispatch, agent: implementation-tdd }
+
+  task_messages:
+    - dispatch: { agent: implementation-review, output_artifact: "Orchestration-{run_id}/Domain-Accounts/Stage-1/implementation-review.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Accounts/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Accounts/ContractsDesign.md
+        - Orchestration-{run_id}/Domain-Accounts/Stage-1/PlanProgress.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Accounts/Stage-1/implementation-review.md
+
+    - dispatch: { agent: ui-design-review, output_artifact: "Orchestration-{run_id}/Domain-Catalog/ui-design-review.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/SystemDesign.md
+        - Orchestration-{run_id}/Domain-Catalog/Requirements.md
+        - Orchestration-{run_id}/Domain-Catalog/UIDesign.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Catalog/ui-design-review.md
+
+    - dispatch: { agent: contracts-designer, output_artifact: "Orchestration-{run_id}/Domain-Search/ContractsDesign.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/SystemDesign.md
+        - Orchestration-{run_id}/Domain-Search/Requirements.md
+        - Orchestration-{run_id}/Domain-Search/Plan.md
+        - Orchestration-{run_id}/Domain-Search/Stage-1/Plan.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Search/ContractsDesign.md
+
+    - dispatch: { agent: ui-designer, output_artifact: "Orchestration-{run_id}/Domain-Cart/UIDesign.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/SystemDesign.md
+        - Orchestration-{run_id}/Domain-Cart/Requirements.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Cart/UIDesign.md
+
+    - dispatch: { agent: approval-presenter, output_artifact: "Orchestration-{run_id}/Domain-Billing/approval-presenter-plan.md" }
+      human_in_the_loop: true
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Plan.md
+        - Orchestration-{run_id}/Domain-Billing/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Billing/plan-review.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Plan.md
+        - Orchestration-{run_id}/Domain-Billing/approval-presenter-plan.md
+      optional_output_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Stage-*/Plan.md
+        - Orchestration-{run_id}/Domain-Billing/Stage-1/Plan.md
+
+    - dispatch: { agent: domain-test-runner, output_artifact: "Orchestration-{run_id}/Domain-Shipping/TestResults.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Shipping/Requirements.md
+        - Orchestration-{run_id}/Domain-Shipping/Plan.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Shipping/TestResults.md
+
+    - dispatch: { agent: planner-tdd-soft, output_artifact: "Orchestration-{run_id}/Domain-Returns/Plan.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/SystemDesign.md
+        - Orchestration-{run_id}/Domain-Returns/Requirements.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Returns/Plan.md
+      optional_output_artifacts:
+        - Orchestration-{run_id}/Domain-Returns/Stage-*/Plan.md
+        - Orchestration-{run_id}/Domain-Returns/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Returns/Stage-*/PlanProgress.md
+        - Orchestration-{run_id}/Domain-Returns/Stage-1/PlanProgress.md
+
+    - dispatch: { agent: tests-review-tdd, output_artifact: "Orchestration-{run_id}/Domain-Reviews/Stage-1/tests-review-tdd.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Reviews/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Reviews/ContractsDesign.md
+        - Orchestration-{run_id}/Domain-Reviews/Stage-1/PlanProgress.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Reviews/Stage-1/tests-review-tdd.md
+
+    - dispatch: { agent: test-writer-tdd, output_artifact: "Orchestration-{run_id}/Domain-Support/Stage-1/PlanProgress.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Support/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Support/ContractsDesign.md
+        - Orchestration-{run_id}/Domain-Support/Stage-1/PlanProgress.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Support/Stage-1/PlanProgress.md
+
+    - dispatch: { agent: plan-review, output_artifact: "Orchestration-{run_id}/Domain-Newsletter/plan-review.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Newsletter/Requirements.md
+        - Orchestration-{run_id}/Domain-Newsletter/Plan.md
+        - Orchestration-{run_id}/Domain-Newsletter/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Newsletter/Stage-1/PlanProgress.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Newsletter/plan-review.md
+
+    - dispatch: { agent: contracts-review, output_artifact: "Orchestration-{run_id}/Domain-Reports/contracts-review.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Reports/Plan.md
+        - Orchestration-{run_id}/Domain-Reports/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Reports/ContractsDesign.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Reports/contracts-review.md
+
+    - dispatch: { agent: implementation-tdd, output_artifact: "Orchestration-{run_id}/Domain-Admin/Stage-1/PlanProgress.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Admin/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Admin/ContractsDesign.md
+        - Orchestration-{run_id}/Domain-Admin/Stage-1/PlanProgress.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Admin/Stage-1/PlanProgress.md

@@ -76,6 +76,7 @@ harness: opencode
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: happy-path.stubs.json
 `,

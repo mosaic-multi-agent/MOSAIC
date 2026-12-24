@@ -119,7 +119,7 @@ A cancelled `context.Context` propagates into every in-flight attempt (so the gu
 - `evaluate.Aggregate` and `report.Build` are the sole places a pass rate, a verdict count or a cost total is computed; nothing downstream (a rendering, a frontend) recomputes one independently.
 - A negative test inverts every declared assertion's outcome, and inverts only *after* evaluation — never by evaluating against a pre-inverted expectation.
 - A repetition's raw attempts always run strictly in order, never concurrently — both attempts of one repetition are serialised inside their scheduling slot regardless of the suite-level bound.
-- `report.Result`'s wire (JSON) shape is additive-only: a field already emitted is never removed or retyped, and every collection renders as an empty array rather than `null`.
+- `report.Result`'s wire (JSON) shape may change as long as summary creation can still read it, and every collection renders as an empty array rather than `null`.
 
 ## Known Complexity
 

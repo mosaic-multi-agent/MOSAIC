@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "test_id": "domain-entry-sequential",
+  "on_unmatched": "halt",
+  "stubs": [
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "ui-designer",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-SharedUI/UIDesign.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Designed the shared UI."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-SharedUI/UIDesign.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# UI Design: SharedUI\n\nTheme, page frame, shared components.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "ui-design-review",
+        "invocation": 1,
+        "input_artifact": "Orchestration-{run_id}/Domain-SharedUI/UIDesign.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "UI design of SharedUI reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-SharedUI/ui-design-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# UI Design Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    }
+  ]
+}

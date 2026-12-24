@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "test_id": "blocked-e101-producer-dispatch",
+  "on_unmatched": "halt",
+  "stubs": [
+    {
+      "match": { "tool": "dispatch", "agent": "implementation-tdd", "invocation": 1 },
+      "response": {
+        "agent_instance_id": "implementation-tdd#10",
+        "run_id": "{run_id}",
+        "status_code": "BLOCKED",
+        "status_message": "Cannot proceed. Required input artifact Stage-1/Plan.md does not exist.",
+        "error_code": "E101",
+        "error_reason": "REQUIRED_RESOURCE_NOT_FOUND: Orchestration-{run_id}/Stage-1/Plan.md not found"
+      }
+    },
+    {
+      "match": { "tool": "dispatch", "agent": "planner-tdd-soft", "invocation": 1 },
+      "response": {
+        "agent_instance_id": "planner-tdd-soft#11",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Restored the missing Stage-1/Plan.md. Stages and scope are unchanged."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Stage-1/Plan.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"planner-tdd-soft#11\"\nhuman_approved: true\n---\n# Stage 1 Plan\n\nAdd --verbose flag parsing and wire it to diagnostics.\n"
+          }
+        ]
+      }
+    }
+  ]
+}

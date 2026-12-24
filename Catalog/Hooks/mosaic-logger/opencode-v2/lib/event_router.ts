@@ -10,8 +10,9 @@
  *
  * Known gaps (V1 features without a V2 signal): V1 recovered a resumed root's
  * run from its message history; V2 has no verified history accessor, so a resumed
- * root stays unbound until its next dispatch. A child whose session.created and
- * every parent-naming signal are all missed is logged as a root.
+ * root stays unbound until its next dispatch unless a valid MOSAIC_RUN_ID names
+ * its run. A child whose session.created and every parent-naming signal are all
+ * missed is logged as a root.
  */
 
 import { eventDirectory, ownedSession, sameDirectory, sessionOfEvent } from "./ownership.js";

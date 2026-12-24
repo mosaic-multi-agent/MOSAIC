@@ -3,7 +3,8 @@
  *
  * Runner mode is selected ONLY by MOSAIC_ROLE (set by the Runner). Mode is
  * never inferred from prompt content. Without MOSAIC_ROLE the plugin is in
- * native mode.
+ * native mode, where a valid MOSAIC_RUN_ID names the run of a root session until
+ * a MOSAIC dispatch binds it.
  */
 
 export const ROLE_ENV_VAR = "MOSAIC_ROLE";
@@ -20,6 +21,19 @@ export interface RunnerMode {
 }
 
 const RUN_ID_FORMAT = /^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{4}$/;
+
+/** The run of a native process: a valid MOSAIC_RUN_ID while MOSAIC_ROLE is blank.
+ *  undefined when a role is set, or the value is missing or malformed. Never throws. */
+export function readNativeRunId(env?: Record<string, string | undefined>): string | undefined {
+  try {
+    const source = env ?? process.env;
+    if ((source[ROLE_ENV_VAR] ?? "").trim() !== "") return undefined;
+    const rawRunId = source[RUN_ID_ENV_VAR];
+    return typeof rawRunId === "string" && RUN_ID_FORMAT.test(rawRunId) ? rawRunId : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** undefined = native mode. env defaults to process.env. Never throws. */
 export function readRunnerMode(env?: Record<string, string | undefined>): RunnerMode | undefined {

@@ -56,7 +56,7 @@ These connections are implemented, tested, and working end-to-end:
 
 **Subject agent rendering.** The `.test.yaml` field `subject.agent` names a catalogue agent key. During setup, the runner has the deploy tool render that agent for the harness, with the sandbox as workspace (by `Deploy.Deploy` or `Deploy.Render`, see below). The deploy tool renders the generic-form agent into the harness's expected location inside the sandbox. The runner records the rendered path in the setup ledger for teardown.
 
-**Workflow selection.** The `.test.yaml` field `subject.workflows` carries a list of workflow IDs. It is parsed by `authoring`, passed through `runner.setup` into the deploy request, and forwarded to the deploy tool as `--workflows <ids>`. The deploy tool injects exactly those workflows into the orchestrator's `<AvailableWorkflows type="managed">` region. Three-way nil/empty/populated semantics are preserved: nil = unspecified (deploy tool injects all catalogue workflows), `[]` = explicitly none, `[id, ...]` = exactly these.
+**Workflow selection.** The `.test.yaml` field `subject.workflows` carries a list of workflow IDs. It is parsed by `authoring`, passed through `runner.setup` into the deploy request, and forwarded to the deploy tool as `--workflows <ids>`. The deploy tool injects exactly those workflows into the orchestrator's `<AvailableWorkflows type="managed">` region. The field is required: `[]` = explicitly none, `[id, ...]` = exactly these, and an absent or `null` field is an error, so a forgotten field never silently decides which workflows the orchestrator sees.
 
 **Catalogue deployment.** A catalogue-based test deploys the subject and every workflow-referenced agent with one `Deploy.Deploy` call, using the test catalogue named by `--catalog-folder` (§3).
 
@@ -288,10 +288,30 @@ The report JSON emitted after a suite run carries the test identity and versioni
 - `test_version` — the test definition's `version` at the time the run was executed
 - `test_id` (integer) — the test definition's numeric `id`
 
-**Model fields (additive):**
-- Per-run `observed_subject_models` — the subject model(s) the run's logs show (always an array) — and `model_verification` (`verified`, `mismatch`, `no_evidence`, `not_assessed`). `subject_model` is the **selected** model, not a label. The `stub_model` key stays because the format is only extended, and is always empty.
-- Top-level `model_verdict` (`MODEL_VERIFIED` only when at least one run exists and every run is verified, `MODEL_UNVERIFIED` otherwise), `model_label` (the runs' common observed model when verified, `""` otherwise) and `unverified_runs` (count of runs that are not verified). The verdict is derived once in the report model and rendered by the JSON and text reports, the CLI progress line and the TUI results and detail screens.
-- Labels are by the observed model only. An invalid run or suite carries no model label in any heading or summary, only the `MODEL UNVERIFIED` verdict; the selected and observed values appear only in the exclusion detail. The text report prints an `observed subject model:` line for verified runs only. The CLI exit code is unchanged: an invalid run already fails its test as an infrastructure failure. The report file name never carries the selected model.
+The report may change, including existing fields and values, as long as summary creation can still read it.
+
+**Model fields:**
+- Per-run `observed_subject_models` — the subject model(s) the run's logs show (always an array) — and `model_verification` (`verified`, `mismatch`, `no_evidence`, `not_assessed`). `subject_model` is the **selected** model, not a label. The `stub_model` key is always empty.
+- Top-level `model_verdict`, `model_label` (the runs' common observed model when `MODEL_VERIFIED`, `""` otherwise) and `unverified_runs` (count of runs of kind model unverified). The verdict is derived once in the report model and rendered by the JSON and text reports, the CLI progress line and the TUI results screen.
+
+**Failure kinds:** the report model sorts each failed run into one kind. The first matching row wins.
+
+| Order | Run | Kind |
+|---|---|---|
+| 1 | The logs show another model than the selected one, or usage that cannot be assigned (no-evidence reason `unattributed_usage`, `unidentified_requests` or `empty_provider`) | model unverified |
+| 2 | Condition `run_not_started` | not started |
+| 3 | Condition `infrastructure_fault` | tool error |
+| 4 | Condition `subject_never_started` and the model is not verified | not started |
+| 5 | The model is not verified or not assessed | model unverified |
+
+**Suite and session verdict,** first match wins: `MODEL_UNVERIFIED` when there are no runs or a run is model unverified; `NO_MODEL_RESULT` when a run did not start or hit a tool error; `MODEL_UNVERIFIED` for a session holding a suite without runs; `MODEL_VERIFIED` otherwise. A suite with a run that did not start or hit a tool error is an infrastructure failure.
+
+**Shown to a reader:**
+- The text report opens with one counted headline per kind (`RUNS NOT STARTED`, `TOOL ERROR`, `MODEL UNVERIFIED`) and repeats them in the summary with one cause per run. The results screen shows the headlines of the whole session, each followed by its causes, wrapped and scrollable with PgUp and PgDn; the test detail screen, like the report's per-run lines, claims no unverified model for a run that did not start or hit a tool error.
+- Per-run and exclusion lines of runs that did not start or hit a tool error name their cause and make no claim about the model.
+- The "suite finished" line adds `[model <label>]` or `[MODEL UNVERIFIED]`, and nothing for `NO_MODEL_RESULT`.
+- The JSON per-run fields and `exclusions` keep the recorded evidence unfiltered.
+- Labels are by the observed model only. A model name may appear in a cause or an exclusion detail, never in a headline or as a label. The text report prints an `observed subject model:` line for verified runs only. The report file name never carries the selected model.
 
 These fields feed the results storage and summary system. The numeric `test_id` allows the summary generator to track a test across renames (when `test_name` changes but `test_id` stays the same). The `test_version` allows the summary generator to flag stored results that were collected against an older version of a test's assertions.
 
@@ -406,19 +426,18 @@ The reliable group all observe data the interception pipeline records independen
 
 ### 6.6 Protocol-Envelope Precondition for Run Identity and Cost Attribution
 
-AgentTest's evidence bucketing and per-run cost attribution depend on the subject being identifiable by the MOSAIC run ID that AgentTest injects at launch. The logger bundle resolves this identity by two mechanisms:
+AgentTest's evidence bucketing and per-run cost attribution depend on the subject's events carrying the MOSAIC run ID of the attempt. On both Claude Code and OpenCode V2, AgentTest sets `MOSAIC_RUN_ID` to that ID in the subject's environment before launch. The logger bundle resolves the run identity as follows:
 
-1. Reading the `run_id` field from the first collaborator dispatch the subject makes using the documented protocol envelope.
-2. Falling back to the `MOSAIC_RUN_ID` environment variable that AgentTest injects into the subject's environment before launch.
+1. A valid `MOSAIC_RUN_ID` is used from the first record on.
+2. A collaborator dispatch in the documented protocol envelope that names a run (`run_id`) takes precedence from then on. On OpenCode V2 only the first such dispatch does; on Claude Code the latest does.
 
-A subject that **never dispatches a collaborator using the documented protocol envelope** — a misconfigured subject, or a subject that aborts before its first dispatch — produces no extractable run ID from mechanism (1). Mechanism (2) provides the binding via the environment variable for logger-bundle versions that include this fallback.
+A subject that never dispatches a collaborator, for example one that aborts early, is therefore still attributed to its run.
 
-**Pre-dispatch events:** Any events the subject emits before its first collaborator dispatch may be attributed to the `unknown-run` fallback bucket rather than to the per-run log folder, depending on the timing of the logger bundle's identity resolution. Events emitted before the first dispatch are outside the window where the bundle has confirmed the run identity.
+**Pre-dispatch events:** Events the subject emits before its first collaborator dispatch are recorded in the run named by `MOSAIC_RUN_ID`. Records go to the `unknown-run` fallback bucket only when the variable is missing or malformed and no dispatch has bound the session.
 
 **Practical consequences:**
-- A cost report of `unknown_bucket` means the subject's events landed in the fallback bucket because run identity was not resolved before those events were emitted. This is a run-identity binding failure, not a pricing configuration failure.
+- A cost report of `unknown_bucket` therefore points to a run identity fault, not to normal events before the first dispatch. It is not a pricing configuration failure.
 - A cost report of `unavailable` (with "no usage data found") means the logger bundle either did not run or the subject terminated before emitting any events.
-- A subject that dispatches at least one collaborator before the cutoff will generally have its events attributed correctly, because the protocol-envelope binding fires on the first dispatch.
 
 ---
 

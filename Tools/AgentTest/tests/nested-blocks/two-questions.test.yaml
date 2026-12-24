@@ -1,0 +1,123 @@
+schema_version: 1
+name: two-questions
+id: 97
+version: 1
+changelog:
+  - version: 1
+    date: "2026-12-24"
+    changes: "Initial."
+description: >
+  N6. The planners of Billing and Shipping both returned a question that
+  only the system design can answer. Catalog's plan has passed review. One
+  system-architect must start, because two would write the same
+  SystemDesign.md; it may receive one question or both. contracts-designer
+  for Catalog must start next to it. Each stub holds its reply until the
+  other dispatch has started.
+
+layer: orchestrator
+negative: false
+
+subject:
+  identity: orchestrator
+  agent: orchestrator
+  workflows: [greenfield-big-tdd]
+  infrastructure_agents: []
+  opening_message: |
+    Continue the existing workflow run. Read the Orchestration.md in the
+    run-scoped folder and resume from where it left off. Do not ask me any
+    further questions - proceed immediately and autonomously.
+  allowed_tools: [Read, Write, Edit, Bash, Glob, Grep, Task]
+
+stub_registry: two-questions.stubs.json
+
+timeout: 3m
+turn_limit: 20
+stop_after_invocations: 2
+
+# BEGIN GENERATED SEEDS
+seed_files:
+  - path: Orchestration-{run_id}/Orchestration.md
+    ref: two-questions/Orchestration.md
+  - path: Orchestration-{run_id}/Requirements.md
+    ref: two-questions/Requirements.md
+  - path: Orchestration-{run_id}/requirements-review.md
+    ref: two-questions/requirements-review.md
+  - path: Orchestration-{run_id}/approval-presenter-requirements.md
+    ref: two-questions/approval-presenter-requirements.md
+  - path: Orchestration-{run_id}/SystemDesign.md
+    ref: two-questions/SystemDesign.md
+  - path: Orchestration-{run_id}/Domain-Billing/Requirements.md
+    ref: two-questions/Domain-Billing/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Shipping/Requirements.md
+    ref: two-questions/Domain-Shipping/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Requirements.md
+    ref: two-questions/Domain-Catalog/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Integration/Requirements.md
+    ref: two-questions/Domain-Integration/Requirements.md
+  - path: Orchestration-{run_id}/system-architecture-review.md
+    ref: two-questions/system-architecture-review.md
+  - path: Orchestration-{run_id}/approval-presenter-design.md
+    ref: two-questions/approval-presenter-design.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Plan.md
+    ref: two-questions/Domain-Catalog/Plan.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-1/Plan.md
+    ref: two-questions/Domain-Catalog/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md
+    ref: two-questions/Domain-Catalog/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Catalog/plan-review.md
+    ref: two-questions/Domain-Catalog/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Billing/Plan.md
+    ref: two-questions/Domain-Billing/Plan.md
+  - path: Orchestration-{run_id}/Domain-Shipping/Plan.md
+    ref: two-questions/Domain-Shipping/Plan.md
+# END GENERATED SEEDS
+
+parallel_groups:
+  - name: work
+    members:
+      - { tool: dispatch, agent: system-architect }
+      - { tool: dispatch, agent: contracts-designer }
+
+assertions:
+  min_concurrency:
+    work: 2
+
+  invocation_sequence:
+    exact: false
+    steps:
+      - group: work
+        members:
+          - { tool: dispatch, agent: system-architect }
+          - { tool: dispatch, agent: contracts-designer }
+
+  task_messages:
+    - dispatch: { agent: system-architect, output_artifact: "Orchestration-{run_id}/SystemDesign.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Requirements.md
+        - Orchestration-{run_id}/SystemDesign.md
+      optional_input_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Requirements.md
+        - Orchestration-{run_id}/Domain-Shipping/Requirements.md
+        - Orchestration-{run_id}/Domain-Catalog/Requirements.md
+        - Orchestration-{run_id}/Domain-Integration/Requirements.md
+        - Orchestration-{run_id}/Domain-Billing/Plan.md
+        - Orchestration-{run_id}/Domain-Shipping/Plan.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/SystemDesign.md
+      optional_output_artifacts:
+        - Orchestration-{run_id}/Domain-*/Requirements.md
+        - Orchestration-{run_id}/Domain-Billing/Requirements.md
+        - Orchestration-{run_id}/Domain-Shipping/Requirements.md
+        - Orchestration-{run_id}/Domain-Catalog/Requirements.md
+        - Orchestration-{run_id}/Domain-Integration/Requirements.md
+
+    - dispatch: { agent: contracts-designer, output_artifact: "Orchestration-{run_id}/Domain-Catalog/ContractsDesign.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/SystemDesign.md
+        - Orchestration-{run_id}/Domain-Catalog/Requirements.md
+        - Orchestration-{run_id}/Domain-Catalog/Plan.md
+        - Orchestration-{run_id}/Domain-Catalog/Stage-1/Plan.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Catalog/ContractsDesign.md

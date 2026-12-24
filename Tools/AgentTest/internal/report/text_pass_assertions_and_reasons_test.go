@@ -272,6 +272,8 @@ func TestRenderText_PassingAssertion_WithNoAssertions_Unaffected(t *testing.T) {
 						Key:      domain.RunKey{RunID: "run-001", TestName: "no-assertions", RunNumber: 1},
 						Verdict:  domain.VerdictPass,
 						Duration: time.Second,
+						// Verified, so no failure cause line is printed.
+						ModelValidity: domain.ModelVerified,
 					},
 				},
 			},

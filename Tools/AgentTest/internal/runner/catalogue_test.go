@@ -113,9 +113,8 @@ func TestSetup_CataloguePathDeployCallCarriesSubjectWorkflows(t *testing.T) {
 		if len(deployCalls) == 0 {
 			t.Fatal("Deploy was never called; want exactly one Deploy call for a catalogue-path test")
 		}
-		// nil means "not specified" — it must reach Deploy as nil, not empty.
-		// A nil WorkflowIDs reaching Deploy means the implementation fills in the
-		// actual workflow list; an explicit empty means "deploy with no workflows".
+		// The runner passes a missing selection on unchanged; it must not turn
+		// it into an empty one. The deploy port is what refuses it.
 		if deployCalls[0].Workflows != nil {
 			t.Errorf("Deploy Workflows = %v, want nil; "+
 				"a nil subject workflow set must reach Deploy as nil, not as an empty slice",

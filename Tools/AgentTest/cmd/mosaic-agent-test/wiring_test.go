@@ -283,6 +283,7 @@ func TestBuildDeps_CatalogFolder_IsThreadedIntoDeployerOptions(t *testing.T) {
 		CatalogAgentKey: "orchestrator",
 		HarnessID:       "claude-code",
 		WorkspaceRoot:   "/sandbox",
+		Workflows:       []string{},
 	}
 	_, _ = d.Deploy.Render(context.Background(), req)
 

@@ -175,16 +175,20 @@ func TestSpawnPlan_RunsAgentInPlaceWithoutRewritingDefinition(t *testing.T) {
 	}
 }
 
-func TestSpawnPlan_SetsNoMosaicVariables(t *testing.T) {
-	_, plan := spawnPlanFor(t, spawnTestSubject())
+// The logger bundle reads the run ID from MOSAIC_RUN_ID. It is the only MOSAIC_
+// variable the subject process gets.
+func TestSpawnPlan_EnvCarriesOnlyTheAttemptRunIDAsMosaicVariable(t *testing.T) {
+	sb, plan := spawnPlanFor(t, spawnTestSubject())
 
-	if len(plan.Env) == 0 {
-		t.Fatalf("Env is empty, want the config home and PWD entries")
-	}
+	var got []string
 	for _, e := range plan.Env {
 		if strings.HasPrefix(e, "MOSAIC_") {
-			t.Errorf("Env carries %q, want no MOSAIC_ variable", e)
+			got = append(got, e)
 		}
+	}
+	want := []string{"MOSAIC_RUN_ID=" + sb.Key.RunID}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("MOSAIC_ entries of Env = %v, want %v", got, want)
 	}
 }
 

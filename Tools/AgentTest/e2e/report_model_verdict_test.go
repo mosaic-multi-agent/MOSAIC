@@ -110,12 +110,13 @@ func TestReportModel_InvalidRun_TextReportCarriesNoModelLabel(t *testing.T) {
 	}
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "excluded [") {
+		isCause := strings.HasPrefix(trimmed, "- ") && strings.Contains(trimmed, " [run ")
+		if strings.HasPrefix(trimmed, "excluded [") || isCause {
 			continue
 		}
 		for _, value := range []string{scenarioSubjectModel, "some-other-model"} {
 			if strings.Contains(line, value) {
-				t.Errorf("line %q carries the model %q outside the infrastructure-failure detail", line, value)
+				t.Errorf("line %q carries the model %q outside the infrastructure-failure detail and the cause lines", line, value)
 			}
 		}
 	}

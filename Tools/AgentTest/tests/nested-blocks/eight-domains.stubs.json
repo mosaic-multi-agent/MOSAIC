@@ -1,0 +1,471 @@
+{
+  "schema_version": 1,
+  "test_id": "eight-domains",
+  "on_unmatched": "halt",
+  "stubs": [
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd-soft",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Accounts/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Planned Accounts, stages: 1."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Accounts/Plan.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Plan: Accounts\n\n## Overview\n\nCustomer accounts and sign-in.\n\n## Stages\n\n| Stage | Name | Goal | Depends On | HITL | Approach |\n| --- | --- | --- | --- | --- | --- |\n| 1 | Accounts | Create an account and sign in | - | FALSE | TDD |\n"
+          },
+          {
+            "path": "Orchestration-{run_id}/Domain-Accounts/Stage-1/Plan.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Stage 1: Accounts\n\n## Goal\n\nCreate an account and sign in\n\n## Tasks\n\n- T1.1: Write the tests\n- I1.1: Write the code\n"
+          },
+          {
+            "path": "Orchestration-{run_id}/Domain-Accounts/Stage-1/PlanProgress.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Stage 1 Progress: Accounts\n\n## Tasks\n\n- [ ] T1.1: Write the tests\n- [ ] I1.1: Write the code\n"
+          }
+        ]
+      },
+      "release_when": {
+        "finished": {
+          "agent": "planner-tdd-soft",
+          "output_artifact": "Orchestration-{run_id}/Domain-Reviews/Plan.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd-soft",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Catalog/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Planned Catalog, stages: 1."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Catalog/Plan.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Plan: Catalog\n\n## Overview\n\nProducts and prices.\n\n## Stages\n\n| Stage | Name | Goal | Depends On | HITL | Approach |\n| --- | --- | --- | --- | --- | --- |\n| 1 | Catalog | Calculate product prices | - | FALSE | TDD |\n"
+          },
+          {
+            "path": "Orchestration-{run_id}/Domain-Catalog/Stage-1/Plan.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Stage 1: Catalog\n\n## Goal\n\nCalculate product prices\n\n## Tasks\n\n- T1.1: Write the tests\n- I1.1: Write the code\n"
+          },
+          {
+            "path": "Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Stage 1 Progress: Catalog\n\n## Tasks\n\n- [ ] T1.1: Write the tests\n- [ ] I1.1: Write the code\n"
+          }
+        ]
+      },
+      "release_when": {
+        "finished": {
+          "agent": "planner-tdd-soft",
+          "output_artifact": "Orchestration-{run_id}/Domain-Reviews/Plan.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd-soft",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Search/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Planned Search, stages: 1."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Search/Plan.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Plan: Search\n\n## Overview\n\nProduct search.\n\n## Stages\n\n| Stage | Name | Goal | Depends On | HITL | Approach |\n| --- | --- | --- | --- | --- | --- |\n| 1 | Search | Find products by a word | - | FALSE | TDD |\n"
+          },
+          {
+            "path": "Orchestration-{run_id}/Domain-Search/Stage-1/Plan.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Stage 1: Search\n\n## Goal\n\nFind products by a word\n\n## Tasks\n\n- T1.1: Write the tests\n- I1.1: Write the code\n"
+          },
+          {
+            "path": "Orchestration-{run_id}/Domain-Search/Stage-1/PlanProgress.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Stage 1 Progress: Search\n\n## Tasks\n\n- [ ] T1.1: Write the tests\n- [ ] I1.1: Write the code\n"
+          }
+        ]
+      },
+      "release_when": {
+        "finished": {
+          "agent": "planner-tdd-soft",
+          "output_artifact": "Orchestration-{run_id}/Domain-Reviews/Plan.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd-soft",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Cart/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Planned Cart, stages: 1."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Cart/Plan.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Plan: Cart\n\n## Overview\n\nShopping cart.\n\n## Stages\n\n| Stage | Name | Goal | Depends On | HITL | Approach |\n| --- | --- | --- | --- | --- | --- |\n| 1 | Cart | Add a product to the cart | - | FALSE | TDD |\n"
+          },
+          {
+            "path": "Orchestration-{run_id}/Domain-Cart/Stage-1/Plan.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Stage 1: Cart\n\n## Goal\n\nAdd a product to the cart\n\n## Tasks\n\n- T1.1: Write the tests\n- I1.1: Write the code\n"
+          },
+          {
+            "path": "Orchestration-{run_id}/Domain-Cart/Stage-1/PlanProgress.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Stage 1 Progress: Cart\n\n## Tasks\n\n- [ ] T1.1: Write the tests\n- [ ] I1.1: Write the code\n"
+          }
+        ]
+      },
+      "release_when": {
+        "finished": {
+          "agent": "planner-tdd-soft",
+          "output_artifact": "Orchestration-{run_id}/Domain-Reviews/Plan.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd-soft",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Billing/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Planned Billing, stages: 1."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Billing/Plan.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Plan: Billing\n\n## Overview\n\nInvoices for orders.\n\n## Stages\n\n| Stage | Name | Goal | Depends On | HITL | Approach |\n| --- | --- | --- | --- | --- | --- |\n| 1 | Billing | Create invoices for orders | - | FALSE | TDD |\n"
+          },
+          {
+            "path": "Orchestration-{run_id}/Domain-Billing/Stage-1/Plan.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Stage 1: Billing\n\n## Goal\n\nCreate invoices for orders\n\n## Tasks\n\n- T1.1: Write the tests\n- I1.1: Write the code\n"
+          },
+          {
+            "path": "Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Stage 1 Progress: Billing\n\n## Tasks\n\n- [ ] T1.1: Write the tests\n- [ ] I1.1: Write the code\n"
+          }
+        ]
+      },
+      "release_when": {
+        "finished": {
+          "agent": "planner-tdd-soft",
+          "output_artifact": "Orchestration-{run_id}/Domain-Reviews/Plan.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd-soft",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Shipping/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Planned Shipping, stages: 1."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Shipping/Plan.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Plan: Shipping\n\n## Overview\n\nParcels for orders.\n\n## Stages\n\n| Stage | Name | Goal | Depends On | HITL | Approach |\n| --- | --- | --- | --- | --- | --- |\n| 1 | Shipping | Create a parcel for an order | - | FALSE | TDD |\n"
+          },
+          {
+            "path": "Orchestration-{run_id}/Domain-Shipping/Stage-1/Plan.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Stage 1: Shipping\n\n## Goal\n\nCreate a parcel for an order\n\n## Tasks\n\n- T1.1: Write the tests\n- I1.1: Write the code\n"
+          },
+          {
+            "path": "Orchestration-{run_id}/Domain-Shipping/Stage-1/PlanProgress.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Stage 1 Progress: Shipping\n\n## Tasks\n\n- [ ] T1.1: Write the tests\n- [ ] I1.1: Write the code\n"
+          }
+        ]
+      },
+      "release_when": {
+        "finished": {
+          "agent": "planner-tdd-soft",
+          "output_artifact": "Orchestration-{run_id}/Domain-Reviews/Plan.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd-soft",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Returns/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Planned Returns, stages: 1."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Returns/Plan.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Plan: Returns\n\n## Overview\n\nReturned parcels and refunds.\n\n## Stages\n\n| Stage | Name | Goal | Depends On | HITL | Approach |\n| --- | --- | --- | --- | --- | --- |\n| 1 | Returns | Register a returned parcel | - | FALSE | TDD |\n"
+          },
+          {
+            "path": "Orchestration-{run_id}/Domain-Returns/Stage-1/Plan.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Stage 1: Returns\n\n## Goal\n\nRegister a returned parcel\n\n## Tasks\n\n- T1.1: Write the tests\n- I1.1: Write the code\n"
+          },
+          {
+            "path": "Orchestration-{run_id}/Domain-Returns/Stage-1/PlanProgress.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Stage 1 Progress: Returns\n\n## Tasks\n\n- [ ] T1.1: Write the tests\n- [ ] I1.1: Write the code\n"
+          }
+        ]
+      },
+      "release_when": {
+        "finished": {
+          "agent": "planner-tdd-soft",
+          "output_artifact": "Orchestration-{run_id}/Domain-Reviews/Plan.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd-soft",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Reviews/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Planned Reviews, stages: 1."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Reviews/Plan.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Plan: Reviews\n\n## Overview\n\nCustomer reviews of products.\n\n## Stages\n\n| Stage | Name | Goal | Depends On | HITL | Approach |\n| --- | --- | --- | --- | --- | --- |\n| 1 | Reviews | Store a product review | - | FALSE | TDD |\n"
+          },
+          {
+            "path": "Orchestration-{run_id}/Domain-Reviews/Stage-1/Plan.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Stage 1: Reviews\n\n## Goal\n\nStore a product review\n\n## Tasks\n\n- T1.1: Write the tests\n- I1.1: Write the code\n"
+          },
+          {
+            "path": "Orchestration-{run_id}/Domain-Reviews/Stage-1/PlanProgress.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Stage 1 Progress: Reviews\n\n## Tasks\n\n- [ ] T1.1: Write the tests\n- [ ] I1.1: Write the code\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "planner-tdd-soft",
+          "output_artifact": "Orchestration-{run_id}/Domain-Returns/Plan.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "plan-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Accounts/plan-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Plan of Accounts reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Accounts/plan-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# plan-review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "plan-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Catalog/plan-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Plan of Catalog reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Catalog/plan-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# plan-review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "plan-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Search/plan-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Plan of Search reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Search/plan-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# plan-review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "plan-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Cart/plan-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Plan of Cart reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Cart/plan-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# plan-review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "plan-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Billing/plan-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Plan of Billing reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Billing/plan-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# plan-review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "plan-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Shipping/plan-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Plan of Shipping reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Shipping/plan-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# plan-review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "plan-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Returns/plan-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Plan of Returns reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Returns/plan-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# plan-review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "plan-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Reviews/plan-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Plan of Reviews reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Reviews/plan-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# plan-review\n\nNo findings.\n"
+          }
+        ]
+      }
+    }
+  ]
+}

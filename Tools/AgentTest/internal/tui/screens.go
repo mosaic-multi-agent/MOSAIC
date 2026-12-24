@@ -9,7 +9,8 @@ package tui
 // forwards to rather than hand-rolling. Every dynamic string that could run
 // long (a suite path, a test ID, an assertion detail) is truncated to the
 // reported width before being joined into the view, so a narrow terminal
-// degrades legibly instead of wrapping into noise (AC16.4).
+// degrades legibly instead of wrapping into noise (AC16.4). Failure headlines
+// and reasons are the exception: they are wrapped so they can be read in full.
 
 import (
 	"fmt"
@@ -17,7 +18,6 @@ import (
 
 	tuicommon "mosaic-common/tui"
 
-	"mosaic-agent-test/internal/domain"
 	"mosaic-agent-test/internal/report"
 )
 
@@ -231,80 +231,7 @@ func resultsHelp() []tuicommon.HelpEntry {
 }
 
 func (m Model) viewResults() string {
-	width := m.contentWidth()
-
-	var b strings.Builder
-
-	// Session roll-up: rendered when the session model has been built on
-	// reaching the results screen. The figures are read directly from the
-	// session model; none is computed here.
-	if m.session != nil {
-		b.WriteString(tuicommon.Truncate(fmt.Sprintf("Session: %s", m.session.Outcome), width))
-		passCount := m.session.Counts[domain.VerdictPass]
-		failCount := m.session.Counts[domain.VerdictFail]
-		b.WriteString("\n")
-		b.WriteString(tuicommon.Truncate(
-			fmt.Sprintf("Session counts: %d passed, %d failed",
-				passCount, failCount), width))
-		if line := m.session.ModelStatus(); line != "" {
-			b.WriteString("\n")
-			b.WriteString(tuicommon.Truncate(line, width))
-		}
-		if m.session.Aborted {
-			b.WriteString("\n")
-			b.WriteString(tuicommon.Truncate(
-				"Queue aborted. Suites not run: "+strings.Join(m.session.UnrunSuites, ", "), width))
-		}
-		b.WriteString("\n")
-	}
-
-	if len(m.suiteResults) > 0 {
-		// Grouped view: one suite heading per suite, with aggregate-derived rows
-		// for each test. The cursor addresses the flat test index (no heading
-		// occupies a cursor position).
-		flatIdx := 0
-		for _, sr := range m.suiteResults {
-			if b.Len() > 0 {
-				b.WriteString("\n")
-			}
-			b.WriteString(tuicommon.Truncate("["+sr.SuiteID+"]", width))
-			for _, t := range sr.Tests {
-				prefix := "  "
-				if flatIdx == m.resultsCursor {
-					prefix = "> "
-				}
-				b.WriteString("\n")
-				b.WriteString(tuicommon.Truncate(prefix+formatTestRow(t), width))
-				flatIdx++
-			}
-		}
-		if b.Len() == 0 {
-			b.WriteString(tuicommon.Truncate("no test results available", width))
-		}
-	} else {
-		// Fallback: flat list for in-progress state or event-stream-only tests.
-		tests := m.resultTests()
-		if len(tests) == 0 {
-			b.WriteString(tuicommon.Truncate("no test results available", width))
-		}
-		for i, t := range tests {
-			prefix := "  "
-			if i == m.resultsCursor {
-				prefix = "> "
-			}
-			if i > 0 {
-				b.WriteString("\n")
-			}
-			b.WriteString(tuicommon.Truncate(prefix+formatTestRow(t), width))
-		}
-	}
-
-	body := b.String()
-	if m.showFailureDetail && m.detailPane != nil {
-		body = body + "\n" + m.detailPane.View()
-	}
-
-	return m.renderScreen("Results", "", body, resultsHelp())
+	return m.renderScreen("Results", "", m.resultsBody(), resultsHelp())
 }
 
 // formatTestRow builds the display line for one test on the results screen.
@@ -361,7 +288,8 @@ func (m Model) viewDetail() string {
 	test := tests[m.resultsCursor]
 	var run report.RunReport
 	if len(test.Runs) > 0 {
-		run = test.Runs[len(test.Runs)-1]
+		// Without statements that contradict the run's kind of failure.
+		run = test.Runs[len(test.Runs)-1].Shown()
 	}
 
 	classes := report.Classify(run)

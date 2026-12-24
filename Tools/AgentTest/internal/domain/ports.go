@@ -105,10 +105,12 @@ type HarnessAdapter interface {
 // "spawn nothing itself" and "name no harness".
 //
 // Launch returns a SubjectResult on every path on which the subject actually
-// started, including a run the caller cancelled. It returns an error only
-// when the subject could not be started at all, and then the returned
-// SubjectResult carries DispositionSpawnFailed rather than being
-// zero-valued.
+// started, including a run the caller cancelled. When the subject could not
+// be started at all it returns an unmarked error, and the SubjectResult
+// carries DispositionSpawnFailed rather than being zero-valued. When the
+// subject ran but its outcome could not be read it returns a
+// *SubjectLaunchedError and a SubjectResult carrying
+// DispositionInfrastructureStop.
 type SubjectLauncher interface {
 	Launch(ctx context.Context, plan SpawnPlan) (SubjectResult, error)
 }
@@ -163,9 +165,10 @@ type AgentDeployer interface {
 	// and maps a timeout to an error like any other failure.
 	//
 	// Deploy never blocks on interactive input, and never permits the
-	// delegate to resolve an unspecified selection to a silent default: the
-	// implementation always supplies a workflow selection on the wire, and
-	// always confirms the delegate's plan gate, including on a dry run.
+	// delegate to resolve an unspecified selection to a silent default: a nil
+	// workflow selection is invalid and refused without starting the delegate,
+	// here and on a catalogue-agent Render. The delegate's plan gate is always
+	// confirmed, including on a dry run.
 	//
 	// A nil error means every artifact the delegate planned was written
 	// (or, under DryRun, fully validated). Deploy returns an error for
@@ -201,10 +204,11 @@ type RenderAgentRequest struct {
 	// unset.
 	Model string
 	// Workflows pins the workflow set an orchestrator subject is rendered with.
-	// nil means "not specified"; non-nil empty means "explicitly none". An
-	// orchestrator rendered with a different workflow set is a materially
-	// different agent, which is why a test can pin it rather than inherit a
-	// default.
+	// Non-nil empty means "explicitly none". nil means no selection was made:
+	// it is valid only for a request with SourcePath and no CatalogAgentKey,
+	// where no selection applies, and is otherwise refused. An orchestrator
+	// rendered with a different workflow set is a materially different agent,
+	// which is why there is no default.
 	Workflows []string
 
 	// DryRun validates everything and writes nothing. Used by preflight to
@@ -229,20 +233,14 @@ type DeployRequest struct {
 	// it are resolved by the delegate, never by this module.
 	WorkspaceRoot string
 
-	// Workflows pins the workflow set to deploy. nil means "not specified";
-	// non-nil empty means "explicitly none".
-	//
-	// Note the asymmetry with RenderAgentRequest: the implementation MUST
-	// still emit a workflow selection on the wire for a nil value, because a
-	// nil selection reaching the delegate resolves to an empty list, succeeds,
-	// and deploys the orchestrator alone while silently omitting every
-	// workflow-referenced agent. nil here means "the caller did not choose",
-	// not "send nothing".
+	// Workflows pins the workflow set to deploy. Non-nil empty means
+	// "explicitly none". nil means no selection was made, which is invalid:
+	// the implementation refuses the request.
 	Workflows []string
 
 	// InfrastructureAgentIDs pins the infrastructure agent set to deploy.
-	// nil means "not specified"; non-nil empty means "explicitly none."
-	// Same nil/non-nil convention as Workflows.
+	// nil means "not specified" and is accepted; non-nil empty means
+	// "explicitly none."
 	//
 	// When non-nil, the agentdeploy port writes an infrastructure_agents
 	// key in the --selections file so the deploy tool resolves the

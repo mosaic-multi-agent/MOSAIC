@@ -14,6 +14,7 @@ negative: false
 subject:
   identity: standin-subject
   agent: standin-subject
+  workflows: []
   infrastructure_agents: []
   opening_message: |
     Greet the collaborator, then have the helper assist without creating files.

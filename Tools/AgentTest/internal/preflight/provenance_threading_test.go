@@ -528,6 +528,7 @@ changelog:
 layer: orchestrator
 subject:
   identity: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: subject.stubs.json
 stub_agents:

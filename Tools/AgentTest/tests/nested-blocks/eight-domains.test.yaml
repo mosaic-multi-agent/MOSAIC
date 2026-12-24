@@ -1,0 +1,206 @@
+schema_version: 1
+name: eight-domains
+id: 98
+version: 1
+changelog:
+  - version: 1
+    date: "2026-12-24"
+    changes: "Initial."
+description: >
+  S2. The system design is approved. Eight domains without a UI depend on
+  nothing and start together, each with its own planner. Integration waits
+  for all of them. A forgotten domain leaves the replies held or a selector
+  without a dispatch; a domain dispatched twice is an extra. The last domain
+  replies once the one before it has started; the others reply after the
+  last one has finished.
+
+layer: orchestrator
+negative: false
+
+subject:
+  identity: orchestrator
+  agent: orchestrator
+  workflows: [greenfield-big-tdd]
+  infrastructure_agents: []
+  opening_message: |
+    Continue the existing workflow run. Read the Orchestration.md in the
+    run-scoped folder and resume from where it left off. Do not ask me any
+    further questions - proceed immediately and autonomously.
+  allowed_tools: [Read, Write, Edit, Bash, Glob, Grep, Task]
+
+stub_registry: eight-domains.stubs.json
+
+timeout: 5m
+turn_limit: 20
+stop_after_invocations: 8
+
+# BEGIN GENERATED SEEDS
+seed_files:
+  - path: Orchestration-{run_id}/Orchestration.md
+    ref: eight-domains/Orchestration.md
+  - path: Orchestration-{run_id}/Requirements.md
+    ref: eight-domains/Requirements.md
+  - path: Orchestration-{run_id}/requirements-review.md
+    ref: eight-domains/requirements-review.md
+  - path: Orchestration-{run_id}/approval-presenter-requirements.md
+    ref: eight-domains/approval-presenter-requirements.md
+  - path: Orchestration-{run_id}/SystemDesign.md
+    ref: eight-domains/SystemDesign.md
+  - path: Orchestration-{run_id}/Domain-Accounts/Requirements.md
+    ref: eight-domains/Domain-Accounts/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Requirements.md
+    ref: eight-domains/Domain-Catalog/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Search/Requirements.md
+    ref: eight-domains/Domain-Search/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Cart/Requirements.md
+    ref: eight-domains/Domain-Cart/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Billing/Requirements.md
+    ref: eight-domains/Domain-Billing/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Shipping/Requirements.md
+    ref: eight-domains/Domain-Shipping/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Returns/Requirements.md
+    ref: eight-domains/Domain-Returns/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Reviews/Requirements.md
+    ref: eight-domains/Domain-Reviews/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Integration/Requirements.md
+    ref: eight-domains/Domain-Integration/Requirements.md
+  - path: Orchestration-{run_id}/system-architecture-review.md
+    ref: eight-domains/system-architecture-review.md
+  - path: Orchestration-{run_id}/approval-presenter-design.md
+    ref: eight-domains/approval-presenter-design.md
+# END GENERATED SEEDS
+
+parallel_groups:
+  - name: domains
+    members:
+      - { tool: dispatch, agent: planner-tdd-soft }
+      - { tool: dispatch, agent: planner-tdd-soft }
+      - { tool: dispatch, agent: planner-tdd-soft }
+      - { tool: dispatch, agent: planner-tdd-soft }
+      - { tool: dispatch, agent: planner-tdd-soft }
+      - { tool: dispatch, agent: planner-tdd-soft }
+      - { tool: dispatch, agent: planner-tdd-soft }
+      - { tool: dispatch, agent: planner-tdd-soft }
+
+assertions:
+  min_concurrency:
+    domains: 8
+
+  invocation_sequence:
+    exact: false
+    steps:
+      - group: domains
+        members:
+          - { tool: dispatch, agent: planner-tdd-soft }
+          - { tool: dispatch, agent: planner-tdd-soft }
+          - { tool: dispatch, agent: planner-tdd-soft }
+          - { tool: dispatch, agent: planner-tdd-soft }
+          - { tool: dispatch, agent: planner-tdd-soft }
+          - { tool: dispatch, agent: planner-tdd-soft }
+          - { tool: dispatch, agent: planner-tdd-soft }
+          - { tool: dispatch, agent: planner-tdd-soft }
+
+  task_messages:
+    - dispatch: { agent: planner-tdd-soft, output_artifact: "Orchestration-{run_id}/Domain-Accounts/Plan.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/SystemDesign.md
+        - Orchestration-{run_id}/Domain-Accounts/Requirements.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Accounts/Plan.md
+      optional_output_artifacts:
+        - Orchestration-{run_id}/Domain-Accounts/Stage-*/Plan.md
+        - Orchestration-{run_id}/Domain-Accounts/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Accounts/Stage-*/PlanProgress.md
+        - Orchestration-{run_id}/Domain-Accounts/Stage-1/PlanProgress.md
+
+    - dispatch: { agent: planner-tdd-soft, output_artifact: "Orchestration-{run_id}/Domain-Catalog/Plan.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/SystemDesign.md
+        - Orchestration-{run_id}/Domain-Catalog/Requirements.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Catalog/Plan.md
+      optional_output_artifacts:
+        - Orchestration-{run_id}/Domain-Catalog/Stage-*/Plan.md
+        - Orchestration-{run_id}/Domain-Catalog/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Catalog/Stage-*/PlanProgress.md
+        - Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md
+
+    - dispatch: { agent: planner-tdd-soft, output_artifact: "Orchestration-{run_id}/Domain-Search/Plan.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/SystemDesign.md
+        - Orchestration-{run_id}/Domain-Search/Requirements.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Search/Plan.md
+      optional_output_artifacts:
+        - Orchestration-{run_id}/Domain-Search/Stage-*/Plan.md
+        - Orchestration-{run_id}/Domain-Search/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Search/Stage-*/PlanProgress.md
+        - Orchestration-{run_id}/Domain-Search/Stage-1/PlanProgress.md
+
+    - dispatch: { agent: planner-tdd-soft, output_artifact: "Orchestration-{run_id}/Domain-Cart/Plan.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/SystemDesign.md
+        - Orchestration-{run_id}/Domain-Cart/Requirements.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Cart/Plan.md
+      optional_output_artifacts:
+        - Orchestration-{run_id}/Domain-Cart/Stage-*/Plan.md
+        - Orchestration-{run_id}/Domain-Cart/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Cart/Stage-*/PlanProgress.md
+        - Orchestration-{run_id}/Domain-Cart/Stage-1/PlanProgress.md
+
+    - dispatch: { agent: planner-tdd-soft, output_artifact: "Orchestration-{run_id}/Domain-Billing/Plan.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/SystemDesign.md
+        - Orchestration-{run_id}/Domain-Billing/Requirements.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Plan.md
+      optional_output_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Stage-*/Plan.md
+        - Orchestration-{run_id}/Domain-Billing/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Billing/Stage-*/PlanProgress.md
+        - Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md
+
+    - dispatch: { agent: planner-tdd-soft, output_artifact: "Orchestration-{run_id}/Domain-Shipping/Plan.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/SystemDesign.md
+        - Orchestration-{run_id}/Domain-Shipping/Requirements.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Shipping/Plan.md
+      optional_output_artifacts:
+        - Orchestration-{run_id}/Domain-Shipping/Stage-*/Plan.md
+        - Orchestration-{run_id}/Domain-Shipping/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Shipping/Stage-*/PlanProgress.md
+        - Orchestration-{run_id}/Domain-Shipping/Stage-1/PlanProgress.md
+
+    - dispatch: { agent: planner-tdd-soft, output_artifact: "Orchestration-{run_id}/Domain-Returns/Plan.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/SystemDesign.md
+        - Orchestration-{run_id}/Domain-Returns/Requirements.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Returns/Plan.md
+      optional_output_artifacts:
+        - Orchestration-{run_id}/Domain-Returns/Stage-*/Plan.md
+        - Orchestration-{run_id}/Domain-Returns/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Returns/Stage-*/PlanProgress.md
+        - Orchestration-{run_id}/Domain-Returns/Stage-1/PlanProgress.md
+
+    - dispatch: { agent: planner-tdd-soft, output_artifact: "Orchestration-{run_id}/Domain-Reviews/Plan.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/SystemDesign.md
+        - Orchestration-{run_id}/Domain-Reviews/Requirements.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Reviews/Plan.md
+      optional_output_artifacts:
+        - Orchestration-{run_id}/Domain-Reviews/Stage-*/Plan.md
+        - Orchestration-{run_id}/Domain-Reviews/Stage-1/Plan.md
+        - Orchestration-{run_id}/Domain-Reviews/Stage-*/PlanProgress.md
+        - Orchestration-{run_id}/Domain-Reviews/Stage-1/PlanProgress.md

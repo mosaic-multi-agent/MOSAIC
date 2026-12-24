@@ -14,15 +14,19 @@ const (
 	ModelNoEvidence ModelValidity = "no_evidence"
 )
 
-// ModelVerdict is the suite-level model verdict derived from the validity of
-// every run.
+// ModelVerdict is the model verdict of a suite or session, derived from all of
+// its runs.
 type ModelVerdict string
 
 const (
 	// ModelVerdictVerified: at least one run exists and every run is verified.
 	ModelVerdictVerified ModelVerdict = "MODEL_VERIFIED"
-	// ModelVerdictUnverified: any run is not verified, or no run exists.
+	// ModelVerdictUnverified: the model of some run is unverified, no run
+	// exists, or a session holds a suite without runs.
 	ModelVerdictUnverified ModelVerdict = "MODEL_UNVERIFIED"
+	// ModelVerdictNoResult: no run is unverified, but at least one did not start
+	// or hit a tool error, so the suite says nothing about the model.
+	ModelVerdictNoResult ModelVerdict = "NO_MODEL_RESULT"
 )
 
 // ReasonModelUnverified is the failure reason of a run whose subject model is

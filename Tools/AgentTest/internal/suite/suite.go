@@ -52,10 +52,12 @@ import (
 // retention decision has been carried out. Run is the single place that value
 // is resolved onto the result.
 //
-// The error return is reserved for a fault that prevented the attempt from
-// starting at all — a setup failure, a spawn-plan failure or a recovered
-// panic. Teardown has still run when it is returned, and eval has not been
-// called: no evidence exists to evaluate.
+// The error return reports a fault of the tool or a subject that could not be
+// started. Teardown has still run when it is returned. An error that is a
+// *domain.SubjectLaunchedError occurred after the subject was launched; eval
+// may then have been called, and the result is what it returned, or zero. Any
+// other error claims no launch, although eval may still have been called for a
+// subject that could not be started.
 type TestRunner interface {
 	Run(ctx context.Context, key domain.RunKey, t preflight.ResolvedTest, eval domain.AttemptEvaluator) (domain.TestResult, error)
 }
@@ -315,6 +317,8 @@ func (s *Suite) Run(ctx context.Context, p preflight.Plan) (report.Result, error
 			NumericID:             final.NumericID,
 			ObservedSubjectModels: final.ObservedSubjectModels,
 			ModelValidity:         final.ModelValidity,
+			ModelValidityDetail:   final.ModelValidityDetail,
+			ModelNoEvidenceReason: final.ModelNoEvidenceReason,
 			Subject: report.SubjectFailure{
 				ExitCode:  final.SubjectResult.ExitCode,
 				Stderr:    final.SubjectResult.Stderr,
@@ -534,22 +538,10 @@ func (s *Suite) runRepetition(ctx context.Context, rt preflight.ResolvedTest, re
 
 		result, err := s.opts.Runner.Run(ctx, key, rt, eval)
 		if err != nil {
-			// Nothing ran: no evidence exists to evaluate, so none is
-			// evaluated. The runner's error is the only evidence there is,
-			// and it must never be discarded in favor of a zero-valued
-			// evidence set reading as a pass. This ends the retry loop for
-			// this attempt — retrying against the same unstarted-run fault
-			// would not help, unlike the state-integrity retry rule, which
-			// only fires when a run actually happened.
-			result = domain.TestResult{
-				Key:     key,
-				Verdict: domain.VerdictFail,
-				Reasons: []domain.FailureReason{domain.ReasonInfrastructure},
-				Conditions: []domain.RunCondition{{
-					Kind:   domain.ConditionRunNotStarted,
-					Detail: err.Error(),
-				}},
-			}
+			// The runner's error must never be discarded in favor of a result
+			// that reads as a pass. It ends the retry loop: a runner error is
+			// not retried, unlike the faults NeedsRetry names.
+			result = recordRunnerError(key, result, err)
 			attempts = append(attempts, result)
 			final = result
 			break
@@ -580,15 +572,7 @@ func (s *Suite) executeWork(ctx context.Context, item workItem, slot *testSlot, 
 				TestName:  slot.rt.Definition.Name,
 				RunNumber: item.rep,
 			}
-			final = domain.TestResult{
-				Key:     key,
-				Verdict: domain.VerdictFail,
-				Reasons: []domain.FailureReason{domain.ReasonInfrastructure},
-				Conditions: []domain.RunCondition{{
-					Kind:   domain.ConditionRunNotStarted,
-					Detail: fmt.Sprintf("runner panicked: %v", r),
-				}},
-			}
+			final = notStartedResult(key, fmt.Sprintf("runner panicked: %v", r))
 			attempts = []domain.TestResult{final}
 		}
 	}()

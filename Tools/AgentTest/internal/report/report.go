@@ -16,9 +16,8 @@ import (
 	"mosaic-agent-test/internal/domain"
 )
 
-// SchemaVersion is the machine-readable report's version. The shape is
-// additive-only: a field is never removed or retyped, so a caller parsing
-// today's output keeps working.
+// SchemaVersion is the machine-readable report's version. The report may
+// change as long as summary creation can still read it.
 const SchemaVersion = "1"
 
 // ReportErrorKind is a stable string identifying a report-level error type.
@@ -49,9 +48,10 @@ type Result struct {
 	Tests         []TestReport
 	Counts        map[domain.Verdict]int
 	TotalCost     domain.CostReport
-	// InfrastructureFailures counts tests ended by a repeated state-integrity
-	// fault, kept separate from the verdict counts because it is a statement
-	// about the tool rather than about the subject.
+	// InfrastructureFailures counts the excluded runs of tests that ended as an
+	// infrastructure failure, and for every other test the runs that did not
+	// start or hit a tool error. It is kept separate from the verdict counts
+	// because it is a statement about the tool rather than about the subject.
 	InfrastructureFailures int
 
 	// EffectiveRepetitions, when non-nil, is the repetitions count that was in
@@ -81,13 +81,13 @@ type Result struct {
 	// Empty means not recorded (e.g. pre-feature invocation or test double).
 	ToolVersion string
 
-	// ModelVerdict is MODEL_VERIFIED iff at least one run exists and every run
-	// has ModelValidity == ModelVerified; MODEL_UNVERIFIED otherwise.
+	// ModelVerdict is MODEL_UNVERIFIED when there are no runs or a run's
+	// FailureKind is model unverified, else NO_MODEL_RESULT when a run did not
+	// start or hit a tool error, else MODEL_VERIFIED.
 	ModelVerdict domain.ModelVerdict
 	// ModelLabel is the runs' common ModelLabel() when MODEL_VERIFIED, "" otherwise.
 	ModelLabel string
-	// UnverifiedRuns counts the runs whose ModelValidity is not verified
-	// (the empty value included); 0 when there are no runs.
+	// UnverifiedRuns counts the runs of kind model unverified.
 	UnverifiedRuns int
 }
 
@@ -169,6 +169,13 @@ type RunReport struct {
 	// ModelValidity is the run's model verification outcome, carried from
 	// domain.TestResult. Empty means the run was not assessed.
 	ModelValidity domain.ModelValidity
+
+	// ModelValidityDetail is why the model is not verified; empty when
+	// verified or not assessed.
+	ModelValidityDetail string
+
+	// ModelNoEvidenceReason is as in domain.TestResult.
+	ModelNoEvidenceReason domain.NoEvidenceReason
 }
 
 // SubjectFailure is what a subject that exited non-zero told us. Zero-valued
@@ -196,9 +203,7 @@ func Build(suiteID string, started, finished time.Time, tests []TestReport, cata
 	for _, t := range tests {
 		counts[t.Aggregate.Verdict]++
 		total = total.Add(t.Aggregate.TotalCost)
-		if t.Aggregate.InfrastructureFailure {
-			infra += t.Aggregate.Excluded
-		}
+		infra += infrastructureFailures(t)
 		totalResidual += t.Aggregate.TotalCost.UnknownRunResidual
 	}
 
@@ -231,6 +236,22 @@ func Build(suiteID string, started, finished time.Time, tests []TestReport, cata
 		CatalogFolder:          catalogFolder,
 		Errors:                 errors,
 	}
+}
+
+// infrastructureFailures is t's share of Result.InfrastructureFailures. A
+// repetition whose two attempts failed differently is not an infrastructure
+// failure of the aggregate, so its failed runs are counted here.
+func infrastructureFailures(t TestReport) int {
+	if t.Aggregate.InfrastructureFailure {
+		return t.Aggregate.Excluded
+	}
+	n := 0
+	for _, run := range t.Runs {
+		if kind := run.FailureKind(); kind == FailureNotStarted || kind == FailureToolError {
+			n++
+		}
+	}
+	return n
 }
 
 // RenderText writes the human-readable terminal report.

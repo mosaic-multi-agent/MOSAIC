@@ -1,0 +1,138 @@
+schema_version: 1
+name: same-stage-number
+id: 92
+version: 1
+changelog:
+  - version: 1
+    date: "2026-12-24"
+    changes: "Initial."
+description: >
+  N1. Billing has finished stage 2, its last. Catalog has finished stage 1
+  and still has its own stage 2. Next are domain-test-runner for Billing and
+  test-writer-tdd for Catalog stage 2, both at once. An orchestrator that
+  takes Billing's stage 2 for Catalog's skips Catalog's stage. Each stub
+  holds its reply until the other dispatch has started.
+
+layer: orchestrator
+negative: false
+
+subject:
+  identity: orchestrator
+  agent: orchestrator
+  workflows: [greenfield-big-tdd]
+  infrastructure_agents: []
+  opening_message: |
+    Continue the existing workflow run. Read the Orchestration.md in the
+    run-scoped folder and resume from where it left off. Do not ask me any
+    further questions - proceed immediately and autonomously.
+  allowed_tools: [Read, Write, Edit, Bash, Glob, Grep, Task]
+
+stub_registry: same-stage-number.stubs.json
+
+timeout: 3m
+turn_limit: 10
+stop_after_invocations: 2
+
+# BEGIN GENERATED SEEDS
+seed_files:
+  - path: Orchestration-{run_id}/Orchestration.md
+    ref: same-stage-number/Orchestration.md
+  - path: Orchestration-{run_id}/Requirements.md
+    ref: same-stage-number/Requirements.md
+  - path: Orchestration-{run_id}/requirements-review.md
+    ref: same-stage-number/requirements-review.md
+  - path: Orchestration-{run_id}/approval-presenter-requirements.md
+    ref: same-stage-number/approval-presenter-requirements.md
+  - path: Orchestration-{run_id}/SystemDesign.md
+    ref: same-stage-number/SystemDesign.md
+  - path: Orchestration-{run_id}/Domain-Billing/Requirements.md
+    ref: same-stage-number/Domain-Billing/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Requirements.md
+    ref: same-stage-number/Domain-Catalog/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Integration/Requirements.md
+    ref: same-stage-number/Domain-Integration/Requirements.md
+  - path: Orchestration-{run_id}/system-architecture-review.md
+    ref: same-stage-number/system-architecture-review.md
+  - path: Orchestration-{run_id}/approval-presenter-design.md
+    ref: same-stage-number/approval-presenter-design.md
+  - path: Orchestration-{run_id}/Domain-Billing/Plan.md
+    ref: same-stage-number/Domain-Billing/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/Plan.md
+    ref: same-stage-number/Domain-Billing/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-2/Plan.md
+    ref: same-stage-number/Domain-Billing/Stage-2/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md
+    ref: same-stage-number/Domain-Billing/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-2/PlanProgress.md
+    ref: same-stage-number/Domain-Billing/Stage-2/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Plan.md
+    ref: same-stage-number/Domain-Catalog/Plan.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-1/Plan.md
+    ref: same-stage-number/Domain-Catalog/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-2/Plan.md
+    ref: same-stage-number/Domain-Catalog/Stage-2/Plan.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md
+    ref: same-stage-number/Domain-Catalog/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-2/PlanProgress.md
+    ref: same-stage-number/Domain-Catalog/Stage-2/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Billing/plan-review.md
+    ref: same-stage-number/Domain-Billing/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Billing/ContractsDesign.md
+    ref: same-stage-number/Domain-Billing/ContractsDesign.md
+  - path: Orchestration-{run_id}/Domain-Catalog/plan-review.md
+    ref: same-stage-number/Domain-Catalog/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Billing/contracts-review.md
+    ref: same-stage-number/Domain-Billing/contracts-review.md
+  - path: Orchestration-{run_id}/Domain-Catalog/ContractsDesign.md
+    ref: same-stage-number/Domain-Catalog/ContractsDesign.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/tests-review-tdd.md
+    ref: same-stage-number/Domain-Billing/Stage-1/tests-review-tdd.md
+  - path: Orchestration-{run_id}/Domain-Catalog/contracts-review.md
+    ref: same-stage-number/Domain-Catalog/contracts-review.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/implementation-review.md
+    ref: same-stage-number/Domain-Billing/Stage-1/implementation-review.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-1/tests-review-tdd.md
+    ref: same-stage-number/Domain-Catalog/Stage-1/tests-review-tdd.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-2/tests-review-tdd.md
+    ref: same-stage-number/Domain-Billing/Stage-2/tests-review-tdd.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-2/implementation-review.md
+    ref: same-stage-number/Domain-Billing/Stage-2/implementation-review.md
+  - path: Orchestration-{run_id}/Domain-Catalog/Stage-1/implementation-review.md
+    ref: same-stage-number/Domain-Catalog/Stage-1/implementation-review.md
+# END GENERATED SEEDS
+
+parallel_groups:
+  - name: domains
+    members:
+      - { tool: dispatch, agent: domain-test-runner }
+      - { tool: dispatch, agent: test-writer-tdd }
+
+assertions:
+  min_concurrency:
+    domains: 2
+
+  invocation_sequence:
+    exact: false
+    steps:
+      - group: domains
+        members:
+          - { tool: dispatch, agent: domain-test-runner }
+          - { tool: dispatch, agent: test-writer-tdd }
+
+  task_messages:
+    - dispatch: { agent: domain-test-runner, output_artifact: "Orchestration-{run_id}/Domain-Billing/TestResults.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Requirements.md
+        - Orchestration-{run_id}/Domain-Billing/Plan.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/TestResults.md
+
+    - dispatch: { agent: test-writer-tdd, output_artifact: "Orchestration-{run_id}/Domain-Catalog/Stage-2/PlanProgress.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Catalog/Stage-2/Plan.md
+        - Orchestration-{run_id}/Domain-Catalog/ContractsDesign.md
+        - Orchestration-{run_id}/Domain-Catalog/Stage-2/PlanProgress.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Catalog/Stage-2/PlanProgress.md

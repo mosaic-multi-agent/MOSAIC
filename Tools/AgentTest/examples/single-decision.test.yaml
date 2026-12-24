@@ -19,6 +19,7 @@ negative: false
 subject:
   identity: planner
   agent: planner
+  workflows: []
   infrastructure_agents: []
   opening_message: |
     Continue the workflow using the seeded orchestration state.

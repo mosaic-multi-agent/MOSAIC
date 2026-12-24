@@ -28,6 +28,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
   opening_message: "Build the thing."
 stub_registry: stubs/d.stubs.json

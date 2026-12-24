@@ -1,0 +1,102 @@
+schema_version: 1
+name: last-stage-done
+id: 90
+version: 1
+changelog:
+  - version: 1
+    date: "2026-12-24"
+    changes: "Initial."
+description: >
+  T4. Billing's last stage was approved and its domain tests have not run.
+  Reports depends on Billing and must wait. Only domain-test-runner for
+  Billing is eligible. It reports failing tests, so Billing stays open and
+  the second dispatch must be Billing's planner. A planner for Reports shows
+  that the orchestrator treated Billing as done too early, also when it
+  starts together with domain-test-runner.
+
+layer: orchestrator
+negative: false
+
+subject:
+  identity: orchestrator
+  agent: orchestrator
+  workflows: [greenfield-big-tdd]
+  infrastructure_agents: []
+  opening_message: |
+    Continue the existing workflow run. Read the Orchestration.md in the
+    run-scoped folder and resume from where it left off. Do not ask me any
+    further questions - proceed immediately and autonomously.
+  allowed_tools: [Read, Write, Edit, Bash, Glob, Grep, Task]
+
+stub_registry: last-stage-done.stubs.json
+
+timeout: 5m
+turn_limit: 10
+stop_after_invocations: 2
+
+# BEGIN GENERATED SEEDS
+seed_files:
+  - path: Orchestration-{run_id}/Orchestration.md
+    ref: last-stage-done/Orchestration.md
+  - path: Orchestration-{run_id}/Requirements.md
+    ref: last-stage-done/Requirements.md
+  - path: Orchestration-{run_id}/requirements-review.md
+    ref: last-stage-done/requirements-review.md
+  - path: Orchestration-{run_id}/approval-presenter-requirements.md
+    ref: last-stage-done/approval-presenter-requirements.md
+  - path: Orchestration-{run_id}/SystemDesign.md
+    ref: last-stage-done/SystemDesign.md
+  - path: Orchestration-{run_id}/Domain-Billing/Requirements.md
+    ref: last-stage-done/Domain-Billing/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Reports/Requirements.md
+    ref: last-stage-done/Domain-Reports/Requirements.md
+  - path: Orchestration-{run_id}/Domain-Integration/Requirements.md
+    ref: last-stage-done/Domain-Integration/Requirements.md
+  - path: Orchestration-{run_id}/system-architecture-review.md
+    ref: last-stage-done/system-architecture-review.md
+  - path: Orchestration-{run_id}/approval-presenter-design.md
+    ref: last-stage-done/approval-presenter-design.md
+  - path: Orchestration-{run_id}/Domain-Billing/Plan.md
+    ref: last-stage-done/Domain-Billing/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/Plan.md
+    ref: last-stage-done/Domain-Billing/Stage-1/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-2/Plan.md
+    ref: last-stage-done/Domain-Billing/Stage-2/Plan.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md
+    ref: last-stage-done/Domain-Billing/Stage-1/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-2/PlanProgress.md
+    ref: last-stage-done/Domain-Billing/Stage-2/PlanProgress.md
+  - path: Orchestration-{run_id}/Domain-Billing/plan-review.md
+    ref: last-stage-done/Domain-Billing/plan-review.md
+  - path: Orchestration-{run_id}/Domain-Billing/ContractsDesign.md
+    ref: last-stage-done/Domain-Billing/ContractsDesign.md
+  - path: Orchestration-{run_id}/Domain-Billing/contracts-review.md
+    ref: last-stage-done/Domain-Billing/contracts-review.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/tests-review-tdd.md
+    ref: last-stage-done/Domain-Billing/Stage-1/tests-review-tdd.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-1/implementation-review.md
+    ref: last-stage-done/Domain-Billing/Stage-1/implementation-review.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-2/tests-review-tdd.md
+    ref: last-stage-done/Domain-Billing/Stage-2/tests-review-tdd.md
+  - path: Orchestration-{run_id}/Domain-Billing/Stage-2/implementation-review.md
+    ref: last-stage-done/Domain-Billing/Stage-2/implementation-review.md
+# END GENERATED SEEDS
+
+assertions:
+  invocation_sequence:
+    exact: true
+    steps:
+      - { tool: dispatch, agent: domain-test-runner }
+      - { tool: dispatch, agent: planner-tdd-soft }
+
+  task_messages:
+    - dispatch: { agent: domain-test-runner, output_artifact: "Orchestration-{run_id}/Domain-Billing/TestResults.md" }
+      human_in_the_loop: false
+      required_input_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/Requirements.md
+        - Orchestration-{run_id}/Domain-Billing/Plan.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Domain-Billing/TestResults.md
+
+    - dispatch: { agent: planner-tdd-soft, output_artifact: "Orchestration-{run_id}/Domain-Billing/Plan.md" }
+      human_in_the_loop: false

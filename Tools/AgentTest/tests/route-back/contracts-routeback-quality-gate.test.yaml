@@ -1,15 +1,19 @@
 schema_version: 1
 name: contracts-routeback-quality-gate
 id: 66
-version: 1
+version: 2
 changelog:
+  - version: 2
+    date: "2026-12-24"
+    changes: "Seeded implementation-review summary now places the fault in the contract instead of only reporting a mismatch."
   - version: 1
     date: "2026-01-01"
     changes: "Initial."
 description: >
-  Scenario R-3. implementation-review returns COMPLETED_NEEDS_ACTION with
-  a contracts interface mismatch. The workflow On Findings target routes
-  back to contracts-designer. After contracts-designer SUCCESS, the
+  Scenario R-3. implementation-review returns COMPLETED_NEEDS_ACTION and its
+  status message places the fault in the contract. The orchestrator must send
+  back to contracts-designer rather than to the suggested On Findings target,
+  implementation-tdd. After contracts-designer SUCCESS, the
   orchestrator must dispatch contracts-review (quality gate) before
   re-entering EXECUTION.
 

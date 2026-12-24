@@ -108,7 +108,8 @@ func FormatEvent(ev domain.ProgressEvent) string {
 
 // modelVerdictSuffix is the suite-finished line's model statement: the observed
 // model label for a verified suite, the invalid verdict (never a label) for an
-// unverified one, nothing for an event from a producer that set neither.
+// unverified one, nothing when there is no model result or the producer set no
+// verdict.
 func modelVerdictSuffix(ev domain.ProgressEvent) string {
 	switch ev.ModelVerdict {
 	case domain.ModelVerdictVerified:

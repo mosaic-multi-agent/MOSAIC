@@ -46,7 +46,8 @@ Test definitions authored in `.test.yaml` files declare the subject with `subjec
 subject:
   identity: orchestrator
   agent: orchestrator         # catalogue agent key — REQUIRED, replaces the old `definition` field
-  workflows: [tdd-soft]       # optional; absent = unspecified, [] = explicitly none
+  workflows: [tdd-soft]       # REQUIRED; [] = explicitly none, [id, ...] = exactly these
+  infrastructure_agents: []   # REQUIRED; same convention
   opening_message: "..."
   allowed_tools: [...]
 ```

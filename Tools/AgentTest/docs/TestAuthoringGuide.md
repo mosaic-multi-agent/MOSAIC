@@ -169,7 +169,7 @@ assertions:
       - { tool: dispatch, agent: codebase-research }
 ```
 
-Note: The `infrastructure_agents: []` field is **required** — omitting it is a parse error. Use an empty list when the test does not involve infrastructure agents.
+Note: The `workflows` and `infrastructure_agents` fields are both **required** — omitting either (or leaving it `null`) is a parse error. Use an empty list (`[]`) when the test does not involve workflows or infrastructure agents.
 
 Note: The `opening_message` must include the fields the orchestrator requires to begin — task, workflow type, and checkpoints preference. Without these, the orchestrator prompts the user for configuration instead of dispatching.
 
@@ -314,7 +314,7 @@ assertions:
 |-------|----------|------|-------|
 | `identity` | Yes | string | The subject's identity name |
 | `agent` | Yes | string | Catalogue agent key used for deployment |
-| `workflows` | No | list of strings | Workflow IDs to inject. `null`/absent = all, `[]` = none, `["id"]` = exactly these |
+| `workflows` | **Yes** | list of strings | Workflow IDs to inject. `[]` = none, `["id"]` = exactly these. Most tests list a single workflow. **Absent or `null` field is an error** — every test must declare this explicitly |
 | `infrastructure_agents` | **Yes** | list of strings | Infrastructure agent IDs to deploy. `[]` = none (region stays empty), `["id"]` = exactly these. **Absent field is a parse error** — every test must declare this explicitly |
 | `opening_message` | Yes | string | The initial message the subject receives |
 | `allowed_tools` | No | list | Tools the subject may use |
@@ -714,7 +714,7 @@ When using the `--catalog-folder` deployment path (see Design.md §3), all agent
 
 ### When You Need One
 
-You need a stub agent definition when a test workflow references an agent that does not yet have a file in `catalog/Subagents/TestStubs/`. All 11 agents from the `brownfield-tdd` workflow already have stubs. If your test uses a custom workflow with a new agent name, create a stub for it.
+You need a stub agent definition when a test workflow references an agent that does not yet have a file in `catalog/Subagents/TestStubs/`. All agents of the `brownfield-tdd` and `greenfield-big-tdd` workflows already have stubs. If your test uses a custom workflow with a new agent name, create a stub for it.
 
 ### File Format
 
@@ -788,8 +788,19 @@ Each stub agent file carries a numeric ID unique within the `TestStubs/` directo
 | 23 | `orchestration-review-interval-3.md` | `orchestration-review-interval-3` |
 | 24 | `checkpoint-iteration-end-only.md` | `checkpoint-iteration-end-only` |
 | 25 | `checkpoint-stage-end.md` | `checkpoint-stage-end` |
+| 26 | `approval-presenter.md` | `approval-presenter` |
+| 27 | `system-architect.md` | `system-architect` |
+| 28 | `system-architecture-review.md` | `system-architecture-review` |
+| 29 | `ui-designer.md` | `ui-designer` |
+| 30 | `ui-design-review.md` | `ui-design-review` |
+| 31 | `domain-test-runner.md` | `domain-test-runner` |
+| 32 | `ui-review.md` | `ui-review` |
+| 33 | `work-splitter.md` | `work-splitter` |
+| 34 | `part-builder.md` | `part-builder` |
+| 35 | `part-review.md` | `part-review` |
+| 36 | `assembly-check.md` | `assembly-check` |
 
-Infrastructure agent stubs (IDs 16-19) live in the same `TestStubs/` directory — the deploy tool classifies them by frontmatter (`infrastructure`, `triggers`, `on_failure` fields), not by subdirectory. Variant stubs (IDs 20+) are test-specific configurations with different trigger parameters. `checkpoint-stage-end` (ID 25) deliberately declares the retired `STAGE_END` trigger and exists only for the unknown-trigger refusal test (I-8); never use it where a working checkpoint is wanted. See the [Infrastructure Agent Stubs](#infrastructure-agent-stubs) section below.
+Infrastructure agent stubs (IDs 16-19) live in the same `TestStubs/` directory — the deploy tool classifies them by frontmatter (`infrastructure`, `triggers`, `on_failure` fields), not by subdirectory. Variant stubs (IDs 20-25) are test-specific configurations with different trigger parameters. `checkpoint-stage-end` (ID 25) deliberately declares the retired `STAGE_END` trigger and exists only for the unknown-trigger refusal test (I-8); never use it where a working checkpoint is wanted. See the [Infrastructure Agent Stubs](#infrastructure-agent-stubs) section below.
 
 ---
 
@@ -1658,7 +1669,7 @@ The parser validates thoroughly and reports every problem it finds (it does not 
 
 | Code | Meaning | Fix |
 |------|---------|-----|
-| `missing-required-field` | A required field is absent. For test definitions: `name` (display name), `id` (numeric), `version`, or `changelog`. For stub registries: `test_id`. For suites: `id` | Add the missing field |
+| `missing-required-field` | A required field is absent. For test definitions: `name` (display name), `id` (numeric), `version`, `changelog`, `subject.workflows`, or `subject.infrastructure_agents`. For stub registries: `test_id`. For suites: `id` | Add the missing field |
 | `non-positive-id` | The numeric `id` field is zero or negative | Set `id` to a positive integer unique across all test definitions in the repository |
 | `non-positive-version` | The `version` field is zero or negative | Set `version` to a positive integer; new tests start at `1` |
 | `missing-changelog-match` | No `changelog` entry has a `version` that matches the top-level `version` | Add a changelog entry whose `version` field matches the top-level `version` |

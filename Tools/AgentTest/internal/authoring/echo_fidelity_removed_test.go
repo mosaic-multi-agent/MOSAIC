@@ -91,6 +91,7 @@ echo_fidelity: ` + value + `
 subject:
   identity: researcher
   agent: researcher
+  workflows: []
   infrastructure_agents: []
 `)}
 

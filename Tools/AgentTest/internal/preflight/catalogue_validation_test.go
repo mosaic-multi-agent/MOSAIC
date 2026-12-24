@@ -60,6 +60,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: subject.stubs.json
 `
@@ -79,6 +80,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: subject.stubs.json
 stub_agents:
@@ -102,6 +104,7 @@ changelog:
 layer: orchestrator
 subject:
   identity: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: subject.stubs.json
 stub_agents:

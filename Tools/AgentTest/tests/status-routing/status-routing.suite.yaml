@@ -3,7 +3,8 @@ id: status-routing
 description: >
   Status-code-driven routing decisions in brownfield-tdd. Tests that the
   orchestrator correctly interprets each non-SUCCESS status code: route-back
-  on COMPLETED_NEEDS_ACTION, re-dispatch on PARTIALLY_DONE, retry on BLOCKED,
+  on COMPLETED_NEEDS_ACTION, re-dispatch on PARTIALLY_DONE, retry on BLOCKED
+  E501, dispatch of the producing row on BLOCKED E101, escalation on E503,
   re-dispatch with context on NEEDS_CLARIFICATION, and escalate to human on
   CAPABILITY_EXCEEDED.
 defaults:
@@ -15,7 +16,7 @@ tests:
   - path: findings-route-back.test.yaml
   - path: partially-done-redispatch.test.yaml
   - path: creator-fix-rereview.test.yaml
-  - path: blocked-e101-retry.test.yaml
+  - path: blocked-e101-producer-dispatch.test.yaml
   - path: blocked-e501-retry.test.yaml
   - path: needs-clarification-no-advance.test.yaml
   - path: blocked-e503-hitl-retry.test.yaml

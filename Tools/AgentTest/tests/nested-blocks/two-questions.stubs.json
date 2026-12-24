@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "test_id": "two-questions",
+  "on_unmatched": "halt",
+  "stubs": [
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "system-architect",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/SystemDesign.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Answered the open questions in the requirements of the domains that asked. SystemDesign.md is unchanged."
+      },
+      "release_when": {
+        "started": {
+          "agent": "contracts-designer",
+          "output_artifact": "Orchestration-{run_id}/Domain-Catalog/ContractsDesign.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "contracts-designer",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Catalog/ContractsDesign.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Designed the contracts of Catalog."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Catalog/ContractsDesign.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Contracts: Catalog\n\n- `src/Catalog/`, stage 1: Calculate product prices\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "system-architect",
+          "output_artifact": "Orchestration-{run_id}/SystemDesign.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "system-architecture-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/system-architecture-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Answers reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/system-architecture-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# system-architecture-review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "contracts-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Catalog/contracts-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Contracts of Catalog reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Catalog/contracts-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# contracts-review\n\nNo findings.\n"
+          }
+        ]
+      }
+    }
+  ]
+}

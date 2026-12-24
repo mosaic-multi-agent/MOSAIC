@@ -67,6 +67,7 @@ func minimalRequest() domain.RenderAgentRequest {
 		CatalogAgentKey: "orchestrator",
 		HarnessID:       "claude-code",
 		WorkspaceRoot:   "/sandbox",
+		Workflows:       []string{},
 	}
 }
 
@@ -649,31 +650,6 @@ func TestRender_SourcePath_PassedAsSourceFlag(t *testing.T) {
 
 	if !containsFlag(capturedArgs, "--source", "/abs/path/to/agents/codebase-research.md") {
 		t.Errorf("args = %v, want --source <path> when SourcePath is set", capturedArgs)
-	}
-}
-
-// TestRender_WorkflowsNil_WorkflowsFlagAbsentFromArgs asserts the nil/empty
-// distinction at the argument level: nil Workflows means "not specified", so
-// the --workflows flag must be absent entirely. Passing it with an empty value
-// would mean "explicitly none", which is a different rendering.
-func TestRender_WorkflowsNil_WorkflowsFlagAbsentFromArgs(t *testing.T) {
-	var capturedArgs []string
-	req := minimalRequest()
-	req.Workflows = nil // nil = not specified, flag must be absent
-
-	deployer := newDeployer(agentdeploy.Options{
-		Invoke: func(ctx context.Context, path string, args []string) ([]byte, []byte, int, error) {
-			capturedArgs = append([]string(nil), args...)
-			return []byte(successJSON), nil, exitSuccess, nil
-		},
-	})
-
-	_, _ = deployer.Render(context.Background(), req)
-
-	for i, arg := range capturedArgs {
-		if arg == "--workflows" {
-			t.Errorf("args[%d] = --workflows, want the flag to be absent when Workflows is nil (nil = not specified, not explicitly empty)", i)
-		}
 	}
 }
 
@@ -1372,37 +1348,8 @@ func TestDeploy_MosaicRootEmpty_MosaicRootFlagAbsent(t *testing.T) {
 }
 
 // =============================================================================
-// T3.2 — Workflow IDs are never nil/absent on the wire
+// Workflow selection on the wire
 // =============================================================================
-
-// TestDeploy_WorkflowsNil_WorkflowsFlagPresentOnWire asserts the critical
-// non-nil guarantee: when the caller supplies nil Workflows ("not specified"),
-// Deploy must still emit --workflows. Without this guard, a nil selection
-// reaching the tool resolves to an empty list, deploys only the orchestrator,
-// and silently omits every workflow-referenced agent while reporting success.
-func TestDeploy_WorkflowsNil_WorkflowsFlagPresentOnWire(t *testing.T) {
-	var capturedArgs []string
-	req := domain.DeployRequest{
-		HarnessID:     "claude-code",
-		WorkspaceRoot: "/sandbox",
-		Workflows:     nil, // explicitly nil — caller did not specify
-	}
-
-	d := newDeployer(agentdeploy.Options{
-		Invoke: func(ctx context.Context, path string, args []string) ([]byte, []byte, int, error) {
-			capturedArgs = append([]string(nil), args...)
-			return deploySuccessJSON(), nil, exitSuccess, nil
-		},
-	})
-
-	_, _ = d.Deploy(context.Background(), req)
-
-	if flagIndex(capturedArgs, "--workflows") < 0 {
-		t.Errorf("args = %v, want --workflows to be present even when request.Workflows is nil "+
-			"(nil means 'not specified' by the caller, but Deploy must always supply a selection on the wire "+
-			"to prevent a silent empty deployment)", capturedArgs)
-	}
-}
 
 // TestDeploy_WorkflowsNonNilEmpty_WorkflowsFlagPresentAsEmpty asserts that an
 // explicitly-empty workflow set (non-nil but zero-length) reaches the delegate

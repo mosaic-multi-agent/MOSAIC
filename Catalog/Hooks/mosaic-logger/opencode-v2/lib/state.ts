@@ -99,6 +99,8 @@ export interface InstanceState {
   readonly dir: string;
   readonly paths: LogPaths;
   readonly mode: RunnerMode | undefined;
+  /** Native mode: the run named by the environment. Always undefined under the Runner. */
+  readonly nativeRunId: string | undefined;
   adapterVersion: string | undefined;
   readonly sessions: Map<string, Session>;
   readonly dispatches: Map<string, Dispatch>;
@@ -129,11 +131,12 @@ const MAX_REMEMBERED_DISPATCHES = 2000;
 const MAX_REMEMBERED_ITEMS = 5000;
 const MAX_PARENT_DEPTH = 32;
 
-export function createState(dir: string, mode: RunnerMode | undefined): InstanceState {
+export function createState(dir: string, mode: RunnerMode | undefined, nativeRunId?: string): InstanceState {
   return {
     dir,
     paths: new LogPaths(dir),
     mode,
+    nativeRunId: mode === undefined ? nativeRunId : undefined,
     adapterVersion: undefined,
     sessions: new Map(),
     dispatches: new Map(),
@@ -221,9 +224,12 @@ export function hasOpenChild(state: InstanceState, id: string): boolean {
   return false;
 }
 
-/** Run folder of a root session: its binding, else the Runner's run, else unknown-run. */
+/**
+ * Run folder of a root session: its dispatch binding, else the Runner's run, else
+ * the native run from the environment, else unknown-run.
+ */
 export function runOfRoot(state: InstanceState, session: Session | undefined): string {
-  return session?.bound ?? state.mode?.runId ?? UNKNOWN_RUN;
+  return session?.bound ?? state.mode?.runId ?? state.nativeRunId ?? UNKNOWN_RUN;
 }
 
 /** Remember a dispatch, forgetting the oldest ones beyond a bound. */

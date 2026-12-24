@@ -3,6 +3,7 @@
  * manifest (<workspace root>/.mosaic/manifest.yaml) without a YAML parser.
  */
 
+import * as nodeFs from "node:fs";
 import * as nodeFsPromises from "node:fs/promises";
 import * as nodePath from "node:path";
 
@@ -68,6 +69,22 @@ export function parseAdapterVersion(content: string): string | undefined {
   return value;
 }
 
+function manifestPath(workspaceRoot: string): string {
+  return nodePath.join(workspaceRoot, ".mosaic", "manifest.yaml");
+}
+
+/**
+ * Synchronous form for a record that must carry the version and cannot wait.
+ * Never throws; not for use during setup.
+ */
+export function readManifestAdapterVersionSync(workspaceRoot: string): string | undefined {
+  try {
+    return parseAdapterVersion(nodeFs.readFileSync(manifestPath(workspaceRoot), "utf-8"));
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Read the adapter version from the workspace manifest. Resolves undefined when
  * the manifest is unreadable, the entry is missing or ambiguous, or the version
@@ -76,8 +93,7 @@ export function parseAdapterVersion(content: string): string | undefined {
  */
 export async function readManifestAdapterVersion(workspaceRoot: string): Promise<string | undefined> {
   try {
-    const manifestPath = nodePath.join(workspaceRoot, ".mosaic", "manifest.yaml");
-    return parseAdapterVersion(await nodeFsPromises.readFile(manifestPath, "utf-8"));
+    return parseAdapterVersion(await nodeFsPromises.readFile(manifestPath(workspaceRoot), "utf-8"));
   } catch {
     return undefined;
   }

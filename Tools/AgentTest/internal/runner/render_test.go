@@ -141,6 +141,8 @@ func TestSetup_PassesSubjectWorkflowsThroughToDeployPort(t *testing.T) {
 		if len(deployCalls) == 0 {
 			t.Fatal("Deploy.Deploy was never called for the catalogue-path subject")
 		}
+		// The runner passes a missing selection on unchanged; the deploy port
+		// is what refuses it.
 		if deployCalls[0].Workflows != nil {
 			t.Errorf("Deploy.Deploy: Workflows = %v, want nil (unspecified, not empty)",
 				deployCalls[0].Workflows)

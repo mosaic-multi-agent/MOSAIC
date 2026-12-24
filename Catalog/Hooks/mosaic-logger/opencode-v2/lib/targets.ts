@@ -3,7 +3,8 @@
  *
  * A child session writes into its invocation's stream. A root writes into the
  * orchestrator stream of its run: the run a dispatch bound it to, else the
- * Runner's run, else unknown-run. Under the Runner the primary session in the
+ * Runner's run, else the native run from MOSAIC_RUN_ID, else unknown-run.
+ * Under the Runner the primary session in the
  * subagent role is itself an invocation, so its records go to an invocation
  * stream; a root that is not the primary has no target and writes nothing.
  */

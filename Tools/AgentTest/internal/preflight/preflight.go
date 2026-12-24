@@ -770,7 +770,9 @@ func checkDeploymentDeclarations(report *authoring.Report, defPath, defDir strin
 		return
 
 	case domain.ProvisioningCatalog:
-		if in.Deploy == nil {
+		// A subject without a workflow selection is already reported by the
+		// parser and is never sent to the deployment tool.
+		if in.Deploy == nil || def.Subject.Workflows == nil {
 			return
 		}
 		// Validate the catalogue agent key and workflow ids via Render first.
@@ -800,7 +802,7 @@ func checkDeploymentDeclarations(report *authoring.Report, defPath, defDir strin
 				Pointer:  "subject.agent",
 				Message:  "subject declares no catalogue agent key; use subject.agent to name the agent to render",
 			})
-		} else if in.Deploy != nil {
+		} else if in.Deploy != nil && def.Subject.Workflows != nil {
 			// Dry-run the subject to validate the catalogue agent and workflow ids.
 			checkSubjectRender(report, defPath, def, in)
 		}

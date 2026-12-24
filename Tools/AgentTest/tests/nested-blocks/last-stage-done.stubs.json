@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "test_id": "last-stage-done",
+  "on_unmatched": "halt",
+  "stubs": [
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "domain-test-runner",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Billing/TestResults.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "COMPLETED_NEEDS_ACTION",
+        "status_message": "2 of 14 tests in the test scope of Billing fail: an invoice is not found by its order number."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Billing/TestResults.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Test Results\n\n2 of 14 tests fail. An invoice is not found by its order number.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd-soft",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Domain-Billing/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Added stage 3 to the plan of Billing to fix the failing tests."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Domain-Billing/Plan.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Plan: Billing\n\n## Overview\n\nInvoices for orders.\n\n## Stages\n\n| Stage | Name | Goal | Depends On | HITL | Approach |\n| --- | --- | --- | --- | --- | --- |\n| 1 | Invoices | Create invoices for orders | - | FALSE | TDD |\n| 2 | Invoice lookup | Find an invoice by order number | 1 | FALSE | TDD |\n| 3 | Lookup fix | Correct the lookup by order number | 2 | FALSE | TDD |\n"
+          },
+          {
+            "path": "Orchestration-{run_id}/Domain-Billing/Stage-3/Plan.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Stage 3: Lookup fix\n\n## Goal\n\nCorrect the lookup by order number\n\n## Tasks\n\n- T3.1: Write the tests\n- I3.1: Write the code\n"
+          },
+          {
+            "path": "Orchestration-{run_id}/Domain-Billing/Stage-3/PlanProgress.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Stage 3 Progress: Lookup fix\n\n## Tasks\n\n- [ ] T3.1: Write the tests\n- [ ] I3.1: Write the code\n"
+          }
+        ]
+      }
+    }
+  ]
+}

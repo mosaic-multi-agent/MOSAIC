@@ -10,9 +10,9 @@ import (
 )
 
 // The wire* types are the versioned, stable machine-readable shape.
-// SchemaVersion identifies it; the shape is additive-only from here on.
-// They exist separately from Result so a field can be added to the wire
-// format without disturbing the domain-facing model, and so every slice
+// SchemaVersion identifies it; the shape may change as long as summary
+// creation can still read it. They exist separately from Result so the wire
+// format can change without disturbing the domain-facing model, and so every slice
 // renders as "[]" rather than "null" when empty — a caller parsing this
 // output never has to distinguish an omitted collection from an empty one.
 
@@ -27,7 +27,7 @@ type wireResult struct {
 	InfrastructureFailures int              `json:"infrastructure_failures"`
 
 	// ModelVerdict, ModelLabel and UnverifiedRuns are the suite-level model
-	// verdict. Additive-only. ModelLabel is empty unless the verdict is
+	// verdict (see Result). ModelLabel is empty unless the verdict is
 	// MODEL_VERIFIED.
 	ModelVerdict   string `json:"model_verdict"`
 	ModelLabel     string `json:"model_label"`

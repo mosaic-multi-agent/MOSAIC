@@ -114,6 +114,7 @@ harness: claude-code
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 `),
@@ -147,6 +148,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 `),

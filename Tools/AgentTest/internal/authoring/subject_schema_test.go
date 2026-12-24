@@ -3,8 +3,8 @@ package authoring_test
 // Tests for the Stage 5 declaration-schema changes:
 //   - A harness-neutral subject declaration (subject.agent) parses into
 //     SubjectUnderTest.CatalogAgentKey.
-//   - An optional workflow set (subject.workflows) parses into
-//     SubjectUnderTest.Workflows with the nil/empty distinction preserved.
+//   - The workflow set (subject.workflows) parses into
+//     SubjectUnderTest.Workflows, including an explicitly empty set.
 //   - Stub collaborator definitions (stub_agents) parse into
 //     TestDefinition.StubAgents.
 //   - The previous harness-specific subject.definition key is rejected with
@@ -41,6 +41,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
   opening_message: "Build the thing."
 stub_registry: stubs/d.stubs.json
@@ -133,39 +134,6 @@ stub_registry: stubs/d.stubs.json
 	}
 }
 
-// TestParseTestDefinition_SubjectWorkflowsAbsent_IsNil verifies that when
-// subject.workflows is absent from the declaration, SubjectUnderTest.Workflows
-// is nil — "not specified" — distinct from a non-nil empty slice meaning
-// "explicitly none".
-func TestParseTestDefinition_SubjectWorkflowsAbsent_IsNil(t *testing.T) {
-	src := authoring.Source{
-		Path: "d.test.yaml",
-		Data: []byte(`
-schema_version: 1
-name: d
-id: 1
-version: 1
-changelog:
-  - version: 1
-    date: "2026-01-01"
-    changes: "Initial."
-layer: orchestrator
-subject:
-  identity: orchestrator
-  agent: orchestrator
-  infrastructure_agents: []
-stub_registry: stubs/d.stubs.json
-`),
-	}
-
-	def, _ := authoring.ParseTestDefinition(src)
-
-	if def.Subject.Workflows != nil {
-		t.Errorf("Subject.Workflows = %v, want nil when workflows is absent from the declaration; absent means unspecified, which is distinct from explicitly-empty",
-			def.Subject.Workflows)
-	}
-}
-
 // TestParseTestDefinition_SubjectWorkflowsExplicitlyEmpty_IsNonNilSlice
 // verifies that workflows: [] yields a non-nil empty slice — "explicitly
 // none" — distinct from a nil meaning "not specified". This distinction
@@ -224,6 +192,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 stub_agents:
@@ -285,6 +254,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 stub_agents:
@@ -336,6 +306,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 `),
@@ -370,6 +341,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   definition: .claude/agents/orchestrator.md
+  workflows: []
 stub_registry: stubs/d.stubs.json
 `),
 	}
@@ -407,6 +379,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   definition: .claude/agents/orchestrator.md
+  workflows: []
 stub_registry: stubs/d.stubs.json
 `),
 	}
@@ -452,6 +425,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: [id-a, id-b]
 stub_registry: stubs/d.stubs.json
 `),
@@ -492,6 +466,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 `),
@@ -509,10 +484,9 @@ stub_registry: stubs/d.stubs.json
 
 // TestParseTestDefinition_SubjectInfrastructureAgentsAbsent_ProducesMissingRequiredFieldDiagnostic
 // verifies that a test definition omitting infrastructure_agents entirely
-// produces a diagnostic with code "missing-required-field". Unlike
-// subject.workflows (where absence is legal and means "not specified"),
-// infrastructure_agents must always be explicitly declared so every test
-// controls what the sandbox contains.
+// produces a diagnostic with code "missing-required-field". Like
+// subject.workflows, infrastructure_agents must always be explicitly declared
+// so every test controls what the sandbox contains.
 func TestParseTestDefinition_SubjectInfrastructureAgentsAbsent_ProducesMissingRequiredFieldDiagnostic(t *testing.T) {
 	src := authoring.Source{
 		Path: "d.test.yaml",
@@ -529,6 +503,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
 stub_registry: stubs/d.stubs.json
 `),
 	}
@@ -567,6 +542,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: stubs/d.stubs.json
 `),
@@ -602,6 +578,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   definition: .claude/agents/orchestrator.md
+  workflows: []
 stub_registry: stubs/d.stubs.json
 `),
 	}

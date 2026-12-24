@@ -70,6 +70,9 @@ func applyModelValidity(result domain.TestResult, ev domain.RunEvidence) domain.
 	validity, detail := SubjectModelValidity(ev.SubjectModel, ev.ObservedSubjectModels)
 	result.ModelValidity = validity
 	result.ModelValidityDetail = detail
+	if validity == domain.ModelNoEvidence {
+		result.ModelNoEvidenceReason = ev.ObservedSubjectModels.NoEvidence
+	}
 	if validity != domain.ModelVerified {
 		result.Reasons = append(result.Reasons, domain.ReasonModelUnverified)
 		if result.Verdict == domain.VerdictPass {

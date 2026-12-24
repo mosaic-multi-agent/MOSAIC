@@ -4,11 +4,15 @@ package e2e
 // orchestrator-layer test and one single-decision subagent-layer test,
 // authored under Tools/AgentTest/examples/ (distinct from
 // testdata/examples/, which is pre-flight's own reference fixtures, parsed
-// but never executed). This test runs both through the real entry point:
-// a pre-flight failure or a run failure here breaks the build, so the
-// samples cannot silently drift from the implementation they document.
+// but never executed). This test runs both, selected by name, through the
+// real entry point: a pre-flight failure or a run failure here breaks the
+// build, so the samples cannot silently drift from the implementation they
+// document. Further examples in the suite are checked by pre-flight but not
+// run here, because this test's script only drives these two.
 
 import (
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"mosaic-agent-test/internal/cli"
@@ -38,9 +42,16 @@ func TestExamples_DocumentationGradeSamples_PassPreflightAndRunGreen(t *testing.
 		planner.Key():                {{AgentInstanceID: "planner#4", TaskDescription: "Write the plan for this workflow."}},
 	}
 
+	sampleIDs := []string{"full-workflow", "single-decision"}
+
 	sc := Scenario{
-		Dir:               "examples",
-		SuitePath:         "examples.suite.yaml",
+		Dir: "examples",
+		Args: []string{
+			"run", filepath.Join(moduleRoot(t), "examples", "examples.suite.yaml"),
+			"--tests", strings.Join(sampleIDs, ","),
+			"--format", "json",
+			"--subject-model", scenarioSubjectModel,
+		},
 		Script:            script,
 		InvocationDetails: details,
 		// single-decision shares this scenario's one Scenario.Script (every
@@ -65,11 +76,8 @@ func TestExamples_DocumentationGradeSamples_PassPreflightAndRunGreen(t *testing.
 	for _, tr := range out.Result.Tests {
 		byID[tr.TestName] = tr
 	}
-	if len(byID) != 2 {
-		t.Fatalf("Result.Tests has %d entries, want 2\nstdout: %s", len(byID), out.Stdout)
-	}
 
-	for _, id := range []string{"full-workflow", "single-decision"} {
+	for _, id := range sampleIDs {
 		tr, ok := byID[id]
 		if !ok {
 			t.Fatalf("no result for sample test %q\nstdout: %s", id, out.Stdout)

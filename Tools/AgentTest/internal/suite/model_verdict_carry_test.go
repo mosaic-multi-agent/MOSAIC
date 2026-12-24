@@ -74,15 +74,20 @@ func TestSuite_ObservedModelAndValidityCarriedToRunReport(t *testing.T) {
 	}
 }
 
+// A runner error says nothing about the model: the suite-finished event must
+// not claim an unverified one.
 func TestSuite_RunnerErrorRunIsNotAssessed(t *testing.T) {
-	result, _ := runOneTest(t, scriptedOutcome{err: errors.New("provisioning failed")})
+	result, events := runOneTest(t, scriptedOutcome{err: errors.New("provisioning failed")})
 
 	run := result.Tests[0].Runs[0]
 	if run.ModelValidity != "" {
 		t.Errorf("RunReport.ModelValidity = %q, want empty (not assessed) for a repetition whose runner returned an error", run.ModelValidity)
 	}
-	if result.ModelVerdict != domain.ModelVerdictUnverified || result.UnverifiedRuns != 1 {
-		t.Errorf("ModelVerdict = %q, UnverifiedRuns = %d, want MODEL_UNVERIFIED and 1: a run that was not assessed is not verified", result.ModelVerdict, result.UnverifiedRuns)
+	if result.ModelVerdict != domain.ModelVerdictNoResult || result.UnverifiedRuns != 0 {
+		t.Errorf("ModelVerdict = %q, UnverifiedRuns = %d, want NO_MODEL_RESULT and 0 for a run that did not start", result.ModelVerdict, result.UnverifiedRuns)
+	}
+	if got := suiteFinishedEvent(t, events).ModelVerdict; got != domain.ModelVerdictNoResult {
+		t.Errorf("ProgressSuiteFinished verdict = %q, want %q", got, domain.ModelVerdictNoResult)
 	}
 }
 

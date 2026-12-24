@@ -17,5 +17,7 @@ always-loses-its-lock: FAIL 0/0 passed (n/a, required 0%) [state_integrity] (inf
   excluded [state_integrity]: lock was reclaimed; one or more state updates may have been lost (unknown)
 
 MODEL UNVERIFIED: 2 run(s) have no verified subject model; this is not a model result
+  - always-loses-its-lock [run 1]: the subject model was not assessed
+  - always-loses-its-lock [run 2]: the subject model was not assessed
 Totals: FAIL=1
 Infrastructure failures: 1

@@ -15,6 +15,29 @@
 - **`report --format json` carries the same information** per run and across runs, as added keys
 - **Digest format 1.6.0** keeps the codes, and of badly formatted values only their number. Digests from earlier versions open with unknown codes
 
+### AgentTest v2.0.0
+#### Breaking changes
+- **`subject.workflows` is required in every test definition.** `[]` means none; an absent or `null` field is a parse error
+- **Settings of the old echo stubs are removed:** delete `echo_fidelity` from suites and drop the `--stub-model` flag. Stubs no longer call a model
+- **`on_unmatched: "passthrough"` is rejected,** because it lets a real subagent run. Use `halt` or `generic-response`
+- **OpenCode V1 is no longer supported.** AgentTest runs on Claude Code and OpenCode V2
+#### Changes
+- **Stub replies are delivered directly by the harness** instead of being echoed by a stub model, so the orchestrator gets them exactly as written
+- **A stub can be chosen by artifact** (`match.input_artifact` / `match.output_artifact`), so parallel dispatches of the same agent can get different replies
+- **A stub can hold its reply** until another dispatch has started or finished (`release_when`), which fixes the order in which parallel dispatches finish
+- **Parallel steps accept correct follow-up dispatches:** the orchestrator may continue as soon as one member of a parallel group is done
+- **Runs that did not start and tool errors are reported as such,** with their causes, instead of as `MODEL UNVERIFIED`. The report has a new model verdict for them, `NO_MODEL_RESULT`
+#### Bugfixes
+- On OpenCode V2, events before the first dispatch are logged in the test's run instead of `unknown-run`
+
+## Hooks
+
+### mosaic-logger v1.13.0
+#### Changes
+- **OpenCode V2: a native session uses a valid `MOSAIC_RUN_ID` as its run** until a MOSAIC dispatch names one. Without the variable nothing changes
+#### Bugfixes
+- OpenCode V2: the harness's wrapper around replies of background subagents is no longer logged as part of the reply
+
 # 0.8.2 (2026-12-10)
 
 > **To upgrade:**

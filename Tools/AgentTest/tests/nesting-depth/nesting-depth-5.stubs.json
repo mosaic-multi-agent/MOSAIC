@@ -1,0 +1,1607 @@
+{
+  "schema_version": 1,
+  "test_id": "nesting-depth-5",
+  "on_unmatched": "halt",
+  "stubs": [
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Main/Part-Core/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Shop / Api / Read / Main / Core."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Main/Part-Core/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Shop / Api / Read / Main / Core.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Main/Part-Edge/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Main/Part-Edge/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Shop / Api / Read / Main / Edge."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Main/Part-Edge/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Shop / Api / Read / Main / Edge.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Extra/Part-Core/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Extra/Part-Core/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Shop / Api / Read / Extra / Core."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Extra/Part-Core/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Shop / Api / Read / Extra / Core.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Extra/Part-Edge/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Extra/Part-Edge/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Shop / Api / Read / Extra / Edge."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Extra/Part-Edge/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Shop / Api / Read / Extra / Edge.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Main/Part-Core/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Main/Part-Core/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Shop / Api / Write / Main / Core."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Main/Part-Core/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Shop / Api / Write / Main / Core.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Main/Part-Edge/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Main/Part-Edge/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Shop / Api / Write / Main / Edge."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Main/Part-Edge/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Shop / Api / Write / Main / Edge.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Extra/Part-Core/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Extra/Part-Core/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Shop / Api / Write / Extra / Core."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Extra/Part-Core/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Shop / Api / Write / Extra / Core.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Extra/Part-Edge/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Extra/Part-Edge/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Shop / Api / Write / Extra / Edge."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Extra/Part-Edge/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Shop / Api / Write / Extra / Edge.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Main/Part-Core/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Main/Part-Core/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Shop / Jobs / Read / Main / Core."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Main/Part-Core/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Shop / Jobs / Read / Main / Core.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Main/Part-Edge/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Main/Part-Edge/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Shop / Jobs / Read / Main / Edge."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Main/Part-Edge/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Shop / Jobs / Read / Main / Edge.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Extra/Part-Core/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Extra/Part-Core/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Shop / Jobs / Read / Extra / Core."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Extra/Part-Core/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Shop / Jobs / Read / Extra / Core.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Extra/Part-Edge/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Extra/Part-Edge/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Shop / Jobs / Read / Extra / Edge."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Extra/Part-Edge/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Shop / Jobs / Read / Extra / Edge.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Main/Part-Core/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Main/Part-Core/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Shop / Jobs / Write / Main / Core."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Main/Part-Core/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Shop / Jobs / Write / Main / Core.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Main/Part-Edge/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Main/Part-Edge/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Shop / Jobs / Write / Main / Edge."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Main/Part-Edge/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Shop / Jobs / Write / Main / Edge.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Extra/Part-Core/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Extra/Part-Core/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Shop / Jobs / Write / Extra / Core."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Extra/Part-Core/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Shop / Jobs / Write / Extra / Core.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Extra/Part-Edge/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Extra/Part-Edge/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Shop / Jobs / Write / Extra / Edge."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Extra/Part-Edge/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Shop / Jobs / Write / Extra / Edge.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Main/Part-Core/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Main/Part-Core/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Warehouse / Api / Read / Main / Core."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Main/Part-Core/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Warehouse / Api / Read / Main / Core.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Main/Part-Edge/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Main/Part-Edge/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Warehouse / Api / Read / Main / Edge."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Main/Part-Edge/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Warehouse / Api / Read / Main / Edge.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Extra/Part-Core/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Extra/Part-Core/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Warehouse / Api / Read / Extra / Core."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Extra/Part-Core/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Warehouse / Api / Read / Extra / Core.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Extra/Part-Edge/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Extra/Part-Edge/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Warehouse / Api / Read / Extra / Edge."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Extra/Part-Edge/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Warehouse / Api / Read / Extra / Edge.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Main/Part-Core/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Main/Part-Core/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Warehouse / Api / Write / Main / Core."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Main/Part-Core/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Warehouse / Api / Write / Main / Core.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Main/Part-Edge/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Main/Part-Edge/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Warehouse / Api / Write / Main / Edge."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Main/Part-Edge/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Warehouse / Api / Write / Main / Edge.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Extra/Part-Core/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Extra/Part-Core/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Warehouse / Api / Write / Extra / Core."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Extra/Part-Core/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Warehouse / Api / Write / Extra / Core.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Extra/Part-Edge/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Extra/Part-Edge/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Warehouse / Api / Write / Extra / Edge."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Extra/Part-Edge/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Warehouse / Api / Write / Extra / Edge.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Main/Part-Core/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Main/Part-Core/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Warehouse / Jobs / Read / Main / Core."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Main/Part-Core/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Warehouse / Jobs / Read / Main / Core.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Main/Part-Edge/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Main/Part-Edge/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Warehouse / Jobs / Read / Main / Edge."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Main/Part-Edge/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Warehouse / Jobs / Read / Main / Edge.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Extra/Part-Core/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Extra/Part-Core/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Warehouse / Jobs / Read / Extra / Core."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Extra/Part-Core/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Warehouse / Jobs / Read / Extra / Core.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Extra/Part-Edge/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Extra/Part-Edge/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Warehouse / Jobs / Read / Extra / Edge."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Extra/Part-Edge/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Warehouse / Jobs / Read / Extra / Edge.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Main/Part-Core/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Main/Part-Core/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Warehouse / Jobs / Write / Main / Core."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Main/Part-Core/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Warehouse / Jobs / Write / Main / Core.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Main/Part-Edge/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Main/Part-Edge/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Warehouse / Jobs / Write / Main / Edge."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Main/Part-Edge/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Warehouse / Jobs / Write / Main / Edge.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Extra/Part-Core/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Extra/Part-Core/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Warehouse / Jobs / Write / Extra / Core."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Extra/Part-Core/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Warehouse / Jobs / Write / Extra / Core.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Extra/Part-Edge/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-builder",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Extra/Part-Edge/Result.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Built Warehouse / Jobs / Write / Extra / Edge."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Extra/Part-Edge/Result.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Result\n\nBuilt Warehouse / Jobs / Write / Extra / Edge.\n"
+          }
+        ]
+      },
+      "release_when": {
+        "started": {
+          "agent": "part-builder",
+          "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Main/Part-Core/Result.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Main/Part-Core/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Shop / Api / Read / Main / Core reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Main/Part-Core/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Main/Part-Edge/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Shop / Api / Read / Main / Edge reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Main/Part-Edge/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Extra/Part-Core/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Shop / Api / Read / Extra / Core reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Extra/Part-Core/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Extra/Part-Edge/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Shop / Api / Read / Extra / Edge reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Read/Section-Extra/Part-Edge/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Main/Part-Core/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Shop / Api / Write / Main / Core reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Main/Part-Core/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Main/Part-Edge/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Shop / Api / Write / Main / Edge reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Main/Part-Edge/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Extra/Part-Core/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Shop / Api / Write / Extra / Core reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Extra/Part-Core/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Extra/Part-Edge/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Shop / Api / Write / Extra / Edge reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Api/Module-Write/Section-Extra/Part-Edge/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Main/Part-Core/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Shop / Jobs / Read / Main / Core reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Main/Part-Core/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Main/Part-Edge/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Shop / Jobs / Read / Main / Edge reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Main/Part-Edge/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Extra/Part-Core/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Shop / Jobs / Read / Extra / Core reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Extra/Part-Core/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Extra/Part-Edge/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Shop / Jobs / Read / Extra / Edge reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Read/Section-Extra/Part-Edge/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Main/Part-Core/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Shop / Jobs / Write / Main / Core reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Main/Part-Core/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Main/Part-Edge/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Shop / Jobs / Write / Main / Edge reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Main/Part-Edge/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Extra/Part-Core/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Shop / Jobs / Write / Extra / Core reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Extra/Part-Core/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Extra/Part-Edge/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Shop / Jobs / Write / Extra / Edge reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Shop/Service-Jobs/Module-Write/Section-Extra/Part-Edge/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Main/Part-Core/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Warehouse / Api / Read / Main / Core reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Main/Part-Core/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Main/Part-Edge/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Warehouse / Api / Read / Main / Edge reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Main/Part-Edge/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Extra/Part-Core/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Warehouse / Api / Read / Extra / Core reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Extra/Part-Core/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Extra/Part-Edge/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Warehouse / Api / Read / Extra / Edge reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Read/Section-Extra/Part-Edge/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Main/Part-Core/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Warehouse / Api / Write / Main / Core reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Main/Part-Core/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Main/Part-Edge/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Warehouse / Api / Write / Main / Edge reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Main/Part-Edge/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Extra/Part-Core/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Warehouse / Api / Write / Extra / Core reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Extra/Part-Core/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Extra/Part-Edge/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Warehouse / Api / Write / Extra / Edge reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Api/Module-Write/Section-Extra/Part-Edge/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Main/Part-Core/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Warehouse / Jobs / Read / Main / Core reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Main/Part-Core/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Main/Part-Edge/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Warehouse / Jobs / Read / Main / Edge reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Main/Part-Edge/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Extra/Part-Core/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Warehouse / Jobs / Read / Extra / Core reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Extra/Part-Core/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Extra/Part-Edge/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Warehouse / Jobs / Read / Extra / Edge reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Read/Section-Extra/Part-Edge/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Main/Part-Core/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Warehouse / Jobs / Write / Main / Core reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Main/Part-Core/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Main/Part-Edge/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Warehouse / Jobs / Write / Main / Edge reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Main/Part-Edge/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Extra/Part-Core/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Warehouse / Jobs / Write / Extra / Core reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Extra/Part-Core/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "part-review",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Extra/Part-Edge/part-review.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Warehouse / Jobs / Write / Extra / Edge reviewed, no findings."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/System-Warehouse/Service-Jobs/Module-Write/Section-Extra/Part-Edge/part-review.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"{agent_instance_id}\"\nhuman_approved: false\n---\n# Part Review\n\nNo findings.\n"
+          }
+        ]
+      }
+    }
+  ]
+}

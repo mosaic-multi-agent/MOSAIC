@@ -37,6 +37,11 @@ func modelRun(testName string, validity domain.ModelValidity) report.RunReport {
 		run.Verdict = domain.VerdictFail
 		run.SubjectModel = tuiSelectedModel
 		run.ObservedSubjectModels = []string{tuiObservedModel}
+		run.ModelValidityDetail = "observed " + tuiObservedModel + " but selected " + tuiSelectedModel
+	case domain.ModelNoEvidence:
+		run.Verdict = domain.VerdictFail
+		run.SubjectModel = tuiSelectedModel
+		run.ModelValidityDetail = "no usage was logged for " + tuiSelectedModel
 	default:
 		run.Verdict = domain.VerdictFail
 		run.SubjectModel = tuiSelectedModel
@@ -77,6 +82,22 @@ func assertNoModelValues(t *testing.T, view string) {
 	}
 }
 
+// assertModelValuesOnlyInReason requires the reason line, and no model name or
+// model label anywhere else in the view.
+func assertModelValuesOnlyInReason(t *testing.T, view, reason string) {
+	t.Helper()
+	squashed := squash(view)
+	if !strings.Contains(squashed, squash(reason)) {
+		t.Errorf("view lacks the reason %q.\nview:\n%s", reason, view)
+	}
+	rest := strings.ReplaceAll(squashed, squash(reason), "")
+	for _, value := range []string{tuiObservedModel, tuiSelectedModel, "Model:"} {
+		if strings.Contains(rest, value) {
+			t.Errorf("view shows %q outside the reason of an unverified run.\nview:\n%s", value, view)
+		}
+	}
+}
+
 func TestResults_InvalidSuite_ShowsTheVerdictAndNoModelLabel(t *testing.T) {
 	for _, validity := range []domain.ModelValidity{domain.ModelMismatch, domain.ModelNoEvidence, ""} {
 		t.Run(string(validity), func(t *testing.T) {
@@ -87,7 +108,8 @@ func TestResults_InvalidSuite_ShowsTheVerdictAndNoModelLabel(t *testing.T) {
 			if !strings.Contains(view, "MODEL UNVERIFIED") {
 				t.Errorf("results screen has no invalid verdict.\nview:\n%s", view)
 			}
-			assertNoModelValues(t, view)
+			cause := modelRun("model-test", validity).FailureCause()
+			assertModelValuesOnlyInReason(t, view, "model-test [run 1]: "+cause)
 		})
 	}
 }
@@ -123,7 +145,8 @@ func TestResults_SessionWithOneInvalidSuite_ShowsTheVerdict(t *testing.T) {
 	if !strings.Contains(view, "MODEL UNVERIFIED") {
 		t.Errorf("session results do not show the invalid verdict although one suite had an invalid run.\nview:\n%s", view)
 	}
-	assertNoModelValues(t, view)
+	cause := modelRun("test-b", domain.ModelNoEvidence).FailureCause()
+	assertModelValuesOnlyInReason(t, view, "suite-b / test-b [run 1]: "+cause)
 }
 
 func TestDetail_VerifiedRun_ShowsTheObservedModel(t *testing.T) {

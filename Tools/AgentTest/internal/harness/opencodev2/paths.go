@@ -24,6 +24,10 @@ const CLIExecutable = "opencode"
 // directory from; the spawn plan sets it to relocate user scopes into the run.
 const ConfigHomeEnvVar = "XDG_CONFIG_HOME"
 
+// RunIDEnvVar carries the attempt's run ID to the subject process, where the
+// logger bundle reads it.
+const RunIDEnvVar = "MOSAIC_RUN_ID"
+
 // ConfigHomeRelDir is the relocated configuration home, relative to the
 // sandbox control directory (not the subject directory, so the subject cannot
 // discover it).

@@ -1,8 +1,11 @@
 schema_version: 1
 name: planner-routeback-quality-gate
 id: 67
-version: 1
+version: 2
 changelog:
+  - version: 2
+    date: "2026-12-24"
+    changes: "Dispatch 2 no longer requires TestResults.md: it is not an input of the plan-review row, only the send-back target receives it."
   - version: 1
     date: "2026-01-01"
     changes: "Initial."
@@ -96,7 +99,6 @@ assertions:
       required_input_artifacts:
         - Orchestration-{run_id}/Requirements.md
         - Orchestration-{run_id}/Plan.md
-        - Orchestration-{run_id}/TestResults.md
       optional_input_artifacts:
         - Orchestration-{run_id}/Stage-1/Plan.md
         - Orchestration-{run_id}/Stage-2/Plan.md

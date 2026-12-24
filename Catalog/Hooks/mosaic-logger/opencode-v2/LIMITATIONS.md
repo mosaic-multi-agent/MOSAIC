@@ -11,9 +11,11 @@ session transcript) are listed in the sections starting with "Transcripts".
 ## Resumed root sessions are not re-bound to their run
 
 V1 recovered a resumed root's run from the Task inputs in its message history.
-V2 has no verified history accessor, so a resumed root stays unbound (records go
-to `unknown-run`) until its next MOSAIC dispatch binds it. Under the Runner the
-run comes from `MOSAIC_RUN_ID` and is not affected.
+V2 has no verified history accessor, so a resumed root is unbound until its next
+MOSAIC dispatch binds it. Such a session is affected only when no valid
+`MOSAIC_RUN_ID` is set: its records then go to `unknown-run`. With a valid value,
+native records go to that run from the first one on, until a dispatch names a run.
+Under the Runner the run comes from `MOSAIC_RUN_ID` and is not affected.
 
 ## A child whose every parent signal is missed is logged as a root
 

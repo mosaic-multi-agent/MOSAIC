@@ -307,6 +307,11 @@ func ParseTestDefinition(src Source) (domain.TestDefinition, Report) {
 		}
 	}
 
+	// A YAML sequence decodes to a non-nil slice even when empty, so nil means
+	// the field is absent or null.
+	if wire.Subject.Workflows == nil {
+		report.Add(missingRequiredField(src, "subject.workflows"))
+	}
 	if wire.Subject.InfrastructureAgents == nil {
 		report.Add(missingRequiredField(src, "subject.infrastructure_agents"))
 	}

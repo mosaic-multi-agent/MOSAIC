@@ -64,6 +64,36 @@ func TestLineSink_SuiteFinishedLineCarriesTheVerdict(t *testing.T) {
 	}
 }
 
+// notStartedRunReport is a run the runner never launched.
+func notStartedRunReport() report.RunReport {
+	return report.RunReport{
+		Key:     domain.RunKey{RunID: "r-1", TestName: "model-test", RunNumber: 1},
+		Verdict: domain.VerdictFail,
+		Reasons: []domain.FailureReason{domain.ReasonInfrastructure},
+		Conditions: []domain.RunCondition{
+			{Kind: domain.ConditionRunNotStarted, Detail: "cannot write the sandbox"},
+		},
+	}
+}
+
+func TestFormatEvent_SuiteWithoutAStartedRun_ClaimsNothingAboutTheModel(t *testing.T) {
+	result := resultWith(notStartedRunReport())
+
+	got := cli.FormatEvent(suiteFinished(result.ModelVerdict, result.ModelLabel))
+
+	if want := "suite finished: FAIL=1 PASS=3"; got != want {
+		t.Errorf("FormatEvent() = %q, want %q", got, want)
+	}
+}
+
+func TestFormatEvent_SuiteFinished_NoModelResultHasNoSuffix(t *testing.T) {
+	got := cli.FormatEvent(suiteFinished(domain.ModelVerdictNoResult, displayedModel))
+
+	if want := "suite finished: FAIL=1 PASS=3"; got != want {
+		t.Errorf("FormatEvent() = %q, want %q", got, want)
+	}
+}
+
 // resultWith builds a result through report.Build holding one run.
 func resultWith(run report.RunReport) report.Result {
 	agg := domain.AggregateResult{

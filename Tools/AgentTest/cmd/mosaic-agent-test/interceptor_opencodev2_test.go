@@ -3,15 +3,13 @@ package main
 // Tests for the interceptor route with --harness opencode-v2: the route
 // resolves the V2 adapter, always exits 0 and always writes a JSON reply on
 // stdout, because the plugin that spawned it treats anything else as a failed
-// hook. Also checks AgentTest's own catalog copy carries the OpenCode V2
-// harness-injections files, which agent rendering for that harness needs.
+// hook.
 
 import (
 	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"mosaic-agent-test/internal/domain"
@@ -101,19 +99,5 @@ func TestInterceptRoute_OpenCodeV2_MalformedPayloadStillExitsZeroWithAJSONReply(
 	var reply map[string]any
 	if err := json.Unmarshal(stdout, &reply); err != nil {
 		t.Errorf("stdout = %q, want a JSON object reply even for a malformed payload: %v", stdout, err)
-	}
-}
-
-func TestCatalogCopy_HasTheOpenCodeV2HarnessInjectionFiles(t *testing.T) {
-	dir := filepath.Join("..", "..", "catalog", "HarnessInjections", "OpenCode V2")
-	for _, name := range []string{"HarnessInjections.md", "HarnessInjectionsOrchestrator.md"} {
-		data, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil {
-			t.Errorf("AgentTest catalog copy is missing %s for OpenCode V2: %v", name, err)
-			continue
-		}
-		if !strings.HasPrefix(string(data), "---") || !strings.Contains(string(data), "harness: opencode-v2") {
-			t.Errorf("AgentTest catalog copy %s is not an opencode-v2 harness-injections file (want front matter naming harness: opencode-v2)", name)
-		}
 	}
 }

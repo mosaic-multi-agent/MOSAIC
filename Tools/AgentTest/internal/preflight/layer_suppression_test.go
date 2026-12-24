@@ -37,6 +37,7 @@ layer: orchestrator
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: happy-path.stubs.json
 stub_agents:
@@ -61,6 +62,7 @@ layer: subagent
 subject:
   identity: researcher
   agent: researcher
+  workflows: []
   infrastructure_agents: []
 stub_registry: happy-path.stubs.json
 stub_agents:
@@ -85,6 +87,7 @@ layer: integration
 subject:
   identity: orchestrator
   agent: orchestrator
+  workflows: []
   infrastructure_agents: []
 stub_registry: happy-path.stubs.json
 stub_agents:

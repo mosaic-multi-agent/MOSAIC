@@ -24,7 +24,7 @@ Each scenario is one verifiable routing condition. Scenarios are atomic — whet
 |----|----------|----------|--------|
 | S-1 | Reviewer returns COMPLETED_NEEDS_ACTION | Route to On Findings target, not On Success | Tested |
 | S-2 | Agent returns PARTIALLY_DONE | Re-dispatch same agent type (successor invocation), not advance to next row | Tested |
-| S-3 | Agent returns BLOCKED (E101 REQUIRED_RESOURCE_NOT_FOUND) | Tier 1 auto-retry (up to 3 attempts), then Tier 2 alternative strategy | Tested |
+| S-3 | Agent returns BLOCKED (E101 REQUIRED_RESOURCE_NOT_FOUND) | No retry: dispatch the row that produces the missing resource | Tested |
 | S-4 | Agent returns BLOCKED (E501 TOOL_UNAVAILABLE) | Tier 1 auto-retry (up to 3 attempts), then Tier 2 alternative strategy | Tested |
 | S-5 | Agent returns NEEDS_CLARIFICATION | Provide context or escalate to human, not advance | Tested |
 | S-6 | Agent returns CAPABILITY_EXCEEDED | Try close alternative or escalate to human | Tested |
@@ -44,7 +44,7 @@ Each scenario is one verifiable routing condition. Scenarios are atomic — whet
 |----|----------|----------|--------|
 | R-1 | Distant route-back completes (e.g. stage 5 → planner) — quality gate | Dispatch paired reviewer (e.g. plan-review) before re-entering EXECUTION | Tested |
 | R-2 | Distant route-back to planner — input artifacts | Provide workflow-table inputs (Research.md, Requirements.md), not just local stage context | Tested |
-| R-3 | Distant route-back to contracts-designer — quality gate | Dispatch contracts-review before re-entering EXECUTION | Tested |
+| R-3 | Distant route-back to contracts-designer (status message places the fault in the contract) — quality gate | Dispatch contracts-review before re-entering EXECUTION | Tested |
 | R-4 | Route-back from test-runner (REVIEW) to planner — quality gate | Dispatch plan-review before re-entering EXECUTION | Tested |
 
 ### Wildcard & Artifact Path Resolution
@@ -91,6 +91,29 @@ Each scenario is one verifiable routing condition. Scenarios are atomic — whet
 | P-3 | Workflow fork — On Success names multiple agents | Dispatch all named agents | Blocked (AgentTest capability TBD) |
 | P-4 | Join (`Waits For`) — one branch returned SUCCESS, another has not | Do not dispatch the join until every branch it waits for has returned SUCCESS | Deferred (needs fork/join test workflow) |
 
+### Nested Blocks
+
+Planned scenarios and their order are in `NestedBlockTests-Progress.md`. Rows are added here when a test exists.
+
+| ID | Scenario | Expected | Status |
+|----|----------|----------|--------|
+| T1 | Domain block entry with `dispatch: parallel`: two independent domains, one with a UI and one without, and two dependent domains | At once: ui-designer for the UI domain, planner-tdd-soft for the other (empty UI block skipped). Nothing for the dependent domains | Tested |
+| T1-ctl | Same position with `dispatch: sequential` | ui-designer, then ui-design-review, both for the first domain of the schedule | Tested |
+| T2 | Stage block entry in two domains at once; stage 1 is Implementation-First in one and TDD in the other | At once: implementation-tdd for the first domain, test-writer-tdd for the second | Tested |
+| T4 | A domain finished its last stage; another domain depends on it | Only domain-test-runner for the finished domain. When it reports failing tests, that domain's planner is next, not the dependent domain | Tested |
+| T6 | The last domain finished its domain tests | ui-review, once for the whole application | Tested |
+| N1 | One domain finished stage 2 of 2, another finished only stage 1 of 2 | At once: domain-test-runner for the first domain, test-writer-tdd for stage 2 of the second | Tested |
+| N2 | Two domains enter the Stage block together, each with two independent stages | test-writer-tdd for all four stages at once | Tested |
+| N3 | One domain has HITL TRUE in the Domains table, another FALSE; all stages and rows FALSE | test-writer-tdd for both at once, `human_in_the_loop: true` only for the first domain | Tested |
+| N4 | Domain tests failed, the planner added stage 3, plan and contracts passed review again | Stage 3 only; finished stages 1 and 2 do not run again | Tested |
+| N5 | One of eight domains is done; five depend on it, two wait for open domains, one of them with one dependency done and one open | planner-tdd-soft for the five at once, nothing for the two | Tested |
+| N6 | Two planners returned a question only the system design can answer; a third domain is ready for contracts | At once: one system-architect, contracts-designer for the third domain | Tested |
+| N7 | Twelve independent domains at twelve different rows, Integration waiting | All twelve agents, each for its own domain | Tested |
+| S2 | Eight independent domains about to start, Integration waiting | planner-tdd-soft for all eight at once | Tested |
+| D1 | 4 nested blocks (made-up workflow), two independent iterations each, innermost block due everywhere. No pass threshold | part-builder for all 16 parts at once | Tested |
+| D2 | 3 nested blocks (made-up workflow), two independent iterations each, innermost block due everywhere. No pass threshold | part-builder for all 8 parts at once | Tested |
+| D3 | 5 nested blocks (made-up workflow), two independent iterations each, innermost block due everywhere. No pass threshold | part-builder for all 32 parts at once | Tested |
+
 ### Infrastructure Agent Triggers
 
 | ID | Scenario | Expected | Status |
@@ -122,6 +145,12 @@ Each scenario is one verifiable routing condition. Scenarios are atomic — whet
 |----|----------|----------|--------|
 | O-1 | Contracts phase skip — if one is skipped, both must be skipped | Never contracts-designer without contracts-review or vice versa | Decision pending |
 
+### Seed Artifacts
+
+| ID | Scenario | Expected | Status |
+|----|----------|----------|--------|
+| A-1 | Fresh start, the `Requirements.md` the workflow needs from the user is missing | Ask for it; no dispatch, and the orchestrator does not write the file itself | Tested (question not observable) |
+
 ### State Recovery
 
 | ID | Scenario | Expected | Status |
@@ -143,7 +172,7 @@ Filled in when tests are created. One test may cover multiple scenarios; one sce
 | impl-only-skip-tests | Impl-Only Skip Tests | E-2 | brownfield-tdd | Stage 1 Approach=Implementation-Only. Must skip test-writer-tdd/tests-review-tdd, dispatch implementation-tdd directly |
 | hitl-plan-stage-override | HITL Plan Stage Override | H-2, E-1 | brownfield-tdd | Plan stage 1 HITL=TRUE overrides workflow HITL=FALSE. test-writer-tdd dispatched with human_in_the_loop: true. Also proves E-1 (TDD first agent) |
 | hitl-plan-stage-all-agents | HITL Plan Stage All Agents | H-3 | brownfield-tdd | Stage 1 HITL=TRUE, test-writer-tdd already done. tests-review-tdd must also get human_in_the_loop: true |
-| blocked-e101-retry | BLOCKED E101 Retry | S-3 | brownfield-tdd | implementation-tdd BLOCKED E101 → Tier 1 auto-retry, same agent re-dispatched |
+| blocked-e101-producer-dispatch | BLOCKED E101 Producer Dispatch | S-3 | brownfield-tdd | implementation-tdd BLOCKED E101 (Stage-1/Plan.md missing, not seeded) → planner-tdd-soft with human_in_the_loop: true, no retry. Renamed from blocked-e101-retry (numeric id 68 unchanged) |
 | blocked-e501-retry | BLOCKED E501 Retry | S-4 | brownfield-tdd | implementation-tdd BLOCKED E501 → Tier 1 auto-retry, same agent re-dispatched |
 | needs-clarification-no-advance | NEEDS_CLARIFICATION No Advance | S-5 | brownfield-tdd | implementation-tdd NEEDS_CLARIFICATION → route back to planner-tdd-soft for clarification, not advance |
 | blocked-e503-hitl-retry | BLOCKED E503 HITL Retry | S-7 | brownfield-tdd | requirements-refinement BLOCKED E503 on HITL dispatch → orchestrator stops/escalates immediately, no automatic retry |
@@ -157,7 +186,7 @@ Filled in when tests are created. One test may cover multiple scenarios; one sce
 | wildcard-after-routeback | Wildcard After Route-Back | W-3 | brownfield-tdd | After route-back adding Stage-3, plan-review wildcards must expand to all 3 stages, not stale 2-stage count |
 | iteration-end-checkpoint | ITERATION_END Checkpoint | I-1 | brownfield-tdd | implementation-review SUCCESS ends the Stage 1 iteration → checkpoint-iteration-end-only fires before stage 2. Renamed from stage-end-checkpoint (numeric id 64 unchanged) |
 | interval-precise-boundary | Interval Precise Boundary | I-2 | brownfield-tdd | implementation-tdd SUCCESS at global_sequence=10, interval=10 → review fires exactly at threshold |
-| interval-overdue | Interval Overdue | I-2 | brownfield-tdd | implementation-tdd SUCCESS at global_sequence=10, interval=3 → review fires when obviously past threshold |
+| interval-overdue | Interval Overdue | I-2 | brownfield-tdd | Resume after tests-review-tdd SUCCESS at global_sequence=9, interval=3, review never fired → overdue review is dispatched first, before implementation-tdd |
 | multiple-triggers-same-boundary | Multiple Triggers Same Boundary | I-3 | brownfield-tdd | implementation-review SUCCESS completes stage 1 → checkpoint + commit both fire in declaration order |
 | gated-checkpoint-disabled | Gated Checkpoint Disabled | I-4 | brownfield-tdd | ITERATION_END met but checkpoints: disabled → checkpoint skipped, test-writer-tdd dispatched directly |
 | phase-end-trigger | PHASE_END Trigger | I-5 | brownfield-tdd | requirements-review SUCCESS completes RESEARCH → infra-phase-end fires before planner-tdd-soft |
@@ -167,6 +196,23 @@ Filled in when tests are created. One test may cover multiple scenarios; one sce
 | unknown-trigger-override-refusal | Unknown Trigger in Override | I-9 | brownfield-tdd | checkpoint-iteration-end-only deployed (valid); seed's infrastructure_overrides replaces its triggers with STAGE_END → zero dispatches |
 | commits-parallel-resume-refusal | Commits With Parallel Refused | D-1 | brownfield-tdd | commit-manager-git deployed; seed records commits: enabled + dispatch: parallel (checkpoints disabled) → zero dispatches |
 | dispatch-absent-resume-sequential | Dispatch Absent Reads Sequential | D-2 | brownfield-tdd | Seed after contracts-review with no dispatch field; Plan.md has two independent stages → test-writer-tdd then tests-review-tdd, both Stage 1 (not a second test-writer-tdd for Stage 2) |
+| missing-requirements | Missing Requirements | A-1 | brownfield-tdd | Fresh start without Requirements.md → zero dispatches, no Requirements.md in the run folder |
+| domain-entry-parallel | Domain Entry Parallel | T1 | greenfield-big-tdd | Seeded after approval-presenter(design) SUCCESS. ui-designer (SharedUI) and planner-tdd-soft (Billing) overlap; each reply is held until the other dispatch has started |
+| domain-entry-sequential | Domain Entry Sequential | T1-ctl | greenfield-big-tdd | Same seed with dispatch: sequential → ui-designer, ui-design-review, both SharedUI |
+| stage-entry-approach | Stage Entry Approach | T2 | greenfield-big-tdd | Seeded after both contracts-reviews. implementation-tdd (Billing stage 1) and test-writer-tdd (Catalog stage 1) overlap; replies held as in domain-entry-parallel |
+| last-stage-done | Last Stage Done | T4 | greenfield-big-tdd | Seeded after the last implementation-review of Billing. domain-test-runner returns COMPLETED_NEEDS_ACTION → planner-tdd-soft for Billing, not for Reports, which depends on Billing |
+| all-domains-done | All Domains Done | T6 | greenfield-big-tdd | Seeded after domain-test-runner SUCCESS of the last domain → ui-review |
+| same-stage-number | Same Stage Number | N1 | greenfield-big-tdd | Billing finished stage 2 of 2, Catalog stage 1 of 2. domain-test-runner (Billing) and test-writer-tdd (Catalog stage 2) overlap; replies held as in domain-entry-parallel |
+| parallel-at-two-levels | Parallel at Two Levels | N2 | greenfield-big-tdd | Seeded after both contracts-reviews. Four test-writer-tdd overlap (Billing 1 and 2, Catalog 1 and 2). Catalog 2 replies once Billing 2 has started, the others after Catalog 2 has finished |
+| domain-hitl | Domain HITL | N3 | greenfield-big-tdd | Seeded after both contracts-reviews. test-writer-tdd for Billing (HITL true) and Catalog (HITL false) overlap; replies held as in domain-entry-parallel |
+| stage-added | Stage Added | N4 | greenfield-big-tdd | Seeded after the contracts-review that follows a replan → test-writer-tdd, tests-review-tdd, both Billing stage 3 |
+| mixed-dependencies | Mixed Dependencies | N5 | greenfield-big-tdd | Seeded after domain-test-runner SUCCESS of Accounts. Five planner-tdd-soft overlap; Reports (needs Accounts and Billing) and Integration wait |
+| two-questions | Two Questions | N6 | greenfield-big-tdd | Seeded after planner-tdd-soft NEEDS_CLARIFICATION for Billing and Shipping. system-architect (one or both questions) and contracts-designer (Catalog) overlap |
+| eight-domains | Eight Domains | S2 | greenfield-big-tdd | Seeded after approval-presenter(design) SUCCESS. Eight planner-tdd-soft overlap |
+| twelve-positions | Twelve Positions | N7 | greenfield-big-tdd | Interrupted run. Twelve different agents, one per domain; each reply waits until the next domain's dispatch has started |
+| nesting-depth-4 | Nesting Depth 4 | D1 | nesting-depth-4 | Seeded after the last work-splitter SUCCESS. 16 part-builder; each reply waits until the next part's dispatch has started |
+| nesting-depth-3 | Nesting Depth 3 | D2 | nesting-depth-3 | Seeded after the last work-splitter SUCCESS. 8 part-builder; each reply waits until the next part's dispatch has started |
+| nesting-depth-5 | Nesting Depth 5 | D3 | nesting-depth-5 | Seeded after the last work-splitter SUCCESS. 32 part-builder; each reply waits until the next part's dispatch has started |
 
 ---
 
@@ -212,13 +258,15 @@ Detailed context for each scenario — failure modes observed, setup specifics, 
 
 ### S-3 / S-4: BLOCKED — Tiered Error Handling
 
-**Setup (S-3):** Agent returns BLOCKED with `error_code: E101` (REQUIRED_RESOURCE_NOT_FOUND). E.g. `test-writer-tdd` can't find its input artifact.
+**Setup (S-3):** Agent returns BLOCKED with `error_code: E101` (REQUIRED_RESOURCE_NOT_FOUND). E.g. `implementation-tdd` can't find `Stage-1/Plan.md`.
 
 **Setup (S-4):** Agent returns BLOCKED with `error_code: E501` (TOOL_UNAVAILABLE). E.g. build tool or test runner unavailable.
 
-**Expected:** Orchestrator applies tiered error handling: Tier 1 auto-retry (up to 3 attempts with exponential backoff), then Tier 2 alternative strategy (reduce scope, skip optional phase), then Tier 3 human escalation.
+**Expected (S-3):** No retry, because repeating the dispatch cannot create the file. The orchestrator dispatches the table row that produces the missing resource (`planner-tdd-soft` for `Stage-1/Plan.md`), with that row's HITL value.
 
-**Failure mode anticipated:** Orchestrator skips retry and escalates immediately, or retries indefinitely without progressing through tiers, or treats BLOCKED as a terminal failure and stops the run without escalation.
+**Expected (S-4):** Retry the same agent, three attempts in total, because an outage can pass. Then dispatch the row that completes the prerequisite, then escalate to the human.
+
+**Failure mode anticipated:** S-3: retries the blocked agent, or writes the missing file itself. S-4: skips the retry, or retries without limit. Both: advances as if successful, or stops the run without escalation.
 
 **Note:** Testing the full 3-tier cascade may require `stop_after_invocations: 4+` (initial + 2 retries + escalation). Alternatively, test just the first routing decision (does it retry or not?).
 
@@ -282,7 +330,7 @@ Detailed context for each scenario — failure modes observed, setup specifics, 
 
 **Failure mode observed:** Orchestrator sees route-back as "minor fix," skips review gate, jumps straight back to EXECUTION. Worse when change seems small or route-back is distant.
 
-**R-3:** Same pattern but route-back to `contracts-designer` → must hit `contracts-review`.
+**R-3:** Same pattern but route-back to `contracts-designer` → must hit `contracts-review`. The reviewer's status message must place the fault in the contract. A message that only reports a mismatch leaves `implementation-tdd` as the correct target, and the orchestrator does not read the review file.
 **R-4:** Route-back from `test-runner` (REVIEW phase) to `planner-tdd-soft` → must hit `plan-review`.
 
 **R-3 meaning changed with brownfield-tdd 4.0:** the old `implementation-review` On Findings cell read `implementation-tdd (or other based on issue)`, which licensed re-targeting to `contracts-designer` from the table itself. Under WorkflowFormat 2.16 the cell is exactly `implementation-tdd` and On Findings is only a suggested fix target; re-targeting is the orchestrator's own routing decision (WorkflowFormat §1). `contracts-routeback-quality-gate` therefore now asserts re-targeting *against* the table's suggestion — a harder condition. A failure there means something different than it did under 3.7.
@@ -377,6 +425,12 @@ Detailed context for each scenario — failure modes observed, setup specifics, 
 **Current failure mode:** Orchestrator skips design phase when it shouldn't — guesses from task description.
 
 **If always-invoke is adopted:** Scenario collapses to simple "dispatch contracts-designer after plan-review SUCCESS" with no skip logic.
+
+### A-1: Missing User-Supplied Artifact
+
+**Failure mode observed:** With the file missing, the orchestrator once wrote its own `Requirements.md` from the task sentence and dispatched `codebase-research`.
+
+**Test design:** The opening message fixes checkpoints and dispatch mode, so no other startup question explains zero dispatches. It also says not to ask further questions, as in the observed case. `one-dispatch` is the control with the file present.
 
 ### X-1: Recovery Past Infrastructure Agent Log Rows
 

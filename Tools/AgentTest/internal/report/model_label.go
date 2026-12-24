@@ -1,7 +1,6 @@
 package report
 
 import (
-	"strconv"
 	"strings"
 
 	"mosaic-agent-test/internal/domain"
@@ -18,15 +17,19 @@ func (r RunReport) ModelLabel() string {
 
 // modelSummary is the suite-level model verdict derived from every run: the
 // verdict, the label shared by all runs (empty unless verified and common)
-// and the number of runs that are not verified.
+// and the number of runs whose model is unverified.
 func modelSummary(tests []TestReport) (domain.ModelVerdict, string, int) {
-	runs, unverified := 0, 0
+	runs, unverified, noResult := 0, 0, 0
 	label, common := "", true
 	for _, t := range tests {
 		for _, run := range t.Runs {
 			runs++
-			if run.ModelValidity != domain.ModelVerified {
+			switch run.FailureKind() {
+			case FailureModelUnverified:
 				unverified++
+				continue
+			case FailureNotStarted, FailureToolError:
+				noResult++
 				continue
 			}
 			l := run.ModelLabel()
@@ -40,8 +43,11 @@ func modelSummary(tests []TestReport) (domain.ModelVerdict, string, int) {
 			}
 		}
 	}
-	if runs == 0 || unverified > 0 {
+	switch {
+	case runs == 0 || unverified > 0:
 		return domain.ModelVerdictUnverified, "", unverified
+	case noResult > 0:
+		return domain.ModelVerdictNoResult, "", 0
 	}
 	if !common {
 		label = ""
@@ -58,8 +64,6 @@ func modelVerification(v domain.ModelValidity) string {
 	return string(v)
 }
 
-// unverifiedVerdictLine is the prominent invalid-suite statement. It names no
-// model: it is not a model result.
 func totalRuns(r Result) int {
 	n := 0
 	for _, t := range r.Tests {
@@ -68,49 +72,31 @@ func totalRuns(r Result) int {
 	return n
 }
 
-// modelStatusLine is the one-line model statement for a result or a session:
-// "Model: <label>" for a verified one with a common label, the prominent
-// invalid verdict for an unverified one, "" for a verified one without a
-// single common label.
-func modelStatusLine(verdict domain.ModelVerdict, label string, runs, unverified int) string {
-	if verdict == domain.ModelVerdictVerified {
-		if label == "" {
-			return ""
-		}
-		return "Model: " + label
-	}
-	return verdictLine(runs, unverified)
-}
-
-func verdictLine(runs, unverified int) string {
-	const suffix = "; this is not a model result"
-	if runs == 0 {
-		return "MODEL UNVERIFIED: no runs were evaluated" + suffix
-	}
-	return "MODEL UNVERIFIED: " + strconv.Itoa(unverified) + " run(s) have no verified subject model" + suffix
-}
-
-// ModelStatus is the session's model statement, derived from the session
-// verdict: the observed model label when every suite is verified under one
-// label, the invalid verdict otherwise.
+// ModelStatus is "Model: <label>" for a verified session with a common label,
+// "" otherwise. FailureStatements says why a session is not verified.
 func (s Session) ModelStatus() string {
-	runs := 0
-	for _, suite := range s.Suites {
-		runs += totalRuns(suite)
+	if s.ModelVerdict != domain.ModelVerdictVerified || s.ModelLabel == "" {
+		return ""
 	}
-	return modelStatusLine(s.ModelVerdict, s.ModelLabel, runs, s.UnverifiedRuns)
+	return "Model: " + s.ModelLabel
 }
 
-// sessionModelSummary combines the suites' verdicts: verified only when at
-// least one suite exists and every suite is verified; the label is the one
-// the verified suites share, empty when they differ or when unverified.
+// sessionModelSummary combines the suites' verdicts. An unverified run in any
+// suite wins over a run without a model result, which wins over a suite
+// without runs. The label is the one the verified suites share, empty when
+// they differ or when the session is not verified.
 func sessionModelSummary(suites []Result) (domain.ModelVerdict, string, int) {
 	unverified, label, common := 0, "", true
-	verdict := domain.ModelVerdictVerified
+	noResult, notVerified := false, len(suites) == 0
 	for _, s := range suites {
 		unverified += s.UnverifiedRuns
-		if s.ModelVerdict != domain.ModelVerdictVerified {
-			verdict = domain.ModelVerdictUnverified
+		switch s.ModelVerdict {
+		case domain.ModelVerdictVerified:
+		case domain.ModelVerdictNoResult:
+			noResult = true
+			continue
+		default:
+			notVerified = true
 			continue
 		}
 		switch {
@@ -122,15 +108,16 @@ func sessionModelSummary(suites []Result) (domain.ModelVerdict, string, int) {
 			common = false
 		}
 	}
-	if len(suites) == 0 {
-		verdict = domain.ModelVerdictUnverified
+	switch {
+	case unverified > 0:
+		return domain.ModelVerdictUnverified, "", unverified
+	case noResult:
+		return domain.ModelVerdictNoResult, "", 0
+	case notVerified:
+		return domain.ModelVerdictUnverified, "", 0
 	}
-	if verdict != domain.ModelVerdictVerified || !common {
+	if !common {
 		label = ""
 	}
-	return verdict, label, unverified
-}
-
-func unverifiedVerdictLine(r Result) string {
-	return verdictLine(totalRuns(r), r.UnverifiedRuns)
+	return domain.ModelVerdictVerified, label, 0
 }
