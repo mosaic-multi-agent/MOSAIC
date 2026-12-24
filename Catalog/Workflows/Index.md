@@ -1,6 +1,6 @@
 # Workflow Index
 
-Workflow definitions organized by category. This file is a lookup table pointing at the 16 workflow files in this catalog — it is not the source of truth for any workflow's metadata. The **Version** column mirrors each file's frontmatter `version` and is updated whenever the workflow's version is bumped (`WorkflowFormat.md` §11.2); where the two disagree, the file wins. Description and hint come only from the file's frontmatter.
+Workflow definitions organized by category. This file is a lookup table pointing at the 17 workflow files in this catalog — it is not the source of truth for any workflow's metadata. The **Version** column mirrors each file's frontmatter `version` and is updated whenever the workflow's version is bumped (`WorkflowFormat.md` §11.2); where the two disagree, the file wins. Description and hint come only from the file's frontmatter.
 
 ## How to Use Workflows
 
@@ -56,6 +56,7 @@ Harness conformance fixtures for `mosaic-run` live under `Tools/Runner/TestCatal
 | ID | Category | Version | Name | Author | File |
 |----|----------|---------|------|--------|------|
 | greenfield-tdd | Build | 4.0 | Greenfield TDD Workflow | MOSAIC | `Build/greenfield-tdd.md` |
+| greenfield-big-tdd | Build | 1.0 | Greenfield Big TDD Workflow | MOSAIC | `Build/greenfield-big-tdd.md` |
 | brownfield-tdd | Build | 4.1 | Brownfield TDD Workflow | MOSAIC | `Build/brownfield-tdd.md` |
 | implementation-only | Build | 4.1 | Implementation Only Workflow | MOSAIC | `Build/implementation-only.md` |
 | brownfield-tdd-build-verified | Build | 3.1 | Brownfield TDD Build-Verified Workflow | MOSAIC | `Build/brownfield-tdd-build-verified.md` |

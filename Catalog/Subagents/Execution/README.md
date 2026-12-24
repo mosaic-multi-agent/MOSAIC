@@ -11,6 +11,7 @@ Execution agents run things and report results. They execute tests, capture outp
 | ID | Agent | Version | Description |
 |----|-------|---------|-------------|
 | 17 | [test-runner](./test-runner.md) | 3.4.0 | Runs the project's whole test suite and reports every failure with diagnostics, keeping explicitly accepted failures separate |
+| 90 | [domain-test-runner](./domain-test-runner.md) | 1.0.0 | Runs the tests of one finished domain and of every domain it builds on, and reports every failure with diagnostics and any planned tests that are missing |
 
 ## What Execution Agents Do
 

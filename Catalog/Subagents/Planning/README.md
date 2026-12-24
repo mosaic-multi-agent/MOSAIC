@@ -20,15 +20,17 @@ Planning agents define WHAT work to do, WHEN to do it, and HOW it should be stru
 | 33 | [pr-requirements-analyzer](./pr-requirements-analyzer.md) | 3.3.0 | Records a PR's changed files, statistics and comment threads in the requirements, checks the checkout against the PR head, and has the user confirm the audit scope |
 | 44 | [test-scenario-designer](./test-scenario-designer.md) | 1.2.0 | Enumerates the complete space of test scenarios a resolved requirement implies, as an explicit structured model with justified exclusions |
 | 66 | [comparison-planner](./comparison-planner.md) | 1.1.0 | Turns the user's product list and comparison goals into the Products, Research and Topics block schedules of ComparisonPlan.md, agreed with the user |
+| 85 | [system-architect](./system-architect.md) | 1.0.0 | Designs the architecture of a new application too big for one planner and splits it into domains, with a Domains schedule, interfaces between domains, UI foundations and one requirements document per domain |
+| 87 | [ui-designer](./ui-designer.md) | 1.0.0 | Designs the user interface of one part of an application in writing - its screens, what data goes where, layout, fit to the supported screen sizes and every state - consistent with the UI foundations and the UI already built |
 
 ## Planning vs Design Distinction
 
-| Aspect | Planner | ContractsDesigner | SystemDesigner |
-|--------|---------|-------------------|----------------|
-| Focus | WHAT and WHEN | HOW (detailed) | HOW (high-level) |
-| Output | Plan.md, Stage-{N}/Plan.md, Stage-{N}/PlanProgress.md | ContractsDesign.md | SystemDesign.md |
-| Defines | Tasks, stages, sequencing | Interfaces, contracts, schemas | Architecture, components, interactions |
-| Example | "Stage 1: Create auth service" | "IAuthService.login(LoginRequest) → AuthResult" | "Auth service communicates with User service via REST" |
+| Aspect | Planner | ContractsDesigner | SystemDesigner | SystemArchitect | UIDesigner |
+|--------|---------|-------------------|----------------|-----------------|------------|
+| Focus | WHAT and WHEN | HOW (detailed) | HOW (high-level) | HOW (high-level), and which domains a big application splits into | HOW it looks and is used (one domain) |
+| Output | Plan.md, Stage-{N}/Plan.md, Stage-{N}/PlanProgress.md | ContractsDesign.md | SystemDesign.md | SystemDesign.md, Domain-{Domain}/Requirements.md | UIDesign.md |
+| Defines | Tasks, stages, sequencing | Interfaces, contracts, schemas | Architecture, components, interactions | Architecture, domains and their dependencies, interfaces between domains, UI foundations | Screens, navigation, layout, states |
+| Example | "Stage 1: Create auth service" | "IAuthService.login(LoginRequest) → AuthResult" | "Auth service communicates with User service via REST" | "AccountsUI depends on Accounts and SharedUI" | "The sign-in error appears above the form, and the entered name stays" |
 
 ## What Planning Agents Do
 
@@ -36,6 +38,8 @@ Planning agents define WHAT work to do, WHEN to do it, and HOW it should be stru
 - Break down work into discrete, implementable tasks
 - Define task sequencing and dependencies
 - Identify milestones and checkpoints
+- Split a big application into domains that are planned and built separately
+- Design user interfaces in writing
 - Define interfaces, contracts, and data structures
 - Document architectural decisions with rationale
 
