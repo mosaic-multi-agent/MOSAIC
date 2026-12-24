@@ -91,8 +91,8 @@ stub_registry: stubs/d.stubs.json
 
 // TestParseTestDefinition_SubjectStubModelField_RejectedAsUnknownField
 // verifies that a definition setting subject.stub_model is rejected as
-// carrying an unknown field. Stub model selection is a runtime concern; the
-// authoring layer must not accept a stub model identifier in a test file.
+// carrying an unknown field. No stub model is chosen anywhere, so a test file
+// cannot name one.
 func TestParseTestDefinition_SubjectStubModelField_RejectedAsUnknownField(t *testing.T) {
 	src := authoring.Source{
 		Path: "d.test.yaml",
@@ -118,7 +118,7 @@ stub_registry: stubs/d.stubs.json
 
 	if !report.HasErrors() {
 		t.Fatal("expected subject.stub_model to be rejected as an unknown field; " +
-			"stub model selection is now a runtime concern and must not be authored")
+			"there is no stub model setting")
 	}
 	if !hasDiagnosticCode(report, "unknown-field") {
 		t.Errorf("expected a diagnostic with code %q, got: %v; "+

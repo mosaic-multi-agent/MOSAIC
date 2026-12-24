@@ -10,8 +10,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -23,70 +25,75 @@ import (
 	"mosaic-agent-test/internal/sideeffects"
 )
 
+// maxWaitHold bounds --wait-hold, so a held answer can never stall a harness.
+const maxWaitHold = time.Second
+
 // runIntercept parses the interceptor route's arguments, wires the real
-// collaborators and drives interceptor.Run. It always returns the exit code
-// interceptor.Run reports (always zero on the ordinary path — see that
-// package's own contract), because a non-zero exit here is read by the
-// harness as a failed hook, which damages the run this tool is measuring.
-func runIntercept(args []string, stdin, stdout, stderr *os.File) int {
+// collaborators and drives interceptor.Run. It returns zero whenever the call
+// was answered. A call that had to be refused but cannot be answered returns
+// 2 with only the neutral refusal text on stderr, which a harness may show to
+// the subject; the cause goes to the run's fault record.
+func runIntercept(args []string, stdin, stdout, stderr *os.File) (exitCode int) {
 	fs := flag.NewFlagSet(InterceptorSubcommand, flag.ContinueOnError)
-	fs.SetOutput(stderr)
+	fs.SetOutput(io.Discard)
 	workspace := fs.String("workspace", "", "the subject's working directory")
 	controlDir := fs.String("control-dir", "", "the control directory, sibling of --workspace")
 	harnessID := fs.String("harness", "", "the harness identity, e.g. claude-code")
-	phase := fs.String("phase", "", "the interception phase: pre or post")
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
+	phase := fs.String("phase", "", "the interception phase, e.g. pre, post, release or dispatch_failed")
+	waitHold := fs.Duration("wait-hold", 0, "how long a wait answer is held before it is written, 0 to 1s")
 
+	unanswerable := func(cause error) int {
+		return refuseUnanswered(*controlDir, domain.InterceptionPhase(*phase), stderr, cause)
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			exitCode = unanswerable(fmt.Errorf("unexpected panic: %v", r))
+		}
+	}()
+
+	if err := fs.Parse(args); err != nil {
+		return unanswerable(fmt.Errorf("parsing interceptor arguments: %w", err))
+	}
+	if *waitHold < 0 || *waitHold > maxWaitHold {
+		return unanswerable(fmt.Errorf("--wait-hold must be from 0 to %s", maxWaitHold))
+	}
 	if *controlDir == "" {
-		fmt.Fprintln(stderr, "mosaic-agent-test: intercept: --control-dir is required")
-		return 2
+		return unanswerable(errors.New("--control-dir is required"))
 	}
 
 	adapter, err := newAdapter(*harnessID, adapterOptions{})
 	if err != nil {
-		// No adapter means no way to answer in the harness's own terms, so
-		// this is the one interceptor-route failure this binary cannot
-		// contain behind interceptor.Run's boundary: there is nothing to
-		// translate a neutral reply with.
-		fmt.Fprintf(stderr, "mosaic-agent-test: intercept: %v\n", err)
-		return 2
+		// No adapter means no way to answer in the harness's own terms.
+		return unanswerable(err)
 	}
 
 	clock := systemClock{}
 	store := runstate.NewStore(*controlDir, clock)
 	log := invlog.NewLog(domain.Sandbox{ControlDir: *controlDir}.InvocationLogPath())
 
-	resolver, err := fixtures.NewResolver(*controlDir)
-	if err != nil {
-		fmt.Fprintf(stderr, "mosaic-agent-test: intercept: resolving fixture root: %v\n", err)
-		return 2
+	resolver, resolverErr := fixtures.NewResolver(*controlDir)
+	if resolverErr != nil {
+		resolverErr = fmt.Errorf("resolving fixture root: %w", resolverErr)
 	}
-	effects := sideeffects.NewApplier(resolver)
-
-	registry, err := interceptor.LoadRegistry(*controlDir)
-	if err != nil {
-		fmt.Fprintf(stderr, "mosaic-agent-test: intercept: loading active registry: %v\n", err)
-	}
-	groups, err := interceptor.LoadGroups(*controlDir)
-	if err != nil {
-		fmt.Fprintf(stderr, "mosaic-agent-test: intercept: loading parallel groups: %v\n", err)
-	}
+	registry, registryErr := interceptor.LoadRegistry(*controlDir)
+	groups, groupsErr := interceptor.LoadGroups(*controlDir)
 
 	// TestID, RunNumber, and RunID are read from the run state document itself
-	// (setup writes them at Initialize), not from command-line arguments:
-	// the same sandbox is addressed by every interceptor process for the
-	// run's lifetime. Best-effort only — a failure here is exactly one of
-	// the failure classes interceptor.Run itself is built to contain, and it
-	// still runs (with empty values) so the harness still gets a valid reply.
+	// (setup writes them at Initialize), not from command-line arguments: the
+	// same sandbox is addressed by every interceptor process for the run's
+	// lifetime. An unreadable state is a setup fault, reported before the
+	// plugin guard, which cannot judge the plugin without the run ID. An
+	// absent one is left to the shell, which finds it when it updates it.
 	var testID string
 	var runNumber int
 	var runID string
+	var stateErr error
 	if current, readErr := store.Read(); readErr == nil {
 		testID = current.TestID
 		runNumber = current.RunNumber
 		runID = current.RunID
+	} else if !errors.Is(readErr, runstate.ErrStateAbsent) {
+		stateErr = fmt.Errorf("reading the run state: %w", readErr)
 	}
 
 	cfg := interceptor.Config{
@@ -97,7 +104,7 @@ func runIntercept(args []string, stdin, stdout, stderr *os.File) int {
 		Adapter: adapter,
 		State:   store,
 		Log:     log,
-		Effects: effects,
+		Effects: sideeffects.NewApplier(resolver),
 		Clock:   clock,
 
 		Registry: registry,
@@ -106,6 +113,8 @@ func runIntercept(args []string, stdin, stdout, stderr *os.File) int {
 		TestID:    testID,
 		RunNumber: runNumber,
 		RunID:     runID,
+		SetupErr:  errors.Join(resolverErr, registryErr, groupsErr, stateErr),
+		WaitHold:  *waitHold,
 
 		In:   stdin,
 		Out:  stdout,
@@ -113,6 +122,21 @@ func runIntercept(args []string, stdin, stdout, stderr *os.File) int {
 	}
 
 	return interceptor.Run(context.Background(), cfg)
+}
+
+// refuseUnanswered handles a failure that leaves no way to answer the call. A
+// call that only observes is left unanswered and exits zero; a dispatch-failed
+// call does so too, after its fault is recorded.
+func refuseUnanswered(controlDir string, phase domain.InterceptionPhase, stderr io.Writer, cause error) int {
+	if controlDir != "" && interceptor.RecordsFault(phase) {
+		// Best effort: the refusal below does not depend on the record.
+		_ = interceptor.RecordFault(controlDir, systemClock{}.Now(), domain.InfrastructureFault{Cause: cause.Error()})
+	}
+	if interceptor.ObservationOnly(phase) {
+		return 0
+	}
+	fmt.Fprintln(stderr, interceptor.RefusalText)
+	return 2
 }
 
 // systemClock is the real wall clock. Every other Clock in this module

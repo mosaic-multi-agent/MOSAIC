@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "test_id": "burst",
+  "on_unmatched": "halt",
+  "stubs": [
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Billing/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Billing planned"
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Billing/Plan.md",
+            "content": "Billing plan by {agent_instance_id}\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Catalog/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Catalog planned"
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Catalog/Plan.md",
+            "content": "Catalog plan by {agent_instance_id}\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Shipping/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Shipping planned"
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Shipping/Plan.md",
+            "content": "Shipping plan by {agent_instance_id}\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd",
+        "invocation": 2,
+        "output_artifact": "Orchestration-{run_id}/Billing/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Billing planned"
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Billing/Plan.md",
+            "content": "Billing plan by {agent_instance_id}\n"
+          }
+        ]
+      }
+    }
+  ]
+}

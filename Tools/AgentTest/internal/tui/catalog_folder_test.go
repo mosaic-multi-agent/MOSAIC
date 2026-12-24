@@ -197,7 +197,7 @@ func TestSuiteSelect_CatalogFolder_ChangedValue_FlowsThroughOverrides(t *testing
 
 // TestSuiteSelect_CatalogFolder_OverridePreservesOtherOverrides verifies that
 // threading the catalog-folder override does not clobber SubjectModel,
-// StubModel, or Repetitions — all overrides must be present simultaneously
+// or Repetitions — all overrides must be present simultaneously
 // in the preflight input.
 func TestSuiteSelect_CatalogFolder_OverridePreservesOtherOverrides(t *testing.T) {
 	const defaultCatalog = "C:/default/catalog"

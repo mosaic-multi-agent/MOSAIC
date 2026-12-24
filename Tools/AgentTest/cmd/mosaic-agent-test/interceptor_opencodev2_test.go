@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"mosaic-agent-test/internal/domain"
 )
 
 // runInterceptWith drives runIntercept with stdin content and returns the exit
@@ -65,15 +67,15 @@ func interceptArgs(t *testing.T, harnessID, phase string) []string {
 
 const v2PrePayload = `{"hook_event_name":"execute.before","tool":"subagent","sessionID":"ses_p","agent":"orchestrator","messageID":"msg_1","id":"call_1","input":{"agent":"worker","description":"d","prompt":"do the work"}}`
 
-const v2PostPayload = `{"hook_event_name":"execute.after","tool":"subagent","sessionID":"ses_p","agent":"orchestrator","messageID":"msg_1","id":"call_1","input":{"agent":"worker"},"status":"completed","result":{"output":{"sessionID":"ses_c","status":"running","output":"started"}}}`
+const v2ReleasePayload = `{"hook_event_name":"subagent.release","id":"call_1"}`
 
-const v2CompletionPayload = `{"hook_event_name":"subagent.completed","sessionID":"ses_p","id":"call_1","agent":"worker","childSessionID":"ses_c","state":"completed","text":"<subagent state=\"completed\">\nthe reply\n</subagent>"}`
+const v2FailedPayload = `{"hook_event_name":"subagent.failed","id":"call_1","reason":"rejected"}`
 
 func TestInterceptRoute_OpenCodeV2_EveryPhaseExitsZeroWithAJSONReply(t *testing.T) {
 	cases := map[string]string{
-		"pre":        v2PrePayload,
-		"post":       v2PostPayload,
-		"completion": v2CompletionPayload,
+		string(domain.PhasePre):            v2PrePayload,
+		string(domain.PhaseRelease):        v2ReleasePayload,
+		string(domain.PhaseDispatchFailed): v2FailedPayload,
 	}
 	for phase, payload := range cases {
 		t.Run(phase, func(t *testing.T) {

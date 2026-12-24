@@ -1,8 +1,8 @@
 package preflight_test
 
 // Tests that a run without an explicit subject model selection is rejected by
-// preflight, before anything is deployed or spawned, and that a missing stub
-// selection keeps defaulting to the subject selection.
+// preflight, before anything is deployed or spawned, and that the stub tier
+// takes the subject selection.
 
 import (
 	"path/filepath"
@@ -58,16 +58,6 @@ func TestValidate_NoSubjectModel_RejectedWithExactlyOneDiagnostic(t *testing.T) 
 	}
 }
 
-// TestValidate_NoSubjectModel_StubSelectionDoesNotSubstitute asserts a stub
-// selection alone is not a subject selection.
-func TestValidate_NoSubjectModel_StubSelectionDoesNotSubstitute(t *testing.T) {
-	_, report, _ := validateWithOverrides(t, preflight.Overrides{StubModel: "only-a-stub-model"})
-
-	if got := diagnosticsWithCode(report, preflight.DiagMissingSubjectModel); len(got) != 1 {
-		t.Errorf("got %d missing-subject-model diagnostics, want 1: %v", len(got), report.Diagnostics)
-	}
-}
-
 // TestValidate_NoSubjectModel_NothingIsDeployed asserts the rejection comes
 // before any deploy, so nothing is spent or written, and that the same cause
 // does not also surface as a deploy diagnostic.
@@ -85,8 +75,8 @@ func TestValidate_NoSubjectModel_NothingIsDeployed(t *testing.T) {
 	}
 }
 
-// TestValidate_SubjectModelOnly_PassesAndStubDefaultsToSubject asserts an
-// unselected stub model is legal and resolves to the subject selection.
+// TestValidate_SubjectModelOnly_PassesAndStubDefaultsToSubject asserts a
+// subject selection alone is accepted and the stub tier resolves to it.
 func TestValidate_SubjectModelOnly_PassesAndStubDefaultsToSubject(t *testing.T) {
 	plan, report, _ := validateWithOverrides(t, preflight.Overrides{SubjectModel: "chosen-subject"})
 
@@ -102,21 +92,6 @@ func TestValidate_SubjectModelOnly_PassesAndStubDefaultsToSubject(t *testing.T) 
 		}
 		if got := rt.Models.EffectiveStub(); got != "chosen-subject" {
 			t.Errorf("plan.Tests[%d].Models.EffectiveStub() = %q, want the subject selection %q", i, got, "chosen-subject")
-		}
-	}
-}
-
-// TestValidate_SubjectAndStubModel_BothAccepted asserts an explicit stub model
-// is carried as selected.
-func TestValidate_SubjectAndStubModel_BothAccepted(t *testing.T) {
-	plan, report, _ := validateWithOverrides(t, preflight.Overrides{SubjectModel: "chosen-subject", StubModel: "chosen-stub"})
-
-	if report.HasErrors() {
-		t.Fatalf("a full selection was rejected: %v", report.Diagnostics)
-	}
-	for i, rt := range plan.Tests {
-		if got := rt.Models.EffectiveStub(); got != "chosen-stub" {
-			t.Errorf("plan.Tests[%d].Models.EffectiveStub() = %q, want %q", i, got, "chosen-stub")
 		}
 	}
 }

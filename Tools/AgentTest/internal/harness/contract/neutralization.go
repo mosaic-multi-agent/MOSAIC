@@ -8,7 +8,7 @@ import (
 // CheckPreservesSubjectFunction is the verdict-only counterpart of the
 // ConfigScopeInspection subtest's neutralization-honesty obligation:
 // instead of failing t directly via t.Errorf, it reports the same verdict
-// as a returned error, mirroring CheckCapabilityHonesty, so a caller outside
+// as a returned error, like the ability checks, so a caller outside
 // the t.Run subtest tree can inspect the verdict without the parent
 // *testing.T being marked failed as a side effect.
 //

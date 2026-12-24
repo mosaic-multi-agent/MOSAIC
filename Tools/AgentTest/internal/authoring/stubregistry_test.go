@@ -159,7 +159,6 @@ func TestParseStubRegistry_UnmatchedPolicy_Parses(t *testing.T) {
 	}{
 		{"halt", domain.UnmatchedHalt},
 		{"generic-response", domain.UnmatchedGenericResponse},
-		{"passthrough", domain.UnmatchedPassthrough},
 	}
 
 	for _, tc := range cases {

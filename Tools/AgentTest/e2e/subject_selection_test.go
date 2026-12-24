@@ -18,12 +18,10 @@ func TestSubjectSelection_RunWithoutSubjectModel_RejectedBeforeAnythingIsSpent(t
 	sc := Scenario{
 		Dir:       "testdata/e2e/happy-path",
 		SuitePath: "happy-path.suite.yaml",
-		Script: fakeOptionsFor(
-			domain.HarnessCapabilities{SupportsDirectSubstitution: true},
-			[]subjectStep{
-				invoke("dispatch", "greeter"),
-				finish(`{"agent_instance_id":"standin-subject#1","status_code":"SUCCESS","status_message":"Done."}`),
-			},
+		Script: fakeOptionsFor([]subjectStep{
+			invoke("dispatch", "greeter"),
+			finish(`{"agent_instance_id":"standin-subject#1","status_code":"SUCCESS","status_message":"Done."}`),
+		},
 		),
 		WorkspaceRoot:    workspaceRoot,
 		OmitSubjectModel: true,
@@ -58,12 +56,10 @@ func TestSubjectSelection_RunWithSubjectModel_ProceedsToExecution(t *testing.T) 
 	sc := Scenario{
 		Dir:       "testdata/e2e/happy-path",
 		SuitePath: "happy-path.suite.yaml",
-		Script: fakeOptionsFor(
-			domain.HarnessCapabilities{SupportsDirectSubstitution: true},
-			[]subjectStep{
-				invoke("dispatch", "greeter"),
-				finish(`{"agent_instance_id":"standin-subject#1","status_code":"SUCCESS","status_message":"Done."}`),
-			},
+		Script: fakeOptionsFor([]subjectStep{
+			invoke("dispatch", "greeter"),
+			finish(`{"agent_instance_id":"standin-subject#1","status_code":"SUCCESS","status_message":"Done."}`),
+		},
 		),
 	}
 

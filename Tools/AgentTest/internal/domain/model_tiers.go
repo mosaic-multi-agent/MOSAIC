@@ -1,11 +1,11 @@
 package domain
 
-// EffectiveStub returns Stub, or Subject when Stub is empty.
+// EffectiveStub returns StandIn, or Subject when StandIn is empty.
 func (s ModelSelection) EffectiveStub() string {
-	if s.Stub == "" {
+	if s.StandIn == "" {
 		return s.Subject
 	}
-	return s.Stub
+	return s.StandIn
 }
 
 // TierModels returns exactly {TierTestSubject: s.Subject, TierTestStub:

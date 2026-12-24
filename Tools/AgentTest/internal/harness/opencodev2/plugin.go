@@ -10,18 +10,37 @@ import (
 	"strings"
 )
 
-// generatePlugin renders the interceptor plugin for the three phase bridges.
-// Pure over its inputs: equal bridges give byte-identical content.
-func generatePlugin(pre, post, completion bridge) ([]byte, error) {
-	literals := make([]string, 0, 6)
-	for _, b := range []bridge{pre, post, completion} {
+// runFiles is what the plugin needs to know about its run to leave evidence.
+type runFiles struct {
+	faultsDir  string
+	markerPath string
+	runID      string
+}
+
+// generatePlugin renders the interceptor plugin for the three phase bridges
+// and the run's evidence files. Pure over its inputs: equal inputs give
+// byte-identical content.
+func generatePlugin(pre, release, failed bridge, files runFiles) ([]byte, error) {
+	literals := make([]string, 0, 3)
+	for _, b := range []bridge{pre, release, failed} {
 		lit, err := bridgeLiteral(b)
 		if err != nil {
 			return nil, err
 		}
 		literals = append(literals, lit)
 	}
-	out := strings.NewReplacer("__PRE__", literals[0], "__POST__", literals[1], "__COMPLETION__", literals[2]).Replace(pluginTemplate)
+	encoded := make([]string, 0, 3)
+	for _, value := range []string{files.faultsDir, files.markerPath, files.runID} {
+		b, err := json.Marshal(value)
+		if err != nil {
+			return nil, fmt.Errorf("opencode-v2: encoding run files: %w", err)
+		}
+		encoded = append(encoded, string(b))
+	}
+	out := strings.NewReplacer(
+		"__PRE__", literals[0], "__RELEASE__", literals[1], "__FAILED__", literals[2],
+		"__FAULTS_DIR__", encoded[0], "__MARKER_PATH__", encoded[1], "__RUN_ID__", encoded[2],
+	).Replace(pluginTemplate)
 	return []byte(out), nil
 }
 

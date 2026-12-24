@@ -1,0 +1,11 @@
+schema_version: 1
+id: burst-e2e
+description: >
+  Three planners, one per domain, started in one burst.
+defaults:
+  timeout: 30s
+  turn_limit: 20
+  repetitions: 1
+  pass_rate: 1.0
+tests:
+  - path: burst.test.yaml

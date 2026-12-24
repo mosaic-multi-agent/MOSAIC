@@ -15,9 +15,6 @@ type FailureReason string
 const (
 	// An assertion the test declared did not hold.
 	ReasonAssertion FailureReason = "ASSERTION"
-	// A stubbed collaborator did not echo its stub faithfully. Always
-	// evaluated, unconditional, never inverted.
-	ReasonEchoMismatch FailureReason = "ECHO_MISMATCH"
 	// A lock was reclaimed, so a state update may have been lost and the
 	// verdict rests on possibly-wrong state. Reported distinctly so an
 	// infrastructure fault is never mistaken for a subject regression.
@@ -26,4 +23,6 @@ const (
 	ReasonTimeout FailureReason = "TIMEOUT"
 	// The tool itself could not complete the run.
 	ReasonInfrastructure FailureReason = "INFRASTRUCTURE"
+	// A reply held back by a release condition was never released.
+	ReasonReplyHeld FailureReason = "REPLY_HELD"
 )

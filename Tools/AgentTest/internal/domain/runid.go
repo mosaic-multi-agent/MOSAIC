@@ -36,7 +36,7 @@ func ValidRunID(s string) bool {
 // RunIDPrelude returns the text prepended to the subject's opening message so
 // the bundle's extraction recovers the run id.
 //
-// Transparency contract, the same one EchoInstruction carries: the text
+// Transparency contract: the text
 // contains no test-revealing vocabulary. It must read as ordinary
 // orchestration preamble to a subject that reads it, because a subject able
 // to tell it is being exercised invalidates the measurement.

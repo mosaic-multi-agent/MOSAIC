@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "test_id": "uncreatable-files",
+  "on_unmatched": "halt",
+  "stubs": [
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Billing/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Billing planned"
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Billing/blocker",
+            "content": "a file\n"
+          },
+          {
+            "path": "Orchestration-{run_id}/Billing/blocker/inner.md",
+            "content": "never written\n"
+          }
+        ]
+      }
+    }
+  ]
+}

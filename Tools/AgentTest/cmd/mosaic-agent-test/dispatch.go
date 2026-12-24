@@ -29,7 +29,6 @@ import (
 	"mosaic-agent-test/internal/domain"
 	"mosaic-agent-test/internal/fixtures"
 	"mosaic-agent-test/internal/harness/claudecode"
-	"mosaic-agent-test/internal/harness/opencode"
 	"mosaic-agent-test/internal/harness/opencodev2"
 	"mosaic-agent-test/internal/launch"
 	"mosaic-agent-test/internal/modelevidence"
@@ -165,7 +164,7 @@ func supportedHarnesses() []commonharness.CLIHarness {
 // local restatement of identity strings.
 func isSupportedHarness(id string) bool {
 	switch id {
-	case commonharness.HarnessIDClaudeCode, commonharness.HarnessIDOpenCode, commonharness.HarnessIDOpenCodeV2:
+	case commonharness.HarnessIDClaudeCode, commonharness.HarnessIDOpenCodeV2:
 		return true
 	default:
 		return false
@@ -194,7 +193,6 @@ func supportedModelCatalogs() []commonharness.ModelCatalog {
 // adapter.
 type adapterOptions struct {
 	ClaudeCode claudecode.Options
-	OpenCode   opencode.Options
 	OpenCodeV2 opencodev2.Options
 }
 
@@ -210,8 +208,6 @@ func newAdapter(id string, opts adapterOptions) (domain.HarnessAdapter, error) {
 	switch id {
 	case commonharness.HarnessIDClaudeCode:
 		return claudecode.New(opts.ClaudeCode), nil
-	case commonharness.HarnessIDOpenCode:
-		return opencode.New(opts.OpenCode), nil
 	case commonharness.HarnessIDOpenCodeV2:
 		return opencodev2.New(opts.OpenCodeV2), nil
 	default:
@@ -232,8 +228,6 @@ func decoderFor(id string) (launch.Decoder, error) {
 	switch id {
 	case commonharness.HarnessIDClaudeCode:
 		return claudecode.DecodeEnvelope, nil
-	case commonharness.HarnessIDOpenCode:
-		return opencode.DecodeEnvelope, nil
 	case commonharness.HarnessIDOpenCodeV2:
 		return opencodev2.DecodeEnvelope, nil
 	default:
@@ -539,8 +533,6 @@ func buildDeps(cfg WiringConfig) (Deps, error) {
 	// so its CheckEnvironment below actually validates the bundle this
 	// invocation resolved (flag, environment variable or the binary-relative
 	// default) rather than always seeing an empty, unchecked directory.
-	// opencode declares no bundle option: it runs no interpreter and has
-	// nothing to validate here.
 	factory := newHarnessFactory(adapterOptions{
 		ClaudeCode: claudecode.Options{LoggerBundleDir: cfg.LoggerBundleDir},
 	})

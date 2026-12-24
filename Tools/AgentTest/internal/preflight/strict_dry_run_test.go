@@ -1,8 +1,8 @@
 package preflight_test
 
 // Tests for the preflight dry-run deploy of a catalogue-path subject: it sends
-// the tier-to-model map derived from the user's selection (stub falling back
-// to subject), and a strict unresolved-model failure from the deployment tool
+// the tier-to-model map derived from the user's selection (both tiers on the
+// subject model), and a strict unresolved-model failure from the deployment tool
 // is reported naming the agent and tier.
 
 import (
@@ -25,12 +25,7 @@ func TestValidate_DryRunDeploy_SendsTierMapOfTheSelection(t *testing.T) {
 		want      map[string]string
 	}{
 		{
-			"distinct subject and stub",
-			preflight.Overrides{SubjectModel: "subj", StubModel: "stub"},
-			map[string]string{domain.TierTestSubject: "subj", domain.TierTestStub: "stub"},
-		},
-		{
-			"stub defaults to subject",
+			"stub tier takes the subject selection",
 			preflight.Overrides{SubjectModel: "subj"},
 			map[string]string{domain.TierTestSubject: "subj", domain.TierTestStub: "subj"},
 		},
@@ -57,18 +52,15 @@ func TestValidate_DryRunDeploy_SendsTierMapOfTheSelection(t *testing.T) {
 // dry run and the setup deploy cannot drift: the map sent is the one the
 // selection's single derivation yields.
 func TestValidate_DryRunDeploy_SendsTheSameMapAsTheSharedDerivation(t *testing.T) {
-	for _, sel := range []domain.ModelSelection{
-		{Subject: "subj", Stub: "stub"},
-		{Subject: "subj"},
-	} {
-		_, _, deployer := validateWithOverrides(t, preflight.Overrides{SubjectModel: sel.Subject, StubModel: sel.Stub})
+	sel := domain.ModelSelection{Subject: "subj"}
 
-		if len(deployer.deployCalls) != 1 {
-			t.Fatalf("selection %+v: Deploy called %d time(s), want 1", sel, len(deployer.deployCalls))
-		}
-		if got, want := deployer.deployCalls[0].TierModels, sel.TierModels(); !reflect.DeepEqual(got, want) {
-			t.Errorf("selection %+v: dry-run TierModels = %v, want ModelSelection.TierModels() = %v", sel, got, want)
-		}
+	_, _, deployer := validateWithOverrides(t, preflight.Overrides{SubjectModel: sel.Subject})
+
+	if len(deployer.deployCalls) != 1 {
+		t.Fatalf("Deploy called %d time(s), want 1", len(deployer.deployCalls))
+	}
+	if got, want := deployer.deployCalls[0].TierModels, sel.TierModels(); !reflect.DeepEqual(got, want) {
+		t.Errorf("dry-run TierModels = %v, want ModelSelection.TierModels() = %v", got, want)
 	}
 }
 

@@ -226,18 +226,14 @@ func formatTotals(counts map[domain.Verdict]int) string {
 	return strings.Join(parts, " ")
 }
 
-// writeRunModels prints the run's model lines: the observed subject model and
-// the selected stub model, for a verified run only. A run that is not verified
-// carries no model label; its selected and observed values appear only in the
-// excluded-run detail.
+// writeRunModels prints the run's observed subject model line, for a
+// verified run only. A run that is not verified carries no model label; its
+// selected and observed values appear only in the excluded-run detail.
 func writeRunModels(w io.Writer, run RunReport) error {
 	label := run.ModelLabel()
 	if label == "" {
 		return nil
 	}
-	if _, err := fmt.Fprintf(w, "  observed subject model: %s\n", label); err != nil {
-		return err
-	}
-	_, err := fmt.Fprintf(w, "  selected stub model: %s\n", subjectVersionOrUnknown(run.StubModel))
+	_, err := fmt.Fprintf(w, "  observed subject model: %s\n", label)
 	return err
 }

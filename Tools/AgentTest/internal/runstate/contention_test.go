@@ -199,7 +199,5 @@ func newStateForTest(testID string) domain.RunState {
 		TestID:               testID,
 		RunNumber:            1,
 		CollaboratorCounters: map[string]int{},
-		PendingStubs:         map[string]domain.PendingStub{},
-		InFlight:             map[string]domain.InFlight{},
 	}
 }

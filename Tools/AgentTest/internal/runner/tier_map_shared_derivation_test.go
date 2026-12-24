@@ -18,12 +18,11 @@ func TestSetup_DeployTierMap_EqualsTheSelectionsDerivation(t *testing.T) {
 		name string
 		sel  domain.ModelSelection
 	}{
-		{"subject and stub selected", domain.ModelSelection{Subject: "selected-subject", Stub: "selected-stub"}},
 		{"stub follows subject", domain.ModelSelection{Subject: "selected-subject"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			req := catalogueRequestWithModels("shared-derivation", "", "", tc.sel)
+			req := catalogueRequestWithModels("shared-derivation", "", tc.sel)
 
 			got := setupDeployTierMap(t, req)
 

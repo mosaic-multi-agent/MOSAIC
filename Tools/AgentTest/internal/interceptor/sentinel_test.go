@@ -39,7 +39,7 @@ func TestRun_PreInvocation_EarlyExitThresholdReached_DoesNotWriteSentinel(t *tes
 
 	// No stubs: the call will halt with HaltUnmatched, but must NOT produce
 	// HaltEarlyExit or write the sentinel.
-	h := newHarness(t, state, domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt}, domain.HarnessCapabilities{SupportsDirectSubstitution: true}, nil)
+	h := newHarness(t, state, domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt})
 
 	native := encodePre(t, id, "corr-1", "researcher#1", "do work")
 	reply, exitCode, _ := run(t, h.Config, domain.PhasePre, native)
@@ -96,7 +96,7 @@ func (p poisonedStore) Update(func(domain.RunState) (domain.RunState, error)) (r
 
 func TestRun_PreInvocation_SentinelPresent_HaltsOnEntryWithoutTouchingState(t *testing.T) {
 	id := domain.CollaboratorIdentity{ToolName: "Task", AgentIdentity: "researcher"}
-	h := newHarness(t, baseState(), domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt}, domain.HarnessCapabilities{SupportsDirectSubstitution: true}, nil)
+	h := newHarness(t, baseState(), domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt})
 
 	sentinelPath := filepath.Join(h.ControlDir, domain.EarlyExitSentinelName)
 	if err := os.WriteFile(sentinelPath, nil, 0o644); err != nil {

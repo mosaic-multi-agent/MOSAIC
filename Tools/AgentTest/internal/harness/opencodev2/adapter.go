@@ -41,18 +41,15 @@ func (a *Adapter) ID() string { return HarnessID }
 // Capabilities implements domain.HarnessAdapter. The value is constant for the
 // adapter's lifetime; ProducibleToolNames is a fresh slice per call.
 //
-// The declarations follow what the interceptor plugin can observe: a rewrite
-// or rejection before the call runs, a launch-time acknowledgement after it,
-// and the child's real reply from its first completion wake-up, which carries
-// the dispatch's call id.
+// The declarations follow what the interceptor plugin can do: it answers the
+// subagent call itself and delivers the reply when released, linking every
+// call of one dispatch by its tool call id. It rewrites no input and forwards
+// nothing after the dispatch, so nothing else is claimed.
 func (a *Adapter) Capabilities() domain.HarnessCapabilities {
 	return domain.HarnessCapabilities{
-		SupportsDirectSubstitution: false,
-		SupportsPostInterception:   true,
-		SupportsReplyRecovery:      true,
-		CorrelationField:           "id",
-		RegistrationModel:          domain.RegistrationDirectoryDrop,
-		BridgeKind:                 domain.BridgeInProcess,
-		ProducibleToolNames:        []string{domain.DispatchToolName},
+		CorrelationField:    "id",
+		RegistrationModel:   domain.RegistrationDirectoryDrop,
+		BridgeKind:          domain.BridgeInProcess,
+		ProducibleToolNames: []string{domain.DispatchToolName},
 	}
 }

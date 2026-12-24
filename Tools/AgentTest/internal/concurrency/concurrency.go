@@ -11,6 +11,7 @@ import (
 	"sort"
 	"time"
 
+	"mosaic-agent-test/internal/dispatches"
 	"mosaic-agent-test/internal/domain"
 )
 
@@ -29,6 +30,10 @@ type interval struct {
 // It replays the log's start and end records as half-open intervals
 // [start, end): intervals that merely abut do not count as concurrent.
 // Invocations outside a group never contribute to that group's peak.
+//
+// A dispatch that is not a member of its group and started after a member had
+// finished (see GroupRoles) is left out of the peak, so follow-ups never make a
+// group look more concurrent than its members were.
 //
 // An invocation with a start record and no end record (crashed or timed
 // out) is excluded from the overlap computation and reported in Report. It
@@ -90,8 +95,12 @@ func Peaks(records []domain.LogRecord, groups []domain.ParallelGroup) (map[strin
 	}
 	sort.Ints(report.UnterminatedSeqs)
 
+	leftOut := lateNonMembers(records, groups)
 	byGroup := map[string][]interval{}
 	for _, iv := range completed {
+		if leftOut[iv.seq] {
+			continue
+		}
 		byGroup[iv.group] = append(byGroup[iv.group], iv)
 	}
 
@@ -101,6 +110,21 @@ func Peaks(records []domain.LogRecord, groups []domain.ParallelGroup) (map[strin
 	}
 
 	return peaks, report
+}
+
+// lateNonMembers returns the sequence numbers of the dispatches that do not
+// count towards their group's peak.
+func lateNonMembers(records []domain.LogRecord, groups []domain.ParallelGroup) map[int]bool {
+	all := dispatches.FromRecords(records)
+	out := map[int]bool{}
+	for _, g := range groups {
+		for _, d := range GroupRoles(all, g, 1) {
+			if d.Role != RoleMember && d.AfterMember {
+				out[d.Dispatch.Seq] = true
+			}
+		}
+	}
+	return out
 }
 
 // peakOverlap computes the maximum number of half-open intervals

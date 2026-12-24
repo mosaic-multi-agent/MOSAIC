@@ -1,0 +1,11 @@
+schema_version: 1
+id: uncreatable-files-e2e
+description: >
+  A stub declares a file below another file, which cannot be created.
+defaults:
+  timeout: 30s
+  turn_limit: 20
+  repetitions: 1
+  pass_rate: 1.0
+tests:
+  - path: uncreatable-files.test.yaml

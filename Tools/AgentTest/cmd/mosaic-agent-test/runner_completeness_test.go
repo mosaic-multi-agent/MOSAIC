@@ -36,7 +36,7 @@ import (
 	"mosaic-agent-test/internal/domain"
 	"mosaic-agent-test/internal/fixtures"
 	"mosaic-agent-test/internal/harness/claudecode"
-	"mosaic-agent-test/internal/harness/opencode"
+	"mosaic-agent-test/internal/harness/opencodev2"
 	"mosaic-agent-test/internal/preflight"
 	"mosaic-agent-test/internal/runner"
 	"mosaic-agent-test/internal/sideeffects"
@@ -112,6 +112,32 @@ func minimalRunnerRequest(testID string) runner.Request {
 	}
 }
 
+// definedSubjectAdapter is the real claudecode adapter with the subject's
+// definition deployed into the sandbox during provisioning, as the launch
+// reads it from there. Embedding keeps every other method of the adapter.
+type definedSubjectAdapter struct {
+	*claudecode.Adapter
+	definitionPath string
+}
+
+// newTestDefinedSubjectAdapter builds the adapter for the subject of req.
+func newTestDefinedSubjectAdapter(req runner.Request) definedSubjectAdapter {
+	return definedSubjectAdapter{
+		Adapter:        claudecode.New(claudecode.Options{}),
+		definitionPath: req.Test.Definition.Subject.DefinitionPath,
+	}
+}
+
+func (a definedSubjectAdapter) Provision(ctx context.Context, req domain.ProvisionRequest) (domain.Provisioning, error) {
+	prov, err := a.Adapter.Provision(ctx, req)
+	if err != nil {
+		return prov, err
+	}
+	definition := "---\nname: researcher\ndescription: test subject\ntools: Read\n---\n\nBody.\n"
+	path := filepath.Join(req.Sandbox.SubjectDir, filepath.FromSlash(a.definitionPath))
+	return prov, os.WriteFile(path, []byte(definition), 0o644)
+}
+
 // claudecodeFixtureBundleDir resolves the claudecode adapter package's own
 // test fixture bundle, whose "claude-code" variant registers a PreToolUse
 // entry invoking the published interpreter placeholder ("python3") — the
@@ -126,24 +152,6 @@ func claudecodeFixtureBundleDir(t *testing.T) string {
 	return abs
 }
 
-// extractJSONArrayLiteral finds "const <name> = [...]" in generated and
-// returns the bracketed literal, so a test can decode it as JSON without
-// parsing the surrounding generated TypeScript module.
-func extractJSONArrayLiteral(generated, name string) (string, bool) {
-	marker := "const " + name + " = "
-	idx := strings.Index(generated, marker)
-	if idx < 0 {
-		return "", false
-	}
-	rest := generated[idx+len(marker):]
-	end := strings.IndexByte(rest, '\n')
-	if end < 0 {
-		return "", false
-	}
-	line := strings.TrimSuffix(strings.TrimSpace(rest[:end]), ";")
-	return line, true
-}
-
 // TestRun_ClaudeCodeRegisteredHookArgvBeginsWithInterceptorSubcommand
 // asserts that, once the runner's provision request is complete, the
 // claudecode adapter's generated settings.json registers the interceptor
@@ -151,8 +159,8 @@ func extractJSONArrayLiteral(generated, name string) (string, bool) {
 // invokes that command and, per selectFrontend's own routing rule, must
 // reach the interceptor rather than falling through to the CLI frontend.
 func TestRun_ClaudeCodeRegisteredHookArgvBeginsWithInterceptorSubcommand(t *testing.T) {
-	deps := realAdapterRunnerDeps(t, claudecode.New(claudecode.Options{}), "")
 	req := minimalRunnerRequest("claudecode-argv-routing")
+	deps := realAdapterRunnerDeps(t, newTestDefinedSubjectAdapter(req), "")
 
 	deps.Launcher = capturingLauncher{fn: func(ctx context.Context, plan domain.SpawnPlan) (domain.SubjectResult, error) {
 		raw, err := os.ReadFile(filepath.Join(plan.WorkingDir, claudecode.SettingsRelPath))
@@ -183,34 +191,33 @@ func TestRun_ClaudeCodeRegisteredHookArgvBeginsWithInterceptorSubcommand(t *test
 	}
 }
 
-// TestRun_OpenCodeRegisteredHookArgvBeginsWithInterceptorSubcommand is
-// claudecode's sibling test above, driven against the opencode adapter's
+// TestRun_OpenCodeV2RegisteredHookArgvBeginsWithInterceptorSubcommand is
+// claudecode's sibling test above, driven against the opencode-v2 adapter's
 // generated plugin instead of a settings document.
-func TestRun_OpenCodeRegisteredHookArgvBeginsWithInterceptorSubcommand(t *testing.T) {
-	deps := realAdapterRunnerDeps(t, opencode.New(opencode.Options{}), "")
-	req := minimalRunnerRequest("opencode-argv-routing")
+func TestRun_OpenCodeV2RegisteredHookArgvBeginsWithInterceptorSubcommand(t *testing.T) {
+	deps := realAdapterRunnerDeps(t, opencodev2.New(opencodev2.Options{}), "")
+	req := minimalRunnerRequest("opencode-v2-argv-routing")
 
 	deps.Launcher = capturingLauncher{fn: func(ctx context.Context, plan domain.SpawnPlan) (domain.SubjectResult, error) {
-		raw, err := os.ReadFile(filepath.Join(plan.WorkingDir, opencode.PluginsRelDir, opencode.PluginFileName))
+		done := domain.SubjectResult{Disposition: domain.DispositionCompleted}
+		path := filepath.Join(plan.WorkingDir, filepath.FromSlash(opencodev2.PluginsRelDir), opencodev2.PluginFileName)
+		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Errorf("reading generated interceptor plugin: %v", err)
-			return domain.SubjectResult{Disposition: domain.DispositionCompleted}, nil
+			return done, nil
 		}
 
-		preArgsJSON, ok := extractJSONArrayLiteral(string(raw), "PRE_ARGS")
-		if !ok {
-			t.Errorf("generated plugin does not declare a PRE_ARGS literal; got:\n%s", raw)
-			return domain.SubjectResult{Disposition: domain.DispositionCompleted}, nil
+		subcommand, err := json.Marshal(domain.InterceptorSubcommand)
+		if err != nil {
+			t.Errorf("encoding the subcommand: %v", err)
+			return done, nil
 		}
-		var preArgs []string
-		if err := json.Unmarshal([]byte(preArgsJSON), &preArgs); err != nil {
-			t.Errorf("decoding PRE_ARGS literal %q: %v", preArgsJSON, err)
-			return domain.SubjectResult{Disposition: domain.DispositionCompleted}, nil
+		first := strings.Index(string(raw), string(subcommand))
+		added := strings.Index(string(raw), `"--control-dir"`)
+		if first < 0 || added < 0 || first > added {
+			t.Errorf("generated plugin must pass %s ahead of the added flags so the harness routes to the interceptor; got:\n%s", subcommand, raw)
 		}
-		if len(preArgs) == 0 || preArgs[0] != domain.InterceptorSubcommand {
-			t.Errorf("generated plugin's PRE_ARGS = %v, want it to begin with %q so the harness routes to the interceptor rather than falling through to the CLI frontend", preArgs, domain.InterceptorSubcommand)
-		}
-		return domain.SubjectResult{Disposition: domain.DispositionCompleted}, nil
+		return done, nil
 	}}
 
 	if _, err := runner.Run(context.Background(), deps, req, nil); err != nil {
@@ -225,9 +232,9 @@ func TestRun_OpenCodeRegisteredHookArgvBeginsWithInterceptorSubcommand(t *testin
 // document the logger hooks actually run under.
 func TestRun_ClaudeCodeProvisionedSettingsUseTheResolvedInterpreterNotThePublishedPlaceholder(t *testing.T) {
 	const resolvedInterpreter = "py"
-	deps := realAdapterRunnerDeps(t, claudecode.New(claudecode.Options{}), resolvedInterpreter)
-	deps.LoggerBundleDir = claudecodeFixtureBundleDir(t)
 	req := minimalRunnerRequest("claudecode-interpreter-substitution")
+	deps := realAdapterRunnerDeps(t, newTestDefinedSubjectAdapter(req), resolvedInterpreter)
+	deps.LoggerBundleDir = claudecodeFixtureBundleDir(t)
 
 	deps.Launcher = capturingLauncher{fn: func(ctx context.Context, plan domain.SpawnPlan) (domain.SubjectResult, error) {
 		raw, err := os.ReadFile(filepath.Join(plan.WorkingDir, claudecode.SettingsRelPath))

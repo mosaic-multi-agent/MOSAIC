@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"sync"
 
 	commonharness "mosaic-common/harness"
 
@@ -108,6 +109,16 @@ func New(dec Decoder, opts ...Option) domain.SubjectLauncher {
 	return &Launcher{dec: dec, cfg: cfg}
 }
 
+// firstLineObserver returns a line observer that calls onFirst for the first
+// line only, or nil when nothing is to be reported.
+func firstLineObserver(onFirst func()) func([]byte) {
+	if onFirst == nil {
+		return nil
+	}
+	var once sync.Once
+	return func([]byte) { once.Do(onFirst) }
+}
+
 // Launch implements domain.SubjectLauncher.
 //
 // It performs process control through mosaic-common/harness.Run alone: no
@@ -163,11 +174,12 @@ func (l *Launcher) Launch(ctx context.Context, plan domain.SpawnPlan) (domain.Su
 	}
 
 	resp, runErr := commonharness.Run(ctx, cmd, plan.Args, commonharness.RunOptions{
-		WorkingDir: plan.WorkingDir,
-		Env:        plan.Env,
-		Stdin:      plan.Stdin,
-		Timeout:    plan.Timeout,
-		Sink:       sink,
+		WorkingDir:   plan.WorkingDir,
+		Env:          plan.Env,
+		Stdin:        plan.Stdin,
+		Timeout:      plan.Timeout,
+		Sink:         sink,
+		OnStdoutLine: firstLineObserver(plan.OnFirstOutput),
 	})
 
 	result, decErr := l.dec(resp, runErr)

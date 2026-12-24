@@ -19,13 +19,14 @@
 
 ## System-Wide Patterns
 
-- **Layered import boundaries, mechanically enforced.** Every package is classified into exactly one layer: `domain` (no internal imports) → pure cores (`stubmatch`, `intercept`, `evaluate`, `concurrency`, `protocolcheck` — import only domain and each other, no I/O, no ambient clock reads) → adapters/stores (`workspace`, `runstate`, `invlog`, `harness/*`, `launch`, `orchstate`, `cost`, `agentdeploy`, `report`, `sideeffects`, `authoring`, `fixtures`, `preflight` — import only domain and pure cores, with `preflight` alone allowed to also import `authoring`/`fixtures`) → use cases (`interceptor`, `runner`, `suite` — may also import adapters, never `cli`/`tui`) → frontends (`cli`, `tui` — never import each other, except both may import `report`, `preflight`, `authoring`). A package the classification table doesn't recognise is itself treated as a violation.
-- **External tool dependency: `mosaic-deploy`.** The composition root stages `mosaic-deploy` beside the binary and wires a `domain.AgentDeployer` port (implemented in `internal/agentdeploy`) that invokes it as a subprocess. This module never imports `mosaic-deploy` directly — doing so would pull the deployment tool's concrete harness knowledge across the harness isolation boundary. The port communicates via JSON on stdout, using the deploy tool's `render` subcommand with `--output json`. Generic-form stub collaborator definitions live in `Tools/AgentTest/agents/`, one file per agent key, never in the product catalogue.
+- **Layered import boundaries, mechanically enforced.** Every package is classified into exactly one layer: `domain` (no internal imports) → pure cores (`dispatches`, `stubmatch`, `intercept`, `evaluate`, `concurrency`, `protocolcheck` — import only domain and each other, no I/O, no ambient clock reads) → adapters/stores (`workspace`, `runstate`, `invlog`, `harness/*`, `launch`, `orchstate`, `cost`, `agentdeploy`, `report`, `sideeffects`, `authoring`, `fixtures`, `preflight` — import only domain and pure cores, with `preflight` alone allowed to also import `authoring`/`fixtures`) → use cases (`interceptor`, `runner`, `suite` — may also import adapters, never `cli`/`tui`) → frontends (`cli`, `tui` — never import each other, except both may import `report`, `preflight`, `authoring`). A package the classification table doesn't recognise is itself treated as a violation.
+- **External tool dependency: `mosaic-deploy`.** The composition root stages `mosaic-deploy` beside the binary and wires a `domain.AgentDeployer` port (implemented in `internal/agentdeploy`) that invokes it as a subprocess. This module never imports `mosaic-deploy` directly — doing so would pull the deployment tool's concrete harness knowledge across the harness isolation boundary. The port communicates via JSON on stdout, using the deploy tool's `deploy` subcommand (test catalogue) or `render` subcommand (`stub_agents`) with `--output json`. Stub collaborator definitions live in the test catalogue (`Tools/AgentTest/catalog/Subagents/TestStubs/`), never in the product catalogue.
 - **Harness isolation.** No package outside `internal/harness/` may import a concrete harness adapter package directly. The one narrow exception is the composition root (`cmd/mosaic-agent-test`), which alone may construct a concrete adapter.
 - **Purity discipline.** Pure-core packages take time as an explicit parameter (never `time.Now()`) and perform no I/O, so decisions are reproducible and testable without a sandbox, a clock or a process.
 - **Ports over concretions.** Nearly every cross-area collaboration point is an interface defined in `domain` (or a narrow package-local interface such as `suite.TestRunner`), with exactly one production implementation wired once, in the composition root.
 - **Conformance suites as executable specifications.** Both the harness adapter port and the architecture layering have a suite/tool that is the authority on the obligation, run against every implementation (including scripted fakes) rather than duplicated per implementation.
-- **A test tool must not damage the thing it is measuring.** The interceptor process (invoked synchronously inside a live agent turn) must never crash or hang the subject — any internal failure degrades to a valid native reply rather than propagating.
+- **Stub replies are delivered directly.** The harness hands the stub reply to the subject; no collaborator model runs. A dispatch is accepted first and released later, and both steps are linked by the harness's own call identifier.
+- **The interceptor fails closed and never hangs the subject.** A call it cannot process that could start a collaborator or deliver a reply is refused and recorded as an infrastructure fault; a plugin that is not proven active stops the run.
 
 ## Key Invariants
 
@@ -59,12 +60,10 @@ stub_agents:
   - identity:
       tool: dispatch
       agent: researcher
-    source: ../agents/researcher.md    # relative to this test definition file
+    source: stubs/researcher.md        # relative to this test definition file
 ```
 
-The source path points to a generic-form definition in `Tools/AgentTest/agents/`. The `stub_agents` key is distinct from the stub registry (`.stubs.json`): the registry declares what a collaborator *replies*; `stub_agents` declares the *definition file* that makes the dispatch a legal one. Both are needed for a collaborator that is both declared in the registry and dispatched to.
-
-See `Tools/AgentTest/agents/README.md` for the file naming convention, required frontmatter fields, and ID assignment for files in that directory.
+The source path points to a generic-form definition file, resolved relative to the test definition. The `stub_agents` key is distinct from the stub registry (`.stubs.json`): the registry declares what a collaborator *replies*; `stub_agents` declares the *definition file* that makes the dispatch a legal one. Catalogue-based tests (`--catalog-folder`) need no `stub_agents`: the test catalogue holds the definitions.
 
 ## Known Complexity
 

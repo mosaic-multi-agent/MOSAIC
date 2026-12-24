@@ -43,7 +43,6 @@ var runValueFlags = map[string]bool{
 	"repetitions":         true,
 	"report-path":         true,
 	"subject-model":       true,
-	"stub-model":          true,
 	"max-concurrent-runs": true,
 }
 
@@ -324,16 +323,6 @@ func resolveInput(inv parsedInvocation, o Options) (preflight.Input, error) {
 		}
 		in.Overrides.SubjectModel = v
 	}
-	if v, ok := inv.flags["stub-model"]; ok {
-		if v == "" {
-			return in, usageError{"--stub-model requires a non-empty value"}
-		}
-		if err := validateModelID("--stub-model", v, in.HarnessID, o.Models); err != nil {
-			return in, err
-		}
-		in.Overrides.StubModel = v
-	}
-
 	return in, nil
 }
 

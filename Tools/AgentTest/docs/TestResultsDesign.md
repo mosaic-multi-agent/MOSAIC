@@ -20,7 +20,7 @@ The system needs to:
 There are two independent environmental variables that affect orchestrator routing accuracy:
 
 - **Model.** The same orchestrator instructions, interpreted by different LLMs, yield different routing correctness rates.
-- **Harness.** The same model, run through different agent harnesses (Claude Code, OpenCode, etc.), may score differently because harness system prompts and tool shapes influence the LLM's behaviour.
+- **Harness.** The same model, run through different agent harnesses (Claude Code, OpenCode V2, etc.), may score differently because harness system prompts and tool shapes influence the LLM's behaviour.
 
 Both axes are analytically equal — neither is inherently "above" the other. The storage and summary design must serve comparisons along both axes without privileging one.
 
@@ -64,7 +64,7 @@ The concern with flat is file volume. A version folder running 5 suites x 3 harn
 ```
 
 - **suite-id**: from the report's `suite_id` field (e.g. `status-routing`)
-- **harness-id**: from the runs' `harness_id` field (e.g. `claude-code`, `opencode`)
+- **harness-id**: from the runs' `harness_id` field (e.g. `claude-code`, `opencode-v2`). Harness ids in stored results are plain strings, so results recorded under a harness that is no longer supported stay readable and are grouped under their own id
 - **model-short**: a shortened model identifier derived from `subject_model`, stripping the provider prefix (e.g. `claude-sonnet-4.6` from `github-copilot/claude-sonnet-4.6`)
 - **timestamp**: ISO 8601 compact (e.g. `20260823T191126`)
 - **separator**: `--` (double dash) to avoid ambiguity with hyphens in identifiers
@@ -158,7 +158,7 @@ Analysis sections become stale when new data arrives. The tool does not warn abo
 
 ```markdown
 <!-- generated:model-comparison -->
-| Model | claude-code | opencode | Average |
+| Model | claude-code | opencode-v2 | Average |
 |-------|-------------|----------|---------|
 | claude-sonnet-4.6 | 83.3% | 66.7% | 75.0% |
 <!-- /generated:model-comparison -->
@@ -207,7 +207,7 @@ One subsection per model. Each contains the overall model score followed by per-
 | Harness | Tests | Passed | Pass Rate | Avg Duration |
 |---------|-------|--------|-----------|--------------|
 | claude-code | 12 | 10 | 83.3% | 38s |
-| opencode | 12 | 8 | 66.7% | 45s |
+| opencode-v2 | 12 | 8 | 66.7% | 45s |
 
 ### Suite: status-routing (claude-code)
 | Test | Reps | Passed | Rate | Avg Duration | Failure Classes |
@@ -215,7 +215,7 @@ One subsection per model. Each contains the overall model score followed by per-
 | findings-route-back | 10 | 8 | 80% | 45s | assertion_failure |
 | partially-done-redispatch | 10 | 10 | 100% | 32s | — |
 
-### Suite: status-routing (opencode)
+### Suite: status-routing (opencode-v2)
 | Test | Reps | Passed | Rate | Avg Duration | Failure Classes |
 |------|------|--------|------|--------------|-----------------|
 | findings-route-back | 10 | 6 | 60% | 52s | assertion_failure |
@@ -239,7 +239,7 @@ Cross-model table, one row per model, aggregated across all suites.
 ## Model Comparison
 
 ### Overall Pass Rate
-| Model | claude-code | opencode | Average |
+| Model | claude-code | opencode-v2 | Average |
 |-------|-------------|----------|---------|
 | claude-sonnet-4.6 | 83.3% | 66.7% | 75.0% |
 | gpt-4o | 66.7% | 58.3% | 62.5% |
@@ -247,7 +247,7 @@ Cross-model table, one row per model, aggregated across all suites.
 
 ### Per Suite
 #### status-routing
-| Model | claude-code | opencode |
+| Model | claude-code | opencode-v2 |
 |-------|-------------|----------|
 | claude-sonnet-4.6 | 90% | 75% |
 | gpt-4o | 70% | 60% |
@@ -270,20 +270,20 @@ Same data, pivoted — one row per harness, comparing across models. This direct
 | Harness | claude-sonnet-4.6 | gpt-4o | gemini-2.5-pro | Average |
 |---------|--------------------|--------|----------------|---------|
 | claude-code | 83.3% | 66.7% | 75.0% | 75.0% |
-| opencode | 66.7% | 58.3% | 66.7% | 63.9% |
+| opencode-v2 | 66.7% | 58.3% | 66.7% | 63.9% |
 
 ### Per Suite
 #### status-routing
 | Harness | claude-sonnet-4.6 | gpt-4o |
 |---------|--------------------|--------|
 | claude-code | 90% | 70% |
-| opencode | 75% | 60% |
+| opencode-v2 | 75% | 60% |
 
 <!-- analysis:harness-comparison -->
 <!-- /analysis:harness-comparison -->
 ```
 
-Analysis placeholder for harness-specific observations — e.g. "OpenCode's system prompt biases the model toward advancing rather than routing back, producing a consistent 10-15% penalty on findings-route-back across all models."
+Analysis placeholder for harness-specific observations — e.g. "OpenCode V2's system prompt biases the model toward advancing rather than routing back, producing a consistent 10-15% penalty on findings-route-back across all models."
 
 #### Section 5: Problem Areas
 
@@ -312,7 +312,7 @@ The final section of the per-version summary is pure analysis — no generated t
 
 - Cross-cutting patterns: "All models struggle with findings routing when
   the On Findings target name is similar to the On Success target."
-- Harness impact narrative: "OpenCode's system prompt appears to bias the
+- Harness impact narrative: "OpenCode V2's system prompt appears to bias the
   model toward advancing rather than routing back, producing a consistent
   10-15% penalty on findings-route-back across all models."
 - Cost/performance trade-offs: "GPT-4o is 30% cheaper per run but 15%
@@ -382,7 +382,7 @@ For reference, these fields in the report schema feed the storage and summary sy
 - `test_id` — the test definition's numeric `id` (new per-run field; integer)
 - `harness_id` — which harness adapter produced this run
 - `subject_model` - model selected for the subject (a selection, never a label)
-- `stub_model` - model selected for stub responses (if applicable)
+- `stub_model` - empty in new reports; older reports may name a model
 - `observed_subject_models` - subject model(s) the run's logs show (array); `model_verification` - `verified`, `mismatch`, `no_evidence` or `not_assessed`
 - `subject_version` — orchestrator version from frontmatter
 - `harness_version` — version of the harness that ran the run (for Claude Code, from `claude --version`); omitted when unknown. It is retained in the stored copy but is not part of the file name or directory key.

@@ -239,12 +239,8 @@ const (
 	// Options.Harnesses.
 	ScreenHarnessSelect Screen = "harness_select"
 
-	// ScreenModelSelect offers subject-model then stub-model selection from
-	// Options.Models, keyed on the currently selected harness. It is one
-	// screen with two phases rather than two screens, because the two
-	// selections share a list, a cursor convention and an escape route, and
-	// because the stub phase's list is the subject phase's list plus one
-	// entry.
+	// ScreenModelSelect offers subject-model selection from Options.Models,
+	// keyed on the currently selected harness.
 	ScreenModelSelect Screen = "model_select"
 
 	ScreenSuiteSelect Screen = "suite_select"
@@ -265,14 +261,6 @@ const (
 	// binding. The screen's text tells the user that pre-flight is in progress
 	// for all selected suites.
 	ScreenPreflightNotice Screen = "preflight_notice"
-)
-
-// modelSelectPhase tracks which phase of the model-selection screen is active.
-type modelSelectPhase int
-
-const (
-	modelPhaseSubject modelSelectPhase = iota
-	modelPhaseStub
 )
 
 // ProgressMsg carries one folded progress event into the Bubble Tea message
@@ -347,18 +335,10 @@ type Model struct {
 	harnessCursor   int
 	selectedHarness string
 
-	// Model-select screen state (Stage 12). The screen has two sequential
-	// phases: subject then stub. modelPhase tracks which phase is active.
-	// modelCursor is the cursor position within the current phase's list.
-	// pendingSubjectModel holds the model confirmed on the subject phase
-	// before the stub phase completes; both are committed to
-	// selectedSubjectModel / selectedStubModel when the stub phase is
-	// accepted and control moves to suite-select.
-	modelPhase           modelSelectPhase
+	// Model-select screen state. modelCursor is the cursor position in the
+	// harness's model list.
 	modelCursor          int
-	pendingSubjectModel  string
 	selectedSubjectModel string
-	selectedStubModel    string
 
 	// Suite-select screen state.
 	suiteCursor     int
@@ -406,8 +386,7 @@ type Model struct {
 	// repetitions is the user-configured override for the number of repetitions
 	// per test. When nil, the suite's authored default applies. The suite-select
 	// screen shows this value; it threads through preflight.Overrides.Repetitions
-	// when a run starts, following the same pattern as selectedSubjectModel and
-	// selectedStubModel.
+	// when a run starts, following the same pattern as selectedSubjectModel.
 	repetitions *int
 
 	// maxConcurrentRuns is the user-configured override for the maximum number
@@ -788,11 +767,8 @@ func (m Model) updateHarnessSelect(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.selectedHarness = m.opts.Harnesses[m.harnessCursor].ID
 		// Reset model-select state so a new harness starts clean: any selection
 		// made for the previous harness cannot survive into this one.
-		m.modelPhase = modelPhaseSubject
 		m.modelCursor = 0
-		m.pendingSubjectModel = ""
 		m.selectedSubjectModel = ""
-		m.selectedStubModel = ""
 		m.screen = ScreenModelSelect
 		return m, nil
 	}
@@ -812,102 +788,35 @@ func (m Model) currentModelIDs() []string {
 	return nil
 }
 
-// updateModelSelect handles the model-selection screen's two sequential phases.
-//
-// Subject phase: the user selects which model the agent under test runs on,
-// from the harness's catalog. Enter advances to the stub phase; Escape returns
-// to harness-select.
-//
-// Stub phase: the user selects which model every stub collaborator runs on.
-// The list is "same as subject" (position 0, resolves to empty StubModel
-// override) followed by the harness's catalog. Enter accepts the selection and
-// advances to suite-select; Escape returns to the subject phase.
+// updateModelSelect handles the model-selection screen: the user selects which
+// model the agent under test runs on, from the harness's catalog. Enter accepts
+// it and advances to suite-select; Escape returns to harness-select.
 func (m Model) updateModelSelect(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	ids := m.currentModelIDs()
 
-	switch m.modelPhase {
-	case modelPhaseSubject:
-		switch {
-		case tuicommon.MatchesKey(msg, tuicommon.GlobalKeys.Down):
-			if m.modelCursor < len(ids)-1 {
-				m.modelCursor++
-			}
-			return m, nil
-
-		case tuicommon.MatchesKey(msg, tuicommon.GlobalKeys.Up):
-			if m.modelCursor > 0 {
-				m.modelCursor--
-			}
-			return m, nil
-
-		case tuicommon.MatchesKey(msg, tuicommon.GlobalKeys.Select):
-			// Confirm the subject model at the current cursor position.
-			if m.modelCursor < len(ids) {
-				m.pendingSubjectModel = ids[m.modelCursor]
-			} else {
-				m.pendingSubjectModel = ""
-			}
-			// Advance to stub phase with cursor reset to position 0 ("same as subject").
-			m.modelPhase = modelPhaseStub
-			m.modelCursor = 0
-			return m, nil
-
-		case tuicommon.MatchesKey(msg, tuicommon.GlobalKeys.Back):
-			// Escape: return to harness-select.
-			m.modelPhase = modelPhaseSubject
-			m.modelCursor = 0
-			m.pendingSubjectModel = ""
-			m.screen = ScreenHarnessSelect
-			return m, nil
+	switch {
+	case tuicommon.MatchesKey(msg, tuicommon.GlobalKeys.Down):
+		if m.modelCursor < len(ids)-1 {
+			m.modelCursor++
 		}
 
-	case modelPhaseStub:
-		// Stub list: ["same as subject"] + ids.
-		stubLen := 1 + len(ids)
-		switch {
-		case tuicommon.MatchesKey(msg, tuicommon.GlobalKeys.Down):
-			if m.modelCursor < stubLen-1 {
-				m.modelCursor++
-			}
-			return m, nil
-
-		case tuicommon.MatchesKey(msg, tuicommon.GlobalKeys.Up):
-			if m.modelCursor > 0 {
-				m.modelCursor--
-			}
-			return m, nil
-
-		case tuicommon.MatchesKey(msg, tuicommon.GlobalKeys.Select):
-			// Commit selections from both phases.
-			m.selectedSubjectModel = m.pendingSubjectModel
-			if m.modelCursor == 0 {
-				// "Same as subject" resolves to empty StubModel, matching
-				// the CLI's "omit --stub-model" case.
-				m.selectedStubModel = ""
-			} else {
-				stubIdx := m.modelCursor - 1
-				if stubIdx < len(ids) {
-					m.selectedStubModel = ids[stubIdx]
-				} else {
-					m.selectedStubModel = ""
-				}
-			}
-			m.pendingSubjectModel = ""
-			m.modelPhase = modelPhaseSubject
-			m.modelCursor = 0
-			m.screen = ScreenSuiteSelect
-			return m, nil
-
-		case tuicommon.MatchesKey(msg, tuicommon.GlobalKeys.Back):
-			// Escape: return to subject phase with cursor reset.
-			m.modelPhase = modelPhaseSubject
-			m.modelCursor = 0
-			// Clear the pending subject model since the user may re-select.
-			m.pendingSubjectModel = ""
-			return m, nil
+	case tuicommon.MatchesKey(msg, tuicommon.GlobalKeys.Up):
+		if m.modelCursor > 0 {
+			m.modelCursor--
 		}
+
+	case tuicommon.MatchesKey(msg, tuicommon.GlobalKeys.Select):
+		m.selectedSubjectModel = ""
+		if m.modelCursor < len(ids) {
+			m.selectedSubjectModel = ids[m.modelCursor]
+		}
+		m.modelCursor = 0
+		m.screen = ScreenSuiteSelect
+
+	case tuicommon.MatchesKey(msg, tuicommon.GlobalKeys.Back):
+		m.modelCursor = 0
+		m.screen = ScreenHarnessSelect
 	}
-
 	return m, nil
 }
 
@@ -1287,7 +1196,6 @@ func (m Model) collectQueuePreflight() preflightQueueDoneMsg {
 			CatalogFolder: m.opts.CatalogFolder,
 			Overrides: preflight.Overrides{
 				SubjectModel:  m.selectedSubjectModel,
-				StubModel:     m.selectedStubModel,
 				Repetitions:   m.repetitions,
 				CatalogFolder: catOverride,
 			},
@@ -1442,7 +1350,6 @@ func (m Model) startSuiteAt(idx int) (tea.Model, tea.Cmd) {
 			CatalogFolder: m.opts.CatalogFolder,
 			Overrides: preflight.Overrides{
 				SubjectModel:  m.selectedSubjectModel,
-				StubModel:     m.selectedStubModel,
 				Repetitions:   m.repetitions,
 				CatalogFolder: catOverride,
 			},

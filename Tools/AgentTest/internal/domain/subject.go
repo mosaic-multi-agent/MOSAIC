@@ -52,38 +52,28 @@ type SubjectUnderTest struct {
 
 	OpeningMessage string // the first message the subject receives
 
-	// Model and StubModel were previously authored in the test-definition
-	// subject block. Model selection is now a runtime concern: frontends
-	// supply models through preflight.Overrides, which carries them to
-	// domain.ModelSelection on each ResolvedTest. The authoring layer no
-	// longer accepts either field, so nothing in the normal path populates
-	// these fields from a parsed test definition any more.
-	//
-	// These fields remain on the struct only until the remaining readers are
-	// retired. They take no part in tier derivation: the runner's tier-model
-	// map comes solely from ModelSelection.TierModels.
-	Model     string
-	StubModel string
+	// Model was previously authored in the test-definition subject block. Model
+	// selection is now a runtime concern: frontends supply the model through
+	// preflight.Overrides, which carries it to domain.ModelSelection on each
+	// ResolvedTest, and the runner overwrites this field with it.
+	Model string
 
 	AllowedTools []string
 }
 
-// ModelSelection is the pair of models a run was asked to use, chosen at run
+// ModelSelection is the models a run uses. The subject's is chosen at run
 // time by a frontend rather than authored in a test file.
 //
-// Both are opaque, harness-specific strings this tool does not interpret. The
-// frontend that collected them has already validated them against the
-// selected harness's catalog; nothing below the frontend re-validates, and
-// nothing below the frontend invents a value.
+// Both are opaque, harness-specific strings this tool does not interpret.
 type ModelSelection struct {
 	// Subject is the model the agent under test runs on. Empty means no
-	// run-time choice was made.
+	// run-time choice was made. The frontend that collected it has already
+	// validated it against the selected harness's catalog.
 	Subject string
 
-	// Stub is the model every stub collaborator runs on. Empty means "the
-	// same as Subject" — the documented, deliberate fallback that keeps an
-	// unspecified stub model producing a working run rather than a broken one.
-	Stub string
+	// StandIn is the model name stand-in agent definitions carry when the
+	// harness adapter supplies one. It is never a user setting.
+	StandIn string
 }
 
 // DispatchToolName is the normalized, harness-neutral name of the tool that

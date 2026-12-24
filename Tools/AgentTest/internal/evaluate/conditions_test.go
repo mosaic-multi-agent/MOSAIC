@@ -51,12 +51,12 @@ func TestEvaluate_DegradedExtractionCondition_FiresFromLogReadRecords(t *testing
 		Ordinal:   1,
 		Identity:  researcher(),
 		Timestamp: start,
-		Outcome:   domain.OutcomeRewritePrompt,
+		Outcome:   domain.OutcomeAccept,
 		Message:   &domain.TaskMessage{Raw: "not valid json", Extraction: domain.ExtractionDegraded},
 	}
 	end := domain.LogRecord{
 		Kind: domain.RecordEnd, TestID: "example", RunNumber: 1, Seq: 1, Ordinal: 1,
-		Identity: researcher(), Timestamp: start.Add(time.Second), Echo: &domain.EchoOutcome{Match: true},
+		Identity: researcher(), Timestamp: start.Add(time.Second), Finish: domain.FinishDelivered,
 	}
 
 	ev := baseEvidence()
@@ -87,12 +87,12 @@ func TestEvaluate_CleanlyParsedExtraction_StaysSilentAfterLogReadRoundTrip(t *te
 		Ordinal:   1,
 		Identity:  researcher(),
 		Timestamp: start,
-		Outcome:   domain.OutcomeRewritePrompt,
+		Outcome:   domain.OutcomeAccept,
 		Message:   &msg,
 	}
 	end := domain.LogRecord{
 		Kind: domain.RecordEnd, TestID: "example", RunNumber: 1, Seq: 1, Ordinal: 1,
-		Identity: researcher(), Timestamp: start.Add(time.Second), Echo: &domain.EchoOutcome{Match: true},
+		Identity: researcher(), Timestamp: start.Add(time.Second), Finish: domain.FinishDelivered,
 	}
 
 	ev := baseEvidence()

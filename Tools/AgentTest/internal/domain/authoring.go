@@ -33,33 +33,6 @@ type RunSettings struct {
 	Repetitions          *int
 	PassRate             *float64
 	StopAfterInvocations *int
-
-	// EchoFidelity controls whether echo fidelity mismatches affect the
-	// test verdict. Nil means "not stated at this level" and inherits
-	// from the next level down in the suite/entry/definition precedence
-	// chain; the resolved default is EchoFidelityRequired.
-	//
-	// Possible values: EchoFidelityRequired, EchoFidelityAdvisory.
-	EchoFidelity *string
-}
-
-const (
-	// EchoFidelityRequired means echo fidelity mismatches cause FAIL with
-	// ReasonEchoMismatch. This is the default and preserves current behavior.
-	EchoFidelityRequired = "required"
-
-	// EchoFidelityAdvisory means echo fidelity is always evaluated and
-	// reported, but mismatches do not contribute to the verdict.
-	EchoFidelityAdvisory = "advisory"
-)
-
-// EffectiveEchoFidelity resolves a possibly-nil EchoFidelity pointer to
-// a concrete mode string, defaulting to EchoFidelityRequired.
-func EffectiveEchoFidelity(settings RunSettings) string {
-	if settings.EchoFidelity != nil {
-		return *settings.EchoFidelity
-	}
-	return EchoFidelityRequired
 }
 
 // ChangelogEntry is one entry in a test definition's changelog, recording
@@ -86,9 +59,8 @@ type TestDefinition struct {
 	Changelog     []ChangelogEntry // Version history; must contain an entry matching Version.
 	Description   string
 	Layer         TestLayer
-	// Negative inverts assertion outcomes. It never inverts echo fidelity or
-	// state integrity: a test cannot "expect" the infrastructure to be
-	// broken.
+	// Negative inverts assertion outcomes. It never inverts state integrity:
+	// a test cannot "expect" the infrastructure to be broken.
 	Negative bool
 
 	Subject          SubjectUnderTest
@@ -141,19 +113,32 @@ const (
 	UnmatchedHalt UnmatchedPolicy = "halt"
 	// Return the registry's generic response.
 	UnmatchedGenericResponse UnmatchedPolicy = "generic-response"
-	// Let the call proceed untouched.
-	UnmatchedPassthrough UnmatchedPolicy = "passthrough"
 )
 
 // Stub is one registry entry: the call it answers, the payload it returns,
 // and any file effects that must exist before the response is returned.
 type Stub struct {
 	Match StubMatch
-	// Response is the payload the collaborator is made to produce, carried
-	// verbatim (except for {run_id} placeholder expansion) so a faithful
-	// echo compares equal.
+	// Response is the reply delivered for the dispatch, carried verbatim
+	// apart from placeholder expansion.
 	Response    json.RawMessage
 	SideEffects []FileEffect
+	ReleaseWhen *ReleaseCondition // nil: release at once
+}
+
+// ReleaseEvent names what has to happen to another dispatch before a reply is
+// released.
+type ReleaseEvent string
+
+const (
+	ReleaseOnStarted  ReleaseEvent = "started"
+	ReleaseOnFinished ReleaseEvent = "finished"
+)
+
+// ReleaseCondition holds a reply back until an event of another dispatch.
+type ReleaseCondition struct {
+	Event    ReleaseEvent
+	Dispatch DispatchSelector
 }
 
 // StubMatch keys a Stub on the composite collaborator identity plus the
@@ -161,8 +146,10 @@ type Stub struct {
 // never used for matching.
 type StubMatch struct {
 	Identity CollaboratorIdentity
-	// Invocation is the 1-based per-identity ordinal this entry answers.
+	// Invocation counts the agent's dispatches, or, with an Artifact, only
+	// those that carry it (1-based).
 	Invocation int
+	Artifact   ArtifactRef // zero: the stub names no artifact
 }
 
 // FileEffect is a file a stub declares should exist before its response is

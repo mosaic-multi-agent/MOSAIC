@@ -132,7 +132,7 @@ func TestRunIDPrelude_IsNeverEmpty(t *testing.T) {
 
 // TestRunIDPrelude_ContainsNoTestRevealingVocabulary is the transparency
 // obligation ContractsDesign.md binds RunIDPrelude to: the same one
-// intercept.EchoInstruction carries. A subject able to tell the prelude was
+// a subject-facing message carries. A subject able to tell the prelude was
 // injected to make it testable invalidates the measurement.
 func TestRunIDPrelude_ContainsNoTestRevealingVocabulary(t *testing.T) {
 	prelude := domain.RunIDPrelude("20260809T171229Z-79ca")

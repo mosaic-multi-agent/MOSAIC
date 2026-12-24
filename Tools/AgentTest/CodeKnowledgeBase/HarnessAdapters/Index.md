@@ -10,98 +10,82 @@ human_approved: false
 
 ## Overview
 
-The tool's whole premise — intercept a real collaborator invocation and answer with a scripted stub — depends on a mechanism that differs completely from one agent harness to the next: how hooks are registered, whether a call's result can be substituted outright or only have its input rewritten, how a correlation token survives the round trip, what configuration scopes might silently compete with the tool's own hooks. This area is where that variability lives, contained behind a single port so nothing else in the module needs a harness name.
+The tool intercepts a real collaborator dispatch and answers it with a scripted stub reply. How hooks and plugins are registered, how a reply is handed to the orchestrator, how a dispatch is identified and which configuration scopes compete with the tool's own all differ per harness. This area is where that variability lives.
 
-Three implementations exist: a scripted, no-LLM `fake` adapter used to drive the whole pipeline in tests with no external dependency, `claudecode`, the adapter for the Claude Code CLI/hook system, and `opencodev2`, the adapter for the experimental OpenCode V2 harness (it drives V2 through a generated interceptor plugin `mosaic-interceptor.ts`; the V1 `opencode` harness is not supported by this tool). The `fake` adapter is unchanged. Both are required to satisfy the same conformance suite, unchanged.
+Three implementations exist: `claudecode` (Claude Code CLI), `opencodev2` (the experimental OpenCode V2 harness; OpenCode V1 is not supported) and `fake` (scripted, no LLM). All must pass the same conformance suite, unchanged.
 
-The port is deliberately narrow: it answers exactly the questions the conformance suite asks, nothing more. Process control (actually starting the subject) is a separate port (`SubjectLauncher`, documented in the Test Execution & Evaluation Flow area) precisely so a harness adapter never has to both describe a subject's launch and know how to perform it.
+Every adapter supplies four abilities: supply the exact reply, link it to its dispatch, choose the moment of release, and detect an inactive plugin.
+
+The port is narrow. Process control (starting the subject) is a separate port, `SubjectLauncher`.
 
 ## Components / Subdomains
 
 | Component | Purpose |
 |-----------|---------|
-| **`domain.HarnessAdapter` port** | The eight-method contract every adapter implements: identity, capability declaration, configuration-scope enumeration/inspection, provisioning/deprovisioning a sandbox, spawn-plan construction, and bidirectional call/outcome translation. Owned by the Domain area; documented here because its obligations are meaningless without the conformance suite that enforces them. |
-| **Conformance suite (`contract`)** | The executable specification of the port. A `Config` value supplies an adapter constructor plus the handful of harness-native seams (building a native pre/post payload, observing an emitted native reply) the suite needs to drive an adapter through its own wire format without any test knowing that format itself. `Run(t, cfg)` exercises every obligation; every adapter must pass it unchanged. |
-| **`fake` adapter** | A scripted `HarnessAdapter` with no LLM dependency. Declares whatever `Capabilities` a test configures (so both the substitute and rewrite-prompt paths are reachable deterministically), consumes a per-collaborator queue of scripted `Turn`s, and also stands in for the subject process itself via a `SpawnPlan` whose `Stdin` carries an encoded script for a matching scripted stand-in binary. Its native wire shape is private to its own package and never leaks. |
-| **`opencodev2` adapter** | The adapter for OpenCode V2 (experimental). Identity, spawn planning, envelope decoding, configuration-scope inspection and provisioning live in package `internal/harness/opencodev2`, beside and independent of any V1 code. It spawns the `opencode` CLI through the shared `mosaic-common/harness` spawn path and writes the interceptor plugin `mosaic-interceptor.ts` into the sandbox's plugins directory. |
-| **`claudecode` adapter** | The real adapter for the Claude Code harness. Composed of several files, each owning one facet: hook registration/composition (`registration.go`), the interceptor's own hook entries (`bridge.go`), native payload shapes (`native.go`), payload-to-model translation (`translate.go`), correlation-token planting/recovery (`correlation.go`), configuration-scope enumeration/inspection (`scopes.go`), subject spawn-plan construction (`spawn.go`), CLI output decoding (`decode.go`), interpreter resolution for the logger bundle (`interpreter.go`), and the harness's fixed project-scoped layout (`paths.go`). |
+| **`domain.HarnessAdapter` port** | Identity, capability declaration, configuration-scope enumeration and inspection, provisioning and deprovisioning, spawn-plan construction, environment check, call/outcome translation and plugin status. `StandInModelSource` and `HarnessVersionReporter` are optional. |
+| **Conformance suite (`contract`)** | The executable specification of the port. A `Config` supplies an adapter constructor and the harness-native seams (building native pre, release and dispatch-failed payloads, observing replies, arranging the plugin's condition). It checks reply supply, reply linking, release control and plugin detection among the other obligations. |
+| **`claudecode` adapter** | Hook registration and composition (`registration.go`, `bridge.go`), payload translation (`native.go`, `translate.go`, `direct.go`), the generated plugin (`mod.go`, `modfiles/register.ts`), plugin proof (`plugin.go`), allowed tools (`allowed_tools.go`), scopes (`scopes.go`), spawning (`spawn.go`), output decoding (`decode.go`), interpreter resolution and project layout. |
+| **`opencodev2` adapter** | Writes the interceptor plugin `mosaic-interceptor.ts` into the sandbox's plugins directory and spawns the `opencode` CLI through `mosaic-common/harness`. Scope inspection, provisioning and the stand-in model protection live in the same package. |
+| **`fake` adapter** | Scripted adapter; `Options.Plugin` makes its plugin active, missing or broken. It also stands in for the subject process through a `SpawnPlan` whose `Stdin` carries an encoded script. |
 
 ## Key Flows
 
 ### Provisioning a sandbox
 
-Agent definition files for the subject and each declared stub collaborator are rendered into the sandbox by the `domain.AgentDeployer` port (`internal/agentdeploy`) during `runner.setup`, **before** `Provision` is called. The port invokes `mosaic-deploy render --output json` as a subprocess and uses the destination path the tool reports — the adapter itself never knows or reconstructs where under the sandbox a harness expects an agent file to live. Rendered paths are recorded in the provisioning ledger as each render returns, so `Deprovision` removes them even if a later step fails.
+Agent definitions are written into the sandbox by the `domain.AgentDeployer` port (`internal/agentdeploy`, `mosaic-deploy deploy` or `render`) during `runner.setup`, **before** `Provision`. `Provision` writes everything else under the sandbox and returns a ledger that `Deprovision` removes exactly and idempotently. It refuses (`ErrMultipleRewriters`) when the composed configuration would contain more than one entry that rewrites the intercepted call, and returns the partial ledger on any failure.
 
-An adapter's `Provision` then writes everything else the harness needs entirely under the sandbox it is given, and returns a `Provisioning` ledger (files and directories, in creation order) that `Deprovision` later removes exactly — nothing more, nothing less, and idempotently. For `claudecode` this means: composing the interceptor's own hook registration (via `bridge.go`'s `Bridge`/`InterceptorEntries`) together with any logger-bundle registration fragments the caller supplied, and writing the composed settings document. Composition happens over a parsed model (`registration.go`'s `Settings`/`Contribution`), never by splicing text, because the single-rewriter invariant below is only checkable over a parsed structure and byte-determinism (for golden-file testing) is only achievable over a re-serialized one.
+For `claudecode` it composes a `PreToolUse` hook and a `PostToolUseFailure` hook for the dispatch tool with any logger-bundle fragments, writes the plugin below the control directory, and seeds credentials into the relocated config home.
 
-`Provision` must refuse — return an error — rather than proceed whenever the composed configuration would contain more than one entry that rewrites the intercepted call's input (`ErrMultipleRewriters`). This is checked once, over the whole composed set, before any subject is spawned; it is not an assumption enforced elsewhere. On any failure partway through, `Provision` still returns the ledger of what it created before the failure, so the caller can still tear down exactly that partial state. The adapter's returned `Provisioning` is merged into the setup ledger (not assigned over it), so rendered paths already recorded there survive.
+### Delivering a reply
 
-### Completion and harness version (claudecode)
+- **`claudecode`:** the pre hook answers neutrally (accept) or denies. The plugin, loaded with `--plugin-dir`, links a subagent to its dispatch through the agent ID and `tool_use_id`, answers its model requests with the released reply, and never lets a subagent's request reach the model; its own failures give the neutral refusal text and a fault file.
+- **`opencodev2`:** the plugin replaces what the `subagent` tool executes, makes the native agent checks, returns "working in the background" at once, holds the parent session while replies are outstanding and delivers each released reply as a `<background-result>` message. Its failures leave files in `harness-faults/` of the control directory. A program run by `execute` that refers to sessions is refused.
 
-On Claude Code 2.1.271+ in auto mode the completion event is the `PostToolUse` of the subagent's `SubagentHandback` call (report in `tool_input.message`); later `SubagentStop` events and repeated hand-backs are ignored, and `SubagentStop` is the completion event only when no hand-back occurs. The adapter also implements the optional `domain.HarnessVersionReporter` capability (`version.go`, from `claude --version`); the version flows through run evidence into each run's `harness_version` report field, omitted when unknown.
+### Plugin proof
 
-### Translating a call, both directions
+Each plugin writes a marker file naming the run. `PluginStatus` reads it: `pending` without proof, `active`, or (OpenCode V2) `inactive` when the plugin could not attach. `opencodev2` also sets `PluginProofAtFirstOutput` on its spawn plan, and gives every other subagent-capable agent the unserved model `unavailable/unavailable`. A dispatch with its own `model` or a session started through `execute` escapes that model and is covered only by the start check.
 
-`TranslateCall` turns a native payload (the harness's own wire format) into `domain.InterceptedCall`; `TranslateOutcome` turns a `domain.InterceptionOutcome` decision back into a native reply. Both directions must degrade gracefully — an unrecognised or malformed native payload is always a returned error, never a panic and never a zero-valued call passed off as success. This obligation is what keeps an interceptor failure from crashing or hanging the live subject turn it runs inside (see the System-Wide Patterns entry on this in the project Index).
+### Spawn planning and permissions
 
-For `claudecode`, `PhasePre` and `PhasePost` are materially different code paths (`translatePre`/`translatePost` in `translate.go`), because the post-invocation point additionally must recover an already-completed collaborator's observed response (`extractText`) and because its `TranslateOutcome` always passes through unconditionally on `PhasePost` — this harness's post-invocation point can only observe, never rewrite or substitute a completed call's result.
+`SpawnPlan` is pure description. `claudecode` launches with `--model`, `--plugin-dir` and `dontAsk` permission mode, allowing the tools the deployed definition grants (all built-in tools and configured MCP servers when the definition has no `tools` field).
 
-### Correlation token round trip
+### Configuration-scope inspection
 
-Every adapter nominates one native field (declared as `Capabilities().CorrelationField`) to carry an opaque correlation token from the pre-invocation interception point through to the post-invocation point, so a post-invocation record can be keyed back to its start record without relying on identity or call sequence alone. The token and the field name it rides in must both be free of any vocabulary that would tip the subject off that it is being tested (`fake`, `mock`, `test`, `mosaic`, `stub`, `harness` are explicitly banned in the conformance suite). `claudecode` plants its token inside the rewritten prompt text itself, separated by an invisible marker character, because this harness offers no dedicated field that survives the round trip — the token has to ride inside a field the harness already echoes back.
+`ConfigScopes` lists every scope the harness merges; `InspectScopes` reports per non-sandbox scope whether it would rewrite the intercepted call and whether it was neutralized (redirected away, never edited). `claudecode` relocates its user-scope configuration into the control directory.
 
-### Capability-honest outcome delivery
+### Pre-flight environment check
 
-`Capabilities()` must be constant across calls and truthful. The single most load-bearing test in the conformance suite (`CheckCapabilityHonesty`) drives a stubbed invocation through an adapter's translation pair and compares the *observed* effect (via `Config.Observe`, which interprets the harness's own native reply) against what `Capabilities().SupportsDirectSubstitution` predicts. An adapter that declares direct substitution but only achieves prompt rewriting — or the reverse — fails here, because a wrong capability flag otherwise produces stubs injected unfaithfully in a way no downstream evaluation can detect. `claudecode` declares `SupportsDirectSubstitution: false` (its pre-invocation point can only rewrite input, never fabricate a result) and fails loudly (`ErrSubstitutionUnsupported`) rather than emit a reply that merely looks like a substitution if ever asked for one.
-
-### Configuration-scope inspection and neutralization
-
-`ConfigScopes` enumerates every scope the harness merges (ordered lowest to highest precedence), including scopes entirely outside the sandbox (e.g. a user-level settings file). `InspectScopes` examines every non-sandbox scope and reports, per scope, whether it registers a hook that would rewrite the intercepted call's input, and whether the adapter neutralized (rather than merely inspected) that scope. A scope the harness offers a way to isolate (`ConfigScope.Isolatable`) must actually come back neutralized — the adapter never writes outside the sandbox, so "neutralized" always means redirecting the harness's own view of that scope, never editing it. `claudecode` redirects its entire user-scope configuration into a location inside the sandbox's control directory via an environment variable set in the subject's spawn plan, which is what lets it report the user scope as neutralized. An absent scope is treated as "neutralized if isolatable" (nothing to compete), never silently folded in as "inspected and clean" when a read failure or malformed document is what actually happened — those degrade to "still potentially rewriting, treated as unresolved for safety" instead.
-
-### Pre-flight environment check (claudecode-specific)
-
-Before any subject is spawned, `claudecode.Adapter.CheckEnvironment` validates everything that must hold: a usable interpreter for the logger bundle's registration entries (probed by actually running it, not merely found on the path), a readable logger bundle, a resolvable absolute path for the currently-running binary (the bridge's own executable), and configuration scopes free of un-neutralized input-rewriting hooks. This runs during pre-flight rather than during provisioning, because a wrong interpreter produces a run with no logs and therefore no attributable cost — a silent failure the tool cannot afford to let through only to surface later as an unexplained gap in evidence.
-
-### Spawn planning
-
-`SpawnPlan` is pure description: it builds a `domain.SpawnPlan` (executable, args, working directory, environment, timeout, an early-exit sentinel path) without starting any process or touching any subprocess API — the conformance suite explicitly asserts the sandbox is untouched by merely calling it. Something else (a `SubjectLauncher`, outside this area) executes the plan later. `claudecode` sets its own generous backstop timeout constant rather than any test-declared value, because no argument this method receives carries a test's declared timeout — that is enforced elsewhere, by the runner's supervisor cancelling the launch context.
+`CheckEnvironment` validates before any subject is spawned that what the adapter needs can be resolved, for `claudecode` a working interpreter for the logger bundle, a readable bundle, the running binary's path and clean scopes.
 
 ## Relationships
 
 | Talks To | For |
 |----------|-----|
-| Domain | Owns the `HarnessAdapter` port and every model type (`InterceptedCall`, `InterceptionOutcome`, `HarnessCapabilities`, `ProvisionRequest`, `Provisioning`, `SpawnPlan`, `ConfigScope`, `ScopeFinding`) this area's methods speak in. |
-| Interception Pipeline | The interceptor process invokes an adapter's `TranslateCall`/`TranslateOutcome` once per intercepted call, synchronously inside a live subject turn. |
-| Subject Launch | Consumes the `SpawnPlan` an adapter built, and receives a harness-specific envelope-decoding function (e.g. `claudecode.DecodeEnvelope`) from the composition root so it can interpret a finished invocation without knowing which harness produced it. |
-| Composition Root | The only place outside `internal/harness/` allowed to construct a concrete adapter (`claudecode.New` or `fake.New`) and wire it behind the port. Also constructs the `domain.AgentDeployer` port (`agentdeploy.New`) and wires it into `runner.Deps`, so neither the adapter nor the runner names the deploy tool binary. |
-| `internal/agentdeploy` | Renders agent definition files into the sandbox before `Provision` is called. The runner holds the port; the adapter holds nothing — this is what keeps the adapter from knowing harness-layout details it used to derive when it wrote stub definitions itself. |
-| `mosaic-common/hookbundle`, `mosaic-common/harness` | `claudecode` delegates logger-bundle manifest/variant resolution and CLI argument construction / envelope parsing to these shared packages rather than re-implementing them. |
+| Domain | The port and every model type this area speaks in. |
+| Interception Pipeline | The interceptor calls `TranslateCall` / `TranslateOutcome` / `PluginStatus` per call. |
+| Runner | Provisions, takes the `SpawnPlan`, and supervises the plugin status. |
+| Composition Root | The only place outside `internal/harness/` that constructs a concrete adapter. |
+| `mosaic-common/hookbundle`, `mosaic-common/harness` | Logger-bundle resolution, CLI argument construction and output parsing. |
 
 ## Key Concepts
 
 | Concept | Meaning |
 |---------|---------|
-| **Capability honesty** | An adapter's declared `Capabilities()` must match what it can actually observably achieve; the conformance suite treats a mismatch as a contract failure, not a quality issue. |
-| **Single-rewriter invariant** | At most one registered entry may rewrite the intercepted call's input, across every source composed into the sandbox (the interceptor's own entry plus any bundle fragments plus any pre-existing non-sandbox scope). Provisioning must refuse rather than silently let a second rewriter win. |
-| **Neutralized vs. merely inspected scope** | A configuration scope is "inspected" once its document has been read and judged; it is "neutralized" only when the adapter has additionally redirected the harness's view of it away from anything that could compete with the sandbox. |
-| **Correlation token** | An opaque, vocabulary-free value planted at the pre-invocation point and recovered at the post-invocation point, used to key related records together without relying on identity/order. |
-| **Observed effect** | What a native reply actually causes, as reported by a harness-specific `Config.Observe` function in the conformance suite — the ground truth `Capabilities()` is checked against. |
+| **Correlation token** | The harness's own call identifier, declared as `Capabilities().CorrelationField`; non-empty and unique per run, with no test vocabulary. |
+| **Single-rewriter invariant** | At most one registered entry may change the intercepted call; provisioning refuses otherwise. |
+| **Neutralized vs. inspected scope** | Inspected once read and judged; neutralized only when the harness's view was also redirected away from it. |
+| **Plugin proof** | Only a marker of this run counts; a marker left by another run is not proof. |
 
 ## Boundaries
 
-- **Owns:** Everything harness-specific — hook/registration formats, native payload shapes, capability declaration, scope inspection/neutralization, spawn-plan construction for a given harness, envelope decoding for a given harness's completed invocation.
-- **Does Not Own:** Actually starting or supervising a subject process (Subject Launch), deciding what outcome an intercepted call should receive (Interception Pipeline's pure decision core), constructing which concrete adapter is used at runtime (Composition Root).
+- **Owns:** everything harness-specific - registration formats, native payloads, plugins, capability declaration, scope handling, spawn planning and output decoding.
+- **Does Not Own:** starting or supervising the subject process, deciding the outcome of a call, or choosing which adapter is used.
 
 ## Invariants & Conventions
 
-- No package outside `internal/harness/` may import a concrete adapter package directly; the one exception is the composition root, which alone may construct one. Everything else depends only on the `domain.HarnessAdapter` port.
-- `Capabilities()` is constant for an adapter's lifetime and must be truthful, enforced by the conformance suite's capability-honesty check.
-- `TranslateCall`/`TranslateOutcome` never panic and never return a zero-valued call as if it were a success; a malformed or unrecognised native payload is always a handleable error.
-- `Provision` writes only under the sandbox it is given and returns a ledger; `Deprovision` removes exactly what the ledger records, idempotently.
-- `SpawnPlan` performs no process control; it is pure description over its inputs.
-- A correlation token, and the field name that carries it, must never contain vocabulary that would reveal to the subject that it is under test.
-- Every implementation — including the scripted `fake` — is required to pass the same conformance suite (`contract.Run`) unchanged; the suite is the authority on the port's obligations, not the port's doc comments alone.
-
-## Known Complexity
-
-This area's overview already required tracing the port, the full conformance suite (nine files), and every facet of the `claudecode` adapter to describe accurately — the obligations are specified indirectly through the suite rather than directly in the port, so understanding what an adapter must do requires reading both together. No further deeper-tier document is recommended beyond this one: the flows above (provisioning, translation, correlation, capability honesty, scope neutralization, spawn planning) are each self-contained enough to be understood at this tier without a subsystem-level spec, and a KB consumer working on a new adapter or modifying `claudecode` can navigate directly to the relevant file group from the Components table above.
+- No package outside `internal/harness/` imports a concrete adapter, except the composition root.
+- `Capabilities()` is constant for an adapter's lifetime.
+- `TranslateCall` / `TranslateOutcome` never panic and never return a zero-valued call as success.
+- `Provision` writes only under its sandbox; `Deprovision` removes exactly what the ledger records.
+- `SpawnPlan` performs no process control.
+- Every implementation, including `fake`, passes `contract.Run` unchanged.

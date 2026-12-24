@@ -3,7 +3,7 @@ id: bounded-concurrent-e2e
 description: >
   Two tests each with two repetitions, exercised by the bounded-concurrent
   scenario test. Each test dispatches one collaborator whose response is
-  substituted directly by the scripted adapter. Both tests should pass at any
+  answered directly by the scripted adapter. Both tests should pass at any
   bound, so a correctness regression in the concurrent scheduler shows up as
   wrong verdicts rather than wrong timing.
 defaults:

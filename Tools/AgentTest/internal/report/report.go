@@ -127,12 +127,11 @@ type RunReport struct {
 	// than blank, so a reader never mistakes an absent version for a real one.
 	SubjectVersion string
 
-	// SubjectModel and StubModel are the models this repetition selected,
-	// carried from RunEvidence through TestResult. They are selections, not
-	// labels: the observed model (ObservedSubjectModels) labels a run. Empty
+	// SubjectModel is the model this repetition selected,
+	// carried from RunEvidence through TestResult. It is a selection, not a
+	// label: the observed model (ObservedSubjectModels) labels a run. Empty
 	// means none was recorded; the JSON rendering shows that as unknown.
 	SubjectModel string
-	StubModel    string
 
 	// HarnessID names the harness adapter that produced this run, carried
 	// from RunEvidence through TestResult. Per-run placement (not
@@ -263,7 +262,6 @@ const (
 	ClassTimeout          OutcomeClass = "timeout"
 	ClassStateIntegrity   OutcomeClass = "state_integrity"
 	ClassCostUnattributed OutcomeClass = "cost_unattributed"
-	ClassEchoMismatch     OutcomeClass = "echo_mismatch"
 
 	// ClassSubjectFailure is a subject that exited non-zero.
 	ClassSubjectFailure OutcomeClass = "subject_failure"
@@ -272,6 +270,12 @@ const (
 	// (stop_after_invocations). Present in Classify's output if and only if
 	// TerminationReason equals domain.DispositionEarlyExit.
 	ClassCutoff OutcomeClass = "cutoff"
+
+	// ClassInfrastructure is a run that failed because of the test tool itself.
+	ClassInfrastructure OutcomeClass = "infrastructure"
+
+	// ClassReplyHeld is a run that failed because a reply was never released.
+	ClassReplyHeld OutcomeClass = "reply_held"
 )
 
 // Classify reports every class a run exhibits, in a stable order. A run can
@@ -287,8 +291,10 @@ func Classify(r RunReport) []OutcomeClass {
 			out = append(out, ClassTimeout)
 		case domain.ReasonStateIntegrity:
 			out = append(out, ClassStateIntegrity)
-		case domain.ReasonEchoMismatch:
-			out = append(out, ClassEchoMismatch)
+		case domain.ReasonInfrastructure:
+			out = append(out, ClassInfrastructure)
+		case domain.ReasonReplyHeld:
+			out = append(out, ClassReplyHeld)
 		}
 	}
 	for _, c := range r.Conditions {

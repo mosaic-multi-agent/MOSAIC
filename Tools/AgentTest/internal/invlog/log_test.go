@@ -16,7 +16,7 @@ func TestAppendThenRead_RoundTripsEveryRecordKind(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "invocations.jsonl")
 	log := invlog.NewLog(path)
 	start := domain.LogRecord{Kind: domain.RecordStart, TestID: "t", RunNumber: 1, Seq: 1, Outcome: domain.OutcomePassthrough}
-	end := domain.LogRecord{Kind: domain.RecordEnd, TestID: "t", RunNumber: 1, Seq: 1, Echo: &domain.EchoOutcome{Match: true}}
+	end := domain.LogRecord{Kind: domain.RecordEnd, TestID: "t", RunNumber: 1, Seq: 1, Finish: domain.FinishDelivered}
 	errRec := domain.LogRecord{Kind: domain.RecordError, TestID: "t", RunNumber: 1, Seq: 2, Detail: "boom"}
 	run := domain.LogRecord{Kind: domain.RecordRun, TestID: "t", RunNumber: 1, Event: domain.RunEventLockReclaimed}
 

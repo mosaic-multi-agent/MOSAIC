@@ -25,7 +25,7 @@
 //
 //  1. domain: must not import anything else in this module.
 //  2. pure cores (stubmatch, intercept, evaluate, concurrency,
-//     protocolcheck): may import only domain and each other; must not
+//     dispatches, protocolcheck): may import only domain and each other; must not
 //     import the I/O packages os, io/ioutil, net, os/exec; must not call
 //     time.Now (ambient clock reads break determinism — time enters as a
 //     parameter).
@@ -42,7 +42,7 @@
 //     pre-flight report they select between and render (see
 //     frontendImportExceptions).
 //  6. harness isolation: no package outside internal/harness/ may import a
-//     concrete harness adapter package (harness/claudecode, harness/opencode,
+//     concrete harness adapter package (harness/claudecode, harness/opencodev2,
 //     harness/fake) directly, with one narrow exception: cmd/mosaic-agent-test,
 //     the binary composition root, is the only place a concrete adapter is
 //     constructed. The exemption covers exactly that one package path — a
@@ -93,6 +93,7 @@ var pureCorePackages = map[string]bool{
 	"internal/intercept":     true,
 	"internal/evaluate":      true,
 	"internal/concurrency":   true,
+	"internal/dispatches":    true,
 	"internal/protocolcheck": true,
 	"internal/runprogress":   true, // display-only progress fold shared by both frontends
 }
@@ -106,7 +107,6 @@ var adapterPackages = map[string]bool{
 	"internal/harness/contract":   true,
 	"internal/harness/fake":       true,
 	"internal/harness/claudecode": true,
-	"internal/harness/opencode":   true,
 	"internal/harness/opencodev2": true,
 	"internal/harness/defmodel":   true, // definition model-field reader shared by the real adapters
 	"internal/launch":             true,
@@ -149,7 +149,6 @@ var frontendPackages = map[string]bool{
 // that composition is its contract, named in the Integration Points table.
 var adapterImportExceptions = map[string]map[string]bool{
 	"internal/harness/claudecode": {"internal/harness/defmodel": true},
-	"internal/harness/opencode":   {"internal/harness/defmodel": true},
 	"internal/harness/opencodev2": {"internal/harness/defmodel": true},
 	"internal/preflight": {
 		"internal/authoring":   true,
@@ -198,7 +197,6 @@ var frontendImportExceptions = map[string]map[string]bool{
 // composition root, may import them.
 var concreteHarnessPackages = map[string]bool{
 	"internal/harness/claudecode": true,
-	"internal/harness/opencode":   true,
 	"internal/harness/opencodev2": true,
 	"internal/harness/fake":       true,
 }

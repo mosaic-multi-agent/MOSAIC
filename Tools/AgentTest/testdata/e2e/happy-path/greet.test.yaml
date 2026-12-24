@@ -7,7 +7,7 @@ changelog:
     date: "2026-01-01"
     changes: "Initial."
 description: >
-  The scripted subject dispatches one collaborator, substituted directly by
+  The scripted subject dispatches one collaborator, answered directly by
   the scripted adapter; the collaborator's declared side effect must exist
   and the observed invocation sequence must match exactly.
 layer: subagent

@@ -3,6 +3,8 @@ package cli
 import (
 	"errors"
 	"fmt"
+
+	commonharness "mosaic-common/harness"
 )
 
 // ErrHarnessNotSupported is wrapped by the usage error for a --harness value
@@ -15,7 +17,11 @@ type unsupportedHarnessError struct {
 }
 
 func (e unsupportedHarnessError) Error() string {
-	return fmt.Sprintf("harness %q is not supported by mosaic-agent-test", e.id)
+	msg := fmt.Sprintf("harness %q is not supported by mosaic-agent-test", e.id)
+	if e.id == commonharness.HarnessIDOpenCode {
+		msg += fmt.Sprintf("; use %q (OpenCode V2) instead", commonharness.HarnessIDOpenCodeV2)
+	}
+	return msg
 }
 
 func (e unsupportedHarnessError) Unwrap() error { return ErrHarnessNotSupported }

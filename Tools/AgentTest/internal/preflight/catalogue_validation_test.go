@@ -41,7 +41,7 @@ import (
 const registryCatalogueTests = `{
   "schema_version": 1,
   "test_id": "subject-test",
-  "on_unmatched": "passthrough",
+  "on_unmatched": "halt",
   "stubs": []
 }`
 

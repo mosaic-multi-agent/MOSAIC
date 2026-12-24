@@ -1,0 +1,11 @@
+schema_version: 1
+id: multistep-e2e
+description: >
+  Billing's plan is sent back for rework while Catalog continues to contracts.
+defaults:
+  timeout: 30s
+  turn_limit: 20
+  repetitions: 1
+  pass_rate: 1.0
+tests:
+  - path: multistep.test.yaml

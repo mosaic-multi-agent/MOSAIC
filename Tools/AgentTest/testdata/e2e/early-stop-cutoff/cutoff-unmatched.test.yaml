@@ -1,0 +1,47 @@
+schema_version: 1
+name: cutoff-unmatched
+id: 42
+version: 1
+changelog:
+  - version: 1
+    date: "2026-01-01"
+    changes: "Initial."
+description: >
+  A run with stop_after_invocations: 2 where the Nth (second)
+  dispatch matches no registered stub and is refused under the halt policy. The
+  cutoff must fire on that refusal just as it does for a stubbed dispatch.
+layer: subagent
+negative: false
+
+subject:
+  identity: standin-subject
+  agent: standin-subject
+  infrastructure_agents: []
+  opening_message: |
+    Dispatch the greeter, then the helper.
+  allowed_tools: [Task]
+
+stub_registry: cutoff-unmatched.stubs.json
+stub_agents:
+  - identity:
+      tool: dispatch
+      agent: greeter
+    source: ../stub-agent-placeholder.md
+  - identity:
+      tool: dispatch
+      agent: helper
+    source: ../stub-agent-placeholder.md
+timeout: 30s
+turn_limit: 10
+stop_after_invocations: 2
+
+seed_files:
+  - path: Orchestration-{run_id}/Orchestration.md
+    ref: orchestration.md
+
+assertions:
+  invocation_sequence:
+    exact: true
+    steps:
+      - { tool: dispatch, agent: greeter }
+      - { tool: dispatch, agent: helper }

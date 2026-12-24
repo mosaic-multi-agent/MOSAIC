@@ -45,15 +45,16 @@ func TestRenderText_VerifiedSuite_HeaderCarriesObservedModelLabel(t *testing.T) 
 	}
 }
 
-func TestRenderText_VerifiedRun_PrintsObservedModelAndSelectedStub(t *testing.T) {
+func TestRenderText_VerifiedRun_PrintsObservedModelAndNoStubLine(t *testing.T) {
 	result := buildModelResult(passTest("t1", verifiedRun("t1", 1)))
 
 	out := renderTextOK(t, result)
 
-	for _, want := range []string{"observed subject model: " + selectedModel, "selected stub model: " + stubSelection} {
-		if !strings.Contains(out, want) {
-			t.Errorf("run line %q missing.\n--- got ---\n%s", want, out)
-		}
+	if want := "observed subject model: " + selectedModel; !strings.Contains(out, want) {
+		t.Errorf("run line %q missing.\n--- got ---\n%s", want, out)
+	}
+	if strings.Contains(out, "stub model") {
+		t.Errorf("a verified run still prints a stub model line.\n--- got ---\n%s", out)
 	}
 	for _, old := range []string{"subject model:", "stub model:"} {
 		if lineStartsWith(out, old) {
@@ -76,17 +77,6 @@ func TestRenderText_VerifiedRun_LabelIsTakenFromObservedList(t *testing.T) {
 	}
 	if strings.Contains(out, "selection-text") {
 		t.Errorf("the selection %q appears in the report of a verified run.\n--- got ---\n%s", "selection-text", out)
-	}
-}
-
-func TestRenderText_VerifiedRun_AbsentStubSelectionRendersAsUnknown(t *testing.T) {
-	run := verifiedRun("t1", 1)
-	run.StubModel = ""
-
-	out := renderTextOK(t, buildModelResult(passTest("t1", run)))
-
-	if !strings.Contains(out, "selected stub model: unknown") {
-		t.Errorf("an absent stub selection must render as unknown.\n--- got ---\n%s", out)
 	}
 }
 
@@ -118,7 +108,7 @@ func TestRenderText_InvalidRun_CarriesNoModelLabel(t *testing.T) {
 				}
 			}
 			rest := withoutExcludedLines(out)
-			for _, value := range []string{selectedModel, observedOther, stubSelection} {
+			for _, value := range []string{selectedModel, observedOther} {
 				if strings.Contains(rest, value) {
 					t.Errorf("value %q appears outside the excluded-run detail.\n--- got ---\n%s", value, out)
 				}
@@ -207,7 +197,7 @@ func TestRenderText_InvalidVerdictLine_NamesNoModel(t *testing.T) {
 			continue
 		}
 		found = true
-		for _, value := range []string{selectedModel, observedOther, stubSelection} {
+		for _, value := range []string{selectedModel, observedOther} {
 			if strings.Contains(l, value) {
 				t.Errorf("verdict line %q names the model %q", l, value)
 			}

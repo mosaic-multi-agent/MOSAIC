@@ -18,7 +18,10 @@ import (
 // InfrastructureFailure is set when two or more runs in one repetition set
 // were excluded for the SAME reason — a fault that recurred after its single
 // retry — or when a runner error carried the infrastructure reason directly,
-// which needs no threshold because it was never retried. Requiring the same
+// which needs no threshold because it was never retried. A fault of the tool
+// recorded during a run is retried, so it falls under the two-occurrence
+// threshold and one that the retry recovers from does not fail the test.
+// Requiring the same
 // reason preserves the existing state-integrity behaviour exactly and stops
 // one state-integrity fault plus one unrelated spawn failure from being read
 // as a recurrence.
@@ -49,7 +52,10 @@ func Aggregate(results []domain.TestResult, policy domain.RepetitionPolicy) doma
 			// below) no longer reaches these runs because they continue before
 			// that block. Setting the flag here ensures InfrastructureFailure
 			// is still set when an infra-only run is excluded.
-			if reason == domain.ExclusionInfrastructure || isModelExclusion(reason) {
+			// A fault recorded during a run was retried, so it is left to the
+			// recurrence threshold below.
+			neverRetried := reason == domain.ExclusionInfrastructure && !isRecordedFault(r)
+			if neverRetried || isModelExclusion(reason) {
 				infrastructureReason = true
 			}
 			out.Excluded++
@@ -124,6 +130,15 @@ func exclusionDetail(r domain.TestResult, reason domain.ExclusionReason) string 
 	case domain.ExclusionStateIntegrity:
 		return "lock was reclaimed; one or more state updates may have been lost"
 	case domain.ExclusionInfrastructure:
+		var causes []string
+		for _, c := range r.Conditions {
+			if c.Kind == domain.ConditionInfrastructureFault {
+				causes = append(causes, c.Detail)
+			}
+		}
+		if len(causes) > 0 {
+			return "the test tool failed during the run: " + strings.Join(causes, "; ")
+		}
 		// Extract the runner error detail from conditions if available.
 		for _, c := range r.Conditions {
 			if c.Kind == domain.ConditionRunNotStarted && c.Detail != "" {
@@ -131,27 +146,6 @@ func exclusionDetail(r domain.TestResult, reason domain.ExclusionReason) string 
 			}
 		}
 		return "infrastructure failure prevented the attempt from starting"
-	case domain.ExclusionEchoMismatch:
-		// Collect every ClassEchoFidelity assertion that failed. Each carries
-		// the invocation number in its Target field. Build a semicolon-separated
-		// list so the reader can tell which invocations mismatched without
-		// inspecting a retained sandbox.
-		var parts []string
-		for _, a := range r.Assertions {
-			if a.Class == domain.ClassEchoFidelity && a.Outcome == domain.AssertionFail {
-				parts = append(parts, "invocation "+a.Target+": echo mismatch")
-			}
-		}
-		detail := strings.Join(parts, "; ")
-		if detail == "" {
-			detail = "echo mismatch"
-		}
-		// When an assertion failure co-occurred, note it so the reader is not
-		// misled into thinking the run would have passed its subject assertions.
-		if hasReason(r.Reasons, domain.ReasonAssertion) {
-			detail += "; assertion failures also present"
-		}
-		return detail
 	default:
 		return string(reason)
 	}
@@ -161,6 +155,23 @@ func exclusionDetail(r domain.TestResult, reason domain.ExclusionReason) string 
 func hasReason(reasons []domain.FailureReason, want domain.FailureReason) bool {
 	for _, r := range reasons {
 		if r == want {
+			return true
+		}
+	}
+	return false
+}
+
+// isRecordedFault reports whether r ran and recorded a fault of the tool, as
+// opposed to never having started.
+func isRecordedFault(r domain.TestResult) bool {
+	return hasCondition(r.Conditions, domain.ConditionInfrastructureFault) &&
+		!hasCondition(r.Conditions, domain.ConditionRunNotStarted)
+}
+
+// hasCondition reports whether conditions holds one of kind.
+func hasCondition(conditions []domain.RunCondition, kind domain.RunConditionKind) bool {
+	for _, c := range conditions {
+		if c.Kind == kind {
 			return true
 		}
 	}

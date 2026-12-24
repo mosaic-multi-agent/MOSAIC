@@ -1,19 +1,18 @@
 package interceptor_test
 
-// Coverage: T12.3/AC12.2/AC12.3 — failure-containment tests, one per failure
-// class. Every one asserts the same two things: a valid native reply is
-// still produced, and the subject's turn is not crashed or left hanging
-// (exit code 0, decodable reply). The absent/corrupt/unreadable state
-// classes additionally assert the diagnostics distinguish them, because
-// conflating "setup never ran" with "setup ran and something broke" makes
-// every later diagnosis wrong.
+// Failure tests for new dispatches, one per failure class. A failure of the
+// test tool refuses the dispatch with a neutral text, records an infrastructure
+// fault naming the cause, and never lets the call reach a real subagent. The
+// absent, corrupt and unreadable state classes must stay distinguishable,
+// because conflating "setup never ran" with "setup ran and something broke"
+// makes every later diagnosis wrong.
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -53,106 +52,54 @@ func bareConfig(t *testing.T, controlDir, subjectDir string, clock *fakeClock, r
 	}
 }
 
-func assertContained(t *testing.T, exitCode int, reply, diag []byte) {
+func haltRegistry() domain.StubRegistry {
+	return domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt}
+}
+
+func researcherPre(t *testing.T) []byte {
 	t.Helper()
-	if exitCode != 0 {
-		t.Fatalf("Run returned exit code %d, want 0 — a contained failure must never crash or leave the subject's turn unanswered", exitCode)
-	}
-	got := decodeReply(t, reply)
-	if got.Kind == "" {
-		t.Fatal("expected a valid outcome kind in the neutral reply")
-	}
-	if len(diag) == 0 {
-		t.Error("expected a diagnostic to be written to Config.Diag")
-	}
-}
-
-func TestRun_FailureContainment_StateAbsent(t *testing.T) {
-	subjectDir, controlDir := newSandboxDirs(t)
-	clock := newFakeClock()
-	adapter := fake.New(fake.Options{Capabilities: domain.HarnessCapabilities{SupportsDirectSubstitution: true}})
-	cfg := bareConfig(t, controlDir, subjectDir, clock, domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt}, adapter)
-	// Deliberately never call store.Initialize: no state.json exists.
-
 	id := domain.CollaboratorIdentity{ToolName: "Task", AgentIdentity: "researcher"}
-	native := encodePre(t, id, "corr-1", "researcher#1", "do work")
+	return encodePre(t, id, "corr-1", "researcher#1", "do work")
+}
 
-	reply, exitCode, diag := run(t, cfg, domain.PhasePre, native)
-	assertContained(t, exitCode, reply, diag)
-
-	records := readLog(t, cfg.Log)
-	if len(records) == 0 {
-		t.Fatal("expected a diagnostic record to be appended to the invocation log")
+func TestRun_Failure_UnusableRunStateRefusesAndNamesTheCondition(t *testing.T) {
+	cases := map[string]func(t *testing.T, cfg interceptor.Config, statePath string){
+		"absent": func(*testing.T, interceptor.Config, string) {},
+		"corrupt": func(t *testing.T, cfg interceptor.Config, statePath string) {
+			if err := cfg.State.Initialize(baseState()); err != nil {
+				t.Fatalf("Initialize: %v", err)
+			}
+			if err := os.WriteFile(statePath, []byte("{not valid json"), 0o644); err != nil {
+				t.Fatalf("corrupting state: %v", err)
+			}
+		},
+		"unreadable": func(t *testing.T, _ interceptor.Config, statePath string) {
+			if err := os.MkdirAll(statePath, 0o755); err != nil {
+				t.Fatalf("planting unreadable state: %v", err)
+			}
+		},
 	}
-	last := records[len(records)-1]
-	if !strings.Contains(strings.ToLower(last.Detail), "absent") {
-		t.Errorf("record Detail = %q, want it to name the state as absent — distinctly from corrupt or unreadable", last.Detail)
+	for condition, plant := range cases {
+		t.Run(condition, func(t *testing.T) {
+			subjectDir, controlDir := newSandboxDirs(t)
+			adapter := &outcomeRecorder{HarnessAdapter: fake.New(fake.Options{})}
+			cfg := bareConfig(t, controlDir, subjectDir, newFakeClock(), haltRegistry(), adapter)
+			plant(t, cfg, filepath.Join(controlDir, domain.StateFileName))
+
+			reply, exitCode, _ := run(t, cfg, domain.PhasePre, researcherPre(t))
+
+			assertRefusal(t, adapter, reply, exitCode)
+			assertFault(t, cfg.Log, condition)
+		})
 	}
 }
 
-func TestRun_FailureContainment_StateCorrupt(t *testing.T) {
-	subjectDir, controlDir := newSandboxDirs(t)
-	clock := newFakeClock()
-	adapter := fake.New(fake.Options{Capabilities: domain.HarnessCapabilities{SupportsDirectSubstitution: true}})
-	cfg := bareConfig(t, controlDir, subjectDir, clock, domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt}, adapter)
-	if err := cfg.State.Initialize(baseState()); err != nil {
-		t.Fatalf("Initialize returned unexpected error: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(controlDir, domain.StateFileName), []byte("{not valid json"), 0o644); err != nil {
-		t.Fatalf("failed to corrupt the state document: %v", err)
-	}
+func TestRun_Failure_LockAcquisitionTimeoutRefuses(t *testing.T) {
+	h := newHarness(t, baseState(), haltRegistry())
+	adapter := record(&h)
 
-	id := domain.CollaboratorIdentity{ToolName: "Task", AgentIdentity: "researcher"}
-	native := encodePre(t, id, "corr-1", "researcher#1", "do work")
-
-	reply, exitCode, diag := run(t, cfg, domain.PhasePre, native)
-	assertContained(t, exitCode, reply, diag)
-
-	records := readLog(t, cfg.Log)
-	if len(records) == 0 {
-		t.Fatal("expected a diagnostic record to be appended to the invocation log")
-	}
-	last := records[len(records)-1]
-	if !strings.Contains(strings.ToLower(last.Detail), "corrupt") {
-		t.Errorf("record Detail = %q, want it to name the state as corrupt — distinctly from absent or unreadable", last.Detail)
-	}
-}
-
-func TestRun_FailureContainment_StateUnreadable(t *testing.T) {
-	subjectDir, controlDir := newSandboxDirs(t)
-	clock := newFakeClock()
-	adapter := fake.New(fake.Options{Capabilities: domain.HarnessCapabilities{SupportsDirectSubstitution: true}})
-	cfg := bareConfig(t, controlDir, subjectDir, clock, domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt}, adapter)
-	// A directory where the state document must be makes it exist but be
-	// unreadable as a file — a condition distinct from "absent" (os.IsNotExist
-	// is false) and from "corrupt" (the document was never even parseable
-	// bytes).
-	if err := os.MkdirAll(filepath.Join(controlDir, domain.StateFileName), 0o755); err != nil {
-		t.Fatalf("failed to plant an unreadable state path: %v", err)
-	}
-
-	id := domain.CollaboratorIdentity{ToolName: "Task", AgentIdentity: "researcher"}
-	native := encodePre(t, id, "corr-1", "researcher#1", "do work")
-
-	reply, exitCode, diag := run(t, cfg, domain.PhasePre, native)
-	assertContained(t, exitCode, reply, diag)
-
-	records := readLog(t, cfg.Log)
-	if len(records) == 0 {
-		t.Fatal("expected a diagnostic record to be appended to the invocation log")
-	}
-	last := records[len(records)-1]
-	if !strings.Contains(strings.ToLower(last.Detail), "unreadable") {
-		t.Errorf("record Detail = %q, want it to name the state as unreadable — distinctly from absent or corrupt", last.Detail)
-	}
-}
-
-func TestRun_FailureContainment_LockAcquisitionTimesOut(t *testing.T) {
-	h := newHarness(t, baseState(), domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt}, domain.HarnessCapabilities{SupportsDirectSubstitution: true}, nil)
-
-	// Hold the lock from a second store on the same control directory,
-	// indefinitely, so the call under test must contend for the entire
-	// acquisition window.
+	// Hold the lock from a second store on the same control directory, so the
+	// call under test must contend for the entire acquisition window.
 	holder := runstate.NewStore(h.ControlDir, h.Clock)
 	release := make(chan struct{})
 	holderStarted := make(chan struct{})
@@ -174,29 +121,29 @@ func TestRun_FailureContainment_LockAcquisitionTimesOut(t *testing.T) {
 	stopTicking := h.Clock.startTicking(500 * time.Millisecond) // fast-forward past the 5s acquisition timeout
 	defer stopTicking()
 
-	id := domain.CollaboratorIdentity{ToolName: "Task", AgentIdentity: "researcher"}
-	native := encodePre(t, id, "corr-1", "researcher#1", "do work")
+	reply, exitCode, _ := run(t, h.Config, domain.PhasePre, researcherPre(t))
 
-	reply, exitCode, diag := run(t, h.Config, domain.PhasePre, native)
-	assertContained(t, exitCode, reply, diag)
+	assertRefusal(t, adapter, reply, exitCode)
+	assertFault(t, h.Log)
 }
 
-func TestRun_FailureContainment_PayloadTheAdapterRejects(t *testing.T) {
-	h := newHarness(t, baseState(), domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt}, domain.HarnessCapabilities{SupportsDirectSubstitution: true}, nil)
-	malformed := []byte(`{"phase":"pre"}`) // no tool, no token: the fake adapter's TranslateCall rejects this
+func TestRun_Failure_UnreadablePayloadRefuses(t *testing.T) {
+	h := newHarness(t, baseState(), haltRegistry())
+	adapter := record(&h)
+	malformed := []byte(`{"phase":"pre"}`) // no tool, no token: TranslateCall rejects this
 
-	reply, exitCode, diag := run(t, h.Config, domain.PhasePre, malformed)
-	assertContained(t, exitCode, reply, diag)
+	reply, exitCode, _ := run(t, h.Config, domain.PhasePre, malformed)
 
-	state := readState(t, h.Store)
-	if state.SequenceCounter != 0 {
-		t.Errorf("a payload the adapter rejects must never reach state: SequenceCounter = %d, want 0", state.SequenceCounter)
+	assertRefusal(t, adapter, reply, exitCode)
+	assertFault(t, h.Log)
+	if state := readState(t, h.Store); state.SequenceCounter != 0 {
+		t.Errorf("SequenceCounter = %d, want 0: an unreadable payload never reaches state", state.SequenceCounter)
 	}
 }
 
-func TestRun_FailureContainment_SideEffectWriteFailing(t *testing.T) {
+func escapingStubRegistry() domain.StubRegistry {
 	id := domain.CollaboratorIdentity{ToolName: "Task", AgentIdentity: "researcher"}
-	registry := domain.StubRegistry{
+	return domain.StubRegistry{
 		TestID:      "stage12-example",
 		OnUnmatched: domain.UnmatchedHalt,
 		Stubs: []domain.Stub{{
@@ -205,11 +152,16 @@ func TestRun_FailureContainment_SideEffectWriteFailing(t *testing.T) {
 			SideEffects: []domain.FileEffect{{Path: "../escape.txt", Content: "must never be written"}},
 		}},
 	}
-	h := newHarness(t, baseState(), registry, domain.HarnessCapabilities{SupportsDirectSubstitution: true}, nil)
-	native := encodePre(t, id, "corr-1", "researcher#1", "do work")
+}
 
-	reply, exitCode, diag := run(t, h.Config, domain.PhasePre, native)
-	assertContained(t, exitCode, reply, diag)
+func TestRun_Failure_StubFilesThatCannotBeCreatedRefuse(t *testing.T) {
+	h := newHarness(t, baseState(), escapingStubRegistry())
+	adapter := record(&h)
+
+	reply, exitCode, _ := run(t, h.Config, domain.PhasePre, researcherPre(t))
+
+	assertRefusal(t, adapter, reply, exitCode)
+	assertFault(t, h.Log, "escape")
 }
 
 // panickingAdapter wraps a working adapter but panics inside translation, so
@@ -220,6 +172,10 @@ type panickingAdapter struct {
 }
 
 var _ domain.HarnessAdapter = panickingAdapter{}
+
+func (p panickingAdapter) PluginStatus(ctx context.Context, sb domain.Sandbox) (domain.PluginStatus, error) {
+	return p.inner.PluginStatus(ctx, sb)
+}
 
 func (p panickingAdapter) ID() string                               { return p.inner.ID() }
 func (p panickingAdapter) Capabilities() domain.HarnessCapabilities { return p.inner.Capabilities() }
@@ -246,17 +202,105 @@ func (p panickingAdapter) CheckEnvironment(ctx context.Context) (domain.Environm
 	return p.inner.CheckEnvironment(ctx)
 }
 
-func TestRun_FailureContainment_UnexpectedPanic(t *testing.T) {
-	h := newHarness(t, baseState(), domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt}, domain.HarnessCapabilities{SupportsDirectSubstitution: true}, nil)
-	cfg := h.Config
-	cfg.Adapter = panickingAdapter{inner: h.Adapter}
+func TestRun_Failure_PanicInTranslationRefuses(t *testing.T) {
+	h := newHarness(t, baseState(), haltRegistry())
+	adapter := &outcomeRecorder{HarnessAdapter: panickingAdapter{inner: h.Adapter}}
+	h.Config.Adapter = adapter
 
-	id := domain.CollaboratorIdentity{ToolName: "Task", AgentIdentity: "researcher"}
-	native := encodePre(t, id, "corr-1", "researcher#1", "do work")
+	// Without recovery this call crashes the test binary.
+	reply, exitCode, _ := run(t, h.Config, domain.PhasePre, researcherPre(t))
 
-	// If Run does not recover the panic, this call itself crashes the test
-	// binary rather than merely failing this test — that failure mode is
-	// exactly what this test exists to catch.
-	reply, exitCode, diag := run(t, cfg, domain.PhasePre, native)
-	assertContained(t, exitCode, reply, diag)
+	assertRefusal(t, adapter, reply, exitCode)
+	assertFault(t, h.Log, "panic")
+}
+
+type panickingApplier struct{ sideeffects.Applier }
+
+func (panickingApplier) Apply(string, []domain.FileEffect, domain.PlaceholderValues) (domain.EffectLedger, error) {
+	panic("simulated panic while creating files")
+}
+
+func TestRun_Failure_PanicWhileCreatingFilesRefuses(t *testing.T) {
+	h := newHarness(t, baseState(), escapingStubRegistry())
+	adapter := record(&h)
+	h.Config.Effects = panickingApplier{h.Config.Effects}
+
+	reply, exitCode, _ := run(t, h.Config, domain.PhasePre, researcherPre(t))
+
+	assertRefusal(t, adapter, reply, exitCode)
+	assertFault(t, h.Log, "panic")
+}
+
+func TestRun_Failure_LogWriteFailureRefuses(t *testing.T) {
+	h := newHarness(t, baseState(), shellRegistry(shellStub("worker", 1, `"ok"`)))
+	adapter := record(&h)
+	h.Config.Log = &failingLog{Log: h.Log, failures: 1}
+
+	reply, exitCode, _ := run(t, h.Config, domain.PhasePre,
+		encodePre(t, workerIdentity("worker"), "corr-1", "worker#1", "do work"))
+
+	assertRefusal(t, adapter, reply, exitCode)
+	assertFault(t, h.Log, "planted append failure")
+}
+
+func TestRun_Failure_SetupFaultRefusesNewDispatches(t *testing.T) {
+	h := newHarness(t, baseState(), haltRegistry())
+	adapter := record(&h)
+	h.Config.SetupErr = errors.New("active registry unreadable: planted")
+
+	reply, exitCode, _ := run(t, h.Config, domain.PhasePre, researcherPre(t))
+
+	assertRefusal(t, adapter, reply, exitCode)
+	assertFault(t, h.Log, "active registry unreadable: planted")
+}
+
+func TestRun_Failure_AnswerThatCannotBeWrittenExitsTwo(t *testing.T) {
+	cases := map[string]func(h *testHarness){
+		"translation error": func(h *testHarness) {
+			h.Config.Adapter = &outcomeRecorder{HarnessAdapter: h.Adapter, failOn: "*"}
+		},
+		"translation panic": func(h *testHarness) {
+			h.Config.Adapter = panickingOutcomeAdapter{h.Adapter}
+		},
+	}
+	for name, plant := range cases {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, baseState(), haltRegistry())
+			plant(&h)
+
+			reply, exitCode, diag := run(t, h.Config, domain.PhasePre, researcherPre(t))
+
+			if exitCode != 2 {
+				t.Errorf("exit code = %d, want 2: the call could not be answered", exitCode)
+			}
+			if len(reply) != 0 {
+				t.Errorf("reply = %q, want none", reply)
+			}
+			if got := string(trimmed(diag)); got != refusalText {
+				t.Errorf("stderr = %q, want only %q", got, refusalText)
+			}
+			if len(faultRecords(t, h.Log)) == 0 {
+				t.Error("no infrastructure fault recorded")
+			}
+		})
+	}
+}
+
+type panickingOutcomeAdapter struct{ domain.HarnessAdapter }
+
+func (panickingOutcomeAdapter) TranslateOutcome(domain.InterceptionOutcome, domain.InterceptedCall) ([]byte, error) {
+	panic("simulated panic while answering")
+}
+
+func TestRun_Failure_UnmatchedDispatchIsNotAnInfrastructureFault(t *testing.T) {
+	h := newHarness(t, baseState(), haltRegistry())
+
+	reply, _, _ := run(t, h.Config, domain.PhasePre, researcherPre(t))
+
+	if got := decodeReply(t, reply); got.Kind != "halt" {
+		t.Fatalf("reply Kind = %q, want halt", got.Kind)
+	}
+	if faults := faultRecords(t, h.Log); len(faults) != 0 {
+		t.Errorf("faults = %+v, want none: an orchestrator mistake is not a tool failure", faults)
+	}
 }

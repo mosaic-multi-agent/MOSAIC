@@ -21,32 +21,6 @@ import (
 	"mosaic-agent-test/internal/harness/claudecode"
 )
 
-func TestCapabilities_DirectSubstitutionUnsupported(t *testing.T) {
-	caps := claudecode.Capabilities()
-	if caps.SupportsDirectSubstitution {
-		t.Errorf("Capabilities: SupportsDirectSubstitution = true, want false — this harness's interception point cannot fabricate a successful result")
-	}
-}
-
-func TestCapabilities_PostInterceptionSupported(t *testing.T) {
-	caps := claudecode.Capabilities()
-	if !caps.SupportsPostInterception {
-		t.Errorf("Capabilities: SupportsPostInterception = false, want true — a post-invocation point exists and observes the real result")
-	}
-}
-
-// TestCapabilities_ReplyRecoverySupported pins Stage 12's fix (AC12.1,
-// AC12.6): this harness's post-invocation point fires at launch, so echo
-// fidelity can only be evaluated against a reply recovered from a later
-// completion event. Declaring SupportsReplyRecovery is what makes that
-// recovery path truthful instead of merely present.
-func TestCapabilities_ReplyRecoverySupported(t *testing.T) {
-	caps := claudecode.Capabilities()
-	if !caps.SupportsReplyRecovery {
-		t.Errorf("Capabilities: SupportsReplyRecovery = false, want true — this harness's post-invocation point cannot be used for echo fidelity, only the recovered completion reply can")
-	}
-}
-
 func TestCapabilities_CorrelationFieldDeclared(t *testing.T) {
 	caps := claudecode.Capabilities()
 	if caps.CorrelationField == "" {

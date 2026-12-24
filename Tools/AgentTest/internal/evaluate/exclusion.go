@@ -26,20 +26,20 @@ func ExclusionOf(r domain.TestResult) domain.ExclusionReason {
 	if r.SubjectResult.Disposition == domain.DispositionSpawnFailed {
 		return domain.ExclusionSpawnFailed
 	}
+	// A run the tool stopped because of its own failure says nothing about the
+	// subject, and may well have ended before any model evidence existed.
+	if r.SubjectResult.Disposition == domain.DispositionInfrastructureStop {
+		return domain.ExclusionInfrastructure
+	}
 	// Missing model evidence: the subject model could not be determined. It
-	// outranks echo mismatch and infrastructure but yields to the two retryable
+	// outranks infrastructure but yields to the two retryable
 	// reasons above, whose retry may produce evidence. Never retried itself.
 	if r.ModelValidity == domain.ModelNoEvidence {
 		return domain.ExclusionModelEvidenceMissing
 	}
-	// Echo mismatch: a stubbed collaborator did not echo its stub faithfully.
-	// Evidence about the tool's environment, not the subject.
-	if hasReason(r.Reasons, domain.ReasonEchoMismatch) {
-		return domain.ExclusionEchoMismatch
-	}
 	// Infrastructure: a runner error or recovered panic prevented the attempt
-	// from starting. Evidence about the infrastructure, not the subject.
-	// Lowest precedence in the chain.
+	// from starting, or the tool failed while answering a call. Evidence about
+	// the infrastructure, not the subject. Lowest precedence in the chain.
 	if hasReason(r.Reasons, domain.ReasonInfrastructure) {
 		return domain.ExclusionInfrastructure
 	}

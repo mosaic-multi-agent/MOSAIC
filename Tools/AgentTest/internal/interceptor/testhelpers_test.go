@@ -83,10 +83,9 @@ type wireCall struct {
 }
 
 type wireReply struct {
-	Kind   string          `json:"kind"`
-	Body   json.RawMessage `json:"body,omitempty"`
-	Prompt string          `json:"prompt,omitempty"`
-	Token  string          `json:"token"`
+	Kind  string          `json:"kind"`
+	Body  json.RawMessage `json:"body,omitempty"`
+	Token string          `json:"token"`
 }
 
 func encodePre(t *testing.T, id domain.CollaboratorIdentity, token, instanceID, taskDesc string) []byte {
@@ -143,8 +142,6 @@ func baseState() domain.RunState {
 		TestID:               "stage12-example",
 		RunNumber:            1,
 		CollaboratorCounters: map[string]int{},
-		PendingStubs:         map[string]domain.PendingStub{},
-		InFlight:             map[string]domain.InFlight{},
 	}
 }
 
@@ -165,7 +162,7 @@ type testHarness struct {
 // (runstate.Store, invlog.Log, sideeffects.Applier) and the scripted
 // internal/harness/fake adapter, so a test drives the shell end to end
 // without a real harness or a real LLM.
-func newHarness(t *testing.T, state domain.RunState, registry domain.StubRegistry, caps domain.HarnessCapabilities, script map[string][]fake.Turn) testHarness {
+func newHarness(t *testing.T, state domain.RunState, registry domain.StubRegistry) testHarness {
 	t.Helper()
 
 	subjectDir, controlDir := newSandboxDirs(t)
@@ -184,7 +181,7 @@ func newHarness(t *testing.T, state domain.RunState, registry domain.StubRegistr
 	}
 	applier := sideeffects.NewApplier(resolver)
 
-	adapter := fake.New(fake.Options{Capabilities: caps, Script: script})
+	adapter := fake.New(fake.Options{})
 
 	cfg := interceptor.Config{
 		ControlDir: controlDir,

@@ -26,7 +26,7 @@ func checkSubjectSelected(report *authoring.Report, o Overrides) {
 
 // modelSelectionOf is the run's model selection as preflight received it.
 func modelSelectionOf(o Overrides) domain.ModelSelection {
-	return domain.ModelSelection{Subject: o.SubjectModel, Stub: o.StubModel}
+	return domain.ModelSelection{Subject: o.SubjectModel}
 }
 
 // addStrictDeployFailure reports a strict unresolved-model failure from the

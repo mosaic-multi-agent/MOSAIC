@@ -46,7 +46,7 @@ func (a formReportingAdapter) ObservedModelForm() domain.ObservedModelForm { ret
 
 func observedRequest(id string) runner.Request {
 	req := catalogueRequest(id)
-	req.Test.Models = domain.ModelSelection{Subject: "model-a", Stub: "model-stub"}
+	req.Test.Models = domain.ModelSelection{Subject: "model-a"}
 	return req
 }
 

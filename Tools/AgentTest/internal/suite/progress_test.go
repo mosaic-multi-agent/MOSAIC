@@ -18,8 +18,8 @@ func TestSuiteRun_EmitsCompleteOrderedStream(t *testing.T) {
 	runner := newScriptedRunner()
 	ev := passingEvidence()
 	ev.Records = []domain.LogRecord{
-		{Kind: domain.RecordStart, Seq: 1, Identity: domain.CollaboratorIdentity{ToolName: "Task", AgentIdentity: "researcher"}, Outcome: domain.OutcomeRewritePrompt},
-		{Kind: domain.RecordStart, Seq: 2, Identity: domain.CollaboratorIdentity{ToolName: "Task", AgentIdentity: "writer"}, Outcome: domain.OutcomeRewritePrompt},
+		{Kind: domain.RecordStart, Seq: 1, Identity: domain.CollaboratorIdentity{ToolName: "Task", AgentIdentity: "researcher"}, Outcome: domain.OutcomeAccept},
+		{Kind: domain.RecordStart, Seq: 2, Identity: domain.CollaboratorIdentity{ToolName: "Task", AgentIdentity: "writer"}, Outcome: domain.OutcomeAccept},
 	}
 	runner.scriptFor("test-a", scriptedOutcome{evidence: ev})
 	sink := &recordingSink{}

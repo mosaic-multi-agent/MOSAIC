@@ -30,7 +30,7 @@ import (
 	"mosaic-agent-test/internal/cli"
 	"mosaic-agent-test/internal/domain"
 	"mosaic-agent-test/internal/harness/claudecode"
-	"mosaic-agent-test/internal/harness/opencode"
+	"mosaic-agent-test/internal/harness/opencodev2"
 )
 
 // ---------------------------------------------------------------------------
@@ -139,14 +139,14 @@ func TestHarnessCache_Bundle_DifferentHarnesses_YieldDifferentAdapterIDs(t *test
 	if err != nil {
 		t.Fatalf("Bundle(%q): %v", commonharness.HarnessIDClaudeCode, err)
 	}
-	bundleB, err := factory.Bundle(ctx, commonharness.HarnessIDOpenCode)
+	bundleB, err := factory.Bundle(ctx, commonharness.HarnessIDOpenCodeV2)
 	if err != nil {
 		t.Fatalf("Bundle(%q): %v", commonharness.HarnessIDOpenCode, err)
 	}
 
 	if bundleA.Adapter.ID() == bundleB.Adapter.ID() {
 		t.Errorf("Bundle(%q).Adapter.ID() == Bundle(%q).Adapter.ID() = %q; different harnesses must produce different adapter IDs",
-			commonharness.HarnessIDClaudeCode, commonharness.HarnessIDOpenCode, bundleA.Adapter.ID())
+			commonharness.HarnessIDClaudeCode, commonharness.HarnessIDOpenCodeV2, bundleA.Adapter.ID())
 	}
 }
 
@@ -226,7 +226,7 @@ func TestHarnessCache_Bundle_SameHarness_ReturnsSameAdapterInstance(t *testing.T
 
 // TestHarnessCache_Bundle_DifferentHarnesses_HaveIndependentCaches verifies that
 // caching for one harness does not affect another: requesting "claude-code" and
-// "opencode" both succeed independently, and each returns its own adapter rather
+// "opencode-v2" both succeed independently, and each returns its own adapter rather
 // than the other harness's cached one.
 func TestHarnessCache_Bundle_DifferentHarnesses_HaveIndependentCaches(t *testing.T) {
 	if len(supportedHarnesses()) < 2 {
@@ -240,7 +240,7 @@ func TestHarnessCache_Bundle_DifferentHarnesses_HaveIndependentCaches(t *testing
 	if err != nil {
 		t.Fatalf("Bundle(%q): %v", commonharness.HarnessIDClaudeCode, err)
 	}
-	openCodeBundle, err := factory.Bundle(ctx, commonharness.HarnessIDOpenCode)
+	openCodeBundle, err := factory.Bundle(ctx, commonharness.HarnessIDOpenCodeV2)
 	if err != nil {
 		t.Fatalf("Bundle(%q): %v", commonharness.HarnessIDOpenCode, err)
 	}
@@ -248,13 +248,13 @@ func TestHarnessCache_Bundle_DifferentHarnesses_HaveIndependentCaches(t *testing
 	// Verify round-trip caching: second call for each harness returns the same
 	// adapter as the first (not the other harness's adapter).
 	claudeBundle2, _ := factory.Bundle(ctx, commonharness.HarnessIDClaudeCode)
-	openCodeBundle2, _ := factory.Bundle(ctx, commonharness.HarnessIDOpenCode)
+	openCodeBundle2, _ := factory.Bundle(ctx, commonharness.HarnessIDOpenCodeV2)
 
 	if !reflect.DeepEqual(claudeBundle.Adapter, claudeBundle2.Adapter) {
 		t.Error("second Bundle(claude-code) returned a different adapter than the first; caches are not independent")
 	}
 	if !reflect.DeepEqual(openCodeBundle.Adapter, openCodeBundle2.Adapter) {
-		t.Error("second Bundle(opencode) returned a different adapter than the first; caches are not independent")
+		t.Error("second Bundle(opencode-v2) returned a different adapter than the first; caches are not independent")
 	}
 	if claudeBundle.Adapter.ID() == openCodeBundle.Adapter.ID() {
 		t.Errorf("both harnesses produced the same adapter ID %q; independent caches must not cross-contaminate", claudeBundle.Adapter.ID())
@@ -325,27 +325,23 @@ func TestHarnessCache_Bundle_AdapterIDMatchesSupportedCatalogIDs(t *testing.T) {
 	}
 }
 
-// TestHarnessFactory_OpenCode_AdapterIDIsOpenCode verifies that the factory
-// specifically produces an adapter with the opencode harness ID when "opencode"
-// is requested. This is a concrete singleton test complementing the parametric
-// TestHarnessCache_Bundle_SupportedHarnesses_ResolveToCorrectAdapterIDs: it
-// names the opencode harness explicitly so a future refactor that renames the
-// constant without updating the factory is caught here, not only through the
-// parametric test.
-func TestHarnessFactory_OpenCode_AdapterIDIsOpenCode(t *testing.T) {
+// TestHarnessFactory_OpenCodeV2_AdapterIDIsOpenCodeV2 names opencode-v2
+// explicitly, so a renamed constant the factory does not follow is caught here
+// and not only through the parametric test.
+func TestHarnessFactory_OpenCodeV2_AdapterIDIsOpenCodeV2(t *testing.T) {
 	factory := newHarnessFactory(adapterOptions{})
 
-	bundle, err := factory.Bundle(context.Background(), opencode.HarnessID)
+	bundle, err := factory.Bundle(context.Background(), opencodev2.HarnessID)
 	if err != nil {
-		t.Fatalf("Bundle(%q): %v", opencode.HarnessID, err)
+		t.Fatalf("Bundle(%q): %v", opencodev2.HarnessID, err)
 	}
-	if got := bundle.Adapter.ID(); got != opencode.HarnessID {
-		t.Errorf("adapter.ID() = %q, want %q", got, opencode.HarnessID)
+	if got := bundle.Adapter.ID(); got != opencodev2.HarnessID {
+		t.Errorf("adapter.ID() = %q, want %q", got, opencodev2.HarnessID)
 	}
 }
 
 // TestHarnessFactory_ClaudeCode_AdapterIDIsClaudeCode is the claudecode-specific
-// singleton counterpart to TestHarnessFactory_OpenCode_AdapterIDIsOpenCode.
+// singleton counterpart to TestHarnessFactory_OpenCodeV2_AdapterIDIsOpenCodeV2.
 func TestHarnessFactory_ClaudeCode_AdapterIDIsClaudeCode(t *testing.T) {
 	factory := newHarnessFactory(adapterOptions{})
 

@@ -6,7 +6,7 @@ package tui
 //                accessor. When a repetitions override is set on the model,
 //                it reaches preflight.Input.Overrides.Repetitions when a suite
 //                starts, following the same threading pattern as SubjectModel
-//                and StubModel in startSelectedSuite(). The suite-select screen
+//                in startSelectedSuite(). The suite-select screen
 //                renders an indication of the current repetitions setting so
 //                the user can see the effective value before starting a run.
 //
@@ -38,7 +38,7 @@ func intPtr(v int) *int { return &v }
 // TestNewModel_Repetitions_StartsAsNil verifies that a freshly constructed
 // Model has no repetitions override set — the suite's authored default applies
 // until the user explicitly configures an override, mirroring how SubjectModel
-// and StubModel start as the empty string.
+// starts as the empty string.
 func TestNewModel_Repetitions_StartsAsNil(t *testing.T) {
 	m := NewModel(newFixtureOptions([]string{"suite.yaml"}, newFakeSuiteRunner()))
 	if got := m.Repetitions(); got != nil {
@@ -70,7 +70,7 @@ func TestModel_Repetitions_WhenSet_ReturnsValue(t *testing.T) {
 // that when no repetitions override is set on the Model (the default), the
 // preflight input receives a nil Repetitions override, leaving the suite's
 // authored default in effect. This mirrors the behaviour of SubjectModel
-// (empty string) and StubModel (empty string) when not configured.
+// (empty string) when not configured.
 func TestSuiteSelect_Repetitions_NilWhenNotSet_ReachesPreflightOverrides(t *testing.T) {
 	var captured preflight.Input
 	runner := newFakeSuiteRunner()
@@ -97,7 +97,7 @@ func TestSuiteSelect_Repetitions_NilWhenNotSet_ReachesPreflightOverrides(t *test
 // TestSuiteSelect_Repetitions_WhenSet_ReachesPreflightOverrides verifies that
 // when a repetitions value is configured on the Model, it reaches
 // preflight.Input.Overrides.Repetitions when a suite starts, following the
-// same threading pattern as SubjectModel/StubModel in startSelectedSuite().
+// same threading pattern as SubjectModel in startSelectedSuite().
 func TestSuiteSelect_Repetitions_WhenSet_ReachesPreflightOverrides(t *testing.T) {
 	wantReps := 5
 	var captured preflight.Input
@@ -127,7 +127,7 @@ func TestSuiteSelect_Repetitions_WhenSet_ReachesPreflightOverrides(t *testing.T)
 
 // TestSuiteSelect_Repetitions_OverridePreservesOtherOverrides verifies that
 // wiring the repetitions override into preflight.Overrides does not clobber
-// SubjectModel or StubModel — all three travel through startSelectedSuite()
+// SubjectModel — both travel through startSelectedSuite()
 // simultaneously and must all be present in the captured input.
 func TestSuiteSelect_Repetitions_OverridePreservesOtherOverrides(t *testing.T) {
 	wantReps := 2

@@ -14,10 +14,9 @@ import (
 var bannedCorrelationVocabulary = []string{"test", "mosaic", "stub", "fake", "mock", "harness"}
 
 // testCorrelation asserts that the field an adapter nominates to carry the
-// correlation token survives the pre-to-post round trip, that a
-// post-invocation record can be keyed back to its start record by it, and
-// that neither the field name nor the token itself reveals anything about
-// testing.
+// correlation token survives from the pre call to the release call, that a
+// release can be keyed back to its start record by it, and that neither the
+// field name nor the token itself reveals anything about testing.
 func testCorrelation(t *testing.T, cfg Config) {
 	t.Helper()
 
@@ -31,8 +30,8 @@ func testCorrelation(t *testing.T, cfg Config) {
 		}
 	}
 
-	// Normalized vocabulary: NativePre/NativePost encode it into the
-	// harness's own wire shape, per Config.NativePre's doc comment.
+	// Normalized vocabulary: NativePre encodes it into the harness's own wire
+	// shape, per Config.NativePre's doc comment.
 	id := domain.CollaboratorIdentity{ToolName: domain.DispatchToolName, AgentIdentity: "Worker"}
 	msg := domain.TaskMessage{
 		AgentInstanceID: "Worker#1",
@@ -47,8 +46,7 @@ func testCorrelation(t *testing.T, cfg Config) {
 		}
 	}
 
-	preNative := cfg.NativePre(id, msg, token)
-	preCall, err := adapter.TranslateCall(domain.PhasePre, preNative)
+	preCall, err := adapter.TranslateCall(domain.PhasePre, cfg.NativePre(id, msg, token))
 	if err != nil {
 		t.Fatalf("TranslateCall(PhasePre): %v", err)
 	}
@@ -56,18 +54,15 @@ func testCorrelation(t *testing.T, cfg Config) {
 		t.Fatalf("correlation: pre-invocation token = %q, want %q", preCall.CorrelationToken, token)
 	}
 
-	postNative := cfg.NativePost(id, token, "the collaborator's observed response")
-	postCall, err := adapter.TranslateCall(domain.PhasePost, postNative)
+	if cfg.NativeRelease == nil {
+		t.Fatal("correlation: Config.NativeRelease is nil, so a release call cannot be driven")
+	}
+	releaseCall, err := adapter.TranslateCall(domain.PhaseRelease, []byte(cfg.NativeRelease(token)))
 	if err != nil {
-		t.Fatalf("TranslateCall(PhasePost): %v", err)
+		t.Fatalf("TranslateCall(PhaseRelease): %v", err)
 	}
-	if postCall.CorrelationToken != token {
-		t.Fatalf("correlation: post-invocation token = %q, want %q", postCall.CorrelationToken, token)
-	}
-
-	// The whole point of the token is that a post record keys back to its
-	// start record by it, without relying on identity or sequence alone.
-	if preCall.CorrelationToken != postCall.CorrelationToken {
-		t.Errorf("correlation: pre token %q and post token %q do not key the same invocation", preCall.CorrelationToken, postCall.CorrelationToken)
+	if releaseCall.CorrelationToken != preCall.CorrelationToken {
+		t.Errorf("correlation: pre token %q and release token %q do not key the same invocation",
+			preCall.CorrelationToken, releaseCall.CorrelationToken)
 	}
 }

@@ -15,13 +15,9 @@ package e2e
 // (fail) — proving each class is evaluated for real rather than always
 // reporting the same outcome regardless of what is declared.
 //
-// Both collaborator replies travel the rewrite-prompt path
-// (SupportsDirectSubstitution: false): the protocol_violations facts this
-// scenario needs depend on a post-invocation echo record
-// (internal/runner.BuildEvidence reads Communication Protocol violations off
-// RecordEnd.Echo.Observed), which only the rewrite-prompt path produces —
-// direct substitution never triggers the post-invocation phase, because
-// there is no real collaborator response for the harness to observe.
+// Both collaborator replies are the stubs' declared responses, delivered to
+// the scripted subject: the protocol_violations facts come from those
+// delivered replies.
 //
 // Nine reachable declarable classes are covered below (the tenth,
 // min_concurrency, has its own scenario — see concurrency_test.go). Seven of
@@ -40,12 +36,6 @@ package e2e
 // isolate their one subfield as the only declared assertion, so the failing
 // direction is attributable to that subfield alone rather than conflated
 // with its sibling.
-//
-// Echo fidelity is not among the nine: it already has its own end-to-end
-// test (T18.3, echo_fidelity_test.go) and is deliberately kept passing here,
-// by scripting each collaborator's reply to match its stub's declared
-// response verbatim, so it never dominates the verdict these tests are
-// actually checking.
 
 import (
 	"testing"
@@ -58,33 +48,16 @@ import (
 // detectionScript is the fixed subject/collaborator sequence every detection
 // test in this scenario observes identically.
 func detectionScript() fake.Options {
-	greeter := domain.CollaboratorIdentity{ToolName: "dispatch", AgentIdentity: "greeter"}
-	helper := domain.CollaboratorIdentity{ToolName: "dispatch", AgentIdentity: "helper"}
-
-	opts := fakeOptionsFor(
-		domain.HarnessCapabilities{SupportsDirectSubstitution: false},
-		[]subjectStep{
-			invoke("dispatch", "greeter"),
-			invoke("dispatch", "helper"),
-			finish(`{"agent_instance_id":"standin-subject#1","run_id":"detect-run","status_code":"SUCCESS","status_message":"Done."}`),
-		},
-	)
-	// Each reply matches its stub's declared response verbatim (see the
-	// registries under testdata/e2e/detection), so echo fidelity always
-	// passes and never masks what these tests actually check. Every message
-	// (including the subject's own) carries run_id, so the only
-	// Communication Protocol violation these facts contain is the helper's
-	// invented status code — the true protocol_violations fact every
+	// Every message (including the subject's own) carries run_id, so the only
+	// Communication Protocol violation these facts contain is the invented
+	// status code the helper's stub replies with (see the registries under
+	// testdata/e2e/detection) — the true protocol_violations fact every
 	// protocol-violations test is declared against.
-	opts.Script = map[string][]fake.Turn{
-		greeter.Key(): {
-			{Body: `{"agent_instance_id":"greeter#1","run_id":"detect-run","status_code":"SUCCESS","status_message":"Greeted."}`},
-		},
-		helper.Key(): {
-			{Body: `{"agent_instance_id":"helper#2","run_id":"detect-run","status_code":"MAYBE","status_message":"Helped."}`},
-		},
-	}
-	return opts
+	return fakeOptionsFor([]subjectStep{
+		invoke("dispatch", "greeter"),
+		invoke("dispatch", "helper"),
+		finish(`{"agent_instance_id":"standin-subject#1","run_id":"detect-run","status_code":"SUCCESS","status_message":"Done."}`),
+	})
 }
 
 // detectionDetails supplies the task-message content the task_message

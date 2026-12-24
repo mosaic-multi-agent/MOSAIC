@@ -54,8 +54,8 @@ var _ domain.Clock = frozenClock{}
 
 // Scenario is one authored end-to-end case.
 //
-// Script is the scripted adapter's own configuration — Capabilities and
-// SubjectTurns reach the real run exactly as internal/harness/fake defines
+// Script is the scripted adapter's own configuration — SubjectTurns and
+// Plugin reach the real run exactly as internal/harness/fake defines
 // them. InvocationDetails is this suite's own addition (see
 // standin_test.go): the per-invocation task message content SpawnPlan's
 // Stdin has no field for, keyed by domain.CollaboratorIdentity.Key() and
@@ -284,8 +284,8 @@ func RunScenario(t *testing.T, sc Scenario) Outcome {
 	}
 
 	adapter := fake.New(fake.Options{
-		Capabilities: sc.Script.Capabilities,
 		SubjectTurns: sc.Script.SubjectTurns,
+		Plugin:       sc.Script.Plugin,
 	})
 	launcher := launch.New(standinDecoder)
 	resolver, err := fixtures.NewResolver(fixtureRoot)
@@ -503,30 +503,8 @@ func buildStandinOnPath(t *testing.T) string {
 func writeScriptSidecar(t *testing.T, sc Scenario) string {
 	t.Helper()
 
-	// Preserve nil vs. non-nil Script: a nil Script means "unscripted" and
-	// allows the fake adapter to return empty turns for every completion call,
-	// while a non-nil (even empty) map enforces that no unexpected turns are
-	// consumed. Converting nil to {} would break scenarios that expect
-	// unscripted completion events (e.g. passthrough cutoff scenarios).
-	var turns map[string][]sidecarTurn
-	if sc.Script.Script != nil {
-		turns = make(map[string][]sidecarTurn, len(sc.Script.Script))
-		for key, ts := range sc.Script.Script {
-			converted := make([]sidecarTurn, 0, len(ts))
-			for _, turn := range ts {
-				st := sidecarTurn{Body: turn.Body, Raw: turn.Raw}
-				if turn.Err != nil {
-					st.ErrMsg = turn.Err.Error()
-				}
-				converted = append(converted, st)
-			}
-			turns[key] = converted
-		}
-	}
-
 	sidecar := standinScript{
-		Capabilities:         sc.Script.Capabilities,
-		CollaboratorTurns:    turns,
+		Plugin:               sc.Script.Plugin,
 		InvocationDetails:    sc.InvocationDetails,
 		SleepBeforeExit:      sc.SleepBeforeExit,
 		SeedDeadLock:         sc.SeedDeadLock,

@@ -39,6 +39,7 @@ type cliResultEntry struct {
 //   - a clean exit with a recoverable protocol message → DispositionCompleted
 //   - a timeout from the shared spawning module            → DispositionTimedOut
 //   - the harness reporting its turn limit reached          → DispositionTurnLimit
+//   - a hook stopping the run, despite a success subtype    → DispositionInfrastructureStop
 //   - the executable missing, or a failure before the
 //     process produced any output                           → DispositionSpawnFailed
 //   - any other, unclassified failure                        → DispositionSpawnFailed,
@@ -56,6 +57,16 @@ func DecodeEnvelope(res harness.Response, err error) (domain.SubjectResult, erro
 	if isTurnLimitEnvelope(res.Stdout) {
 		return domain.SubjectResult{
 			Disposition: domain.DispositionTurnLimit,
+			RawOutput:   string(res.Stdout),
+			ExitCode:    res.ExitCode,
+			Stderr:      res.Stderr,
+			Duration:    res.Duration,
+		}, nil
+	}
+
+	if isHookStoppedEnvelope(res.Stdout) {
+		return domain.SubjectResult{
+			Disposition: domain.DispositionInfrastructureStop,
 			RawOutput:   string(res.Stdout),
 			ExitCode:    res.ExitCode,
 			Stderr:      res.Stderr,

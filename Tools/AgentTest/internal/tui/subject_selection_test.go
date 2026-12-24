@@ -37,8 +37,8 @@ func realPreflight(t *testing.T) PreflightFunc {
 }
 
 // TestSubjectSelection_ModelScreenPassedWithoutChoice_RunDoesNotStart drives
-// the empty-catalog path, where the user can press Enter through both model
-// phases without choosing, and asserts the run is refused and explained.
+// the empty-catalog path, where the user can press Enter on the model screen
+// without choosing, and asserts the run is refused and explained.
 func TestSubjectSelection_ModelScreenPassedWithoutChoice_RunDoesNotStart(t *testing.T) {
 	runner := newFakeSuiteRunner()
 	o := newHarnessFixtureOptions([]string{guardSuitePath(t)}, runner)
@@ -75,7 +75,7 @@ func TestSubjectSelection_ModelChosenOnModelScreen_RunStarts(t *testing.T) {
 
 	m := NewModel(o)
 	m = advanceToModelSelect(t, m)
-	m = advanceThroughModelSelect(t, m) // first catalog model for the subject, stub follows it
+	m = advanceThroughModelSelect(t, m) // first catalog model for the subject
 	m = triggerSuiteStart(t, m)
 
 	if m.Screen() != ScreenProgress {

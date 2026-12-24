@@ -1,0 +1,11 @@
+schema_version: 1
+id: never-released-e2e
+description: >
+  A reply waits for a dispatch the subject never makes.
+defaults:
+  timeout: 30s
+  turn_limit: 20
+  repetitions: 1
+  pass_rate: 1.0
+tests:
+  - path: never-released.test.yaml

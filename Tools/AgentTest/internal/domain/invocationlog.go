@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"encoding/json"
 	"time"
 )
 
@@ -37,7 +36,8 @@ type LogRecord struct {
 	Message *TaskMessage `json:"message,omitempty"`
 
 	// End records
-	Echo *EchoOutcome `json:"echo,omitempty"`
+	Finish FinishKind `json:"finish,omitempty"`
+	Reply  *string    `json:"reply,omitempty"` // set when Finish is delivered
 
 	// Run records
 	Event  RunEventKind `json:"event,omitempty"`
@@ -57,24 +57,4 @@ const (
 	RunEventUnmatchedInvocation RunEventKind = "unmatched_invocation"
 	RunEventSubjectSpawned      RunEventKind = "subject_spawned"
 	RunEventSubjectExited       RunEventKind = "subject_exited"
-
-	// RunEventUncorrelatedCompletion reports that a completion event arrived
-	// while at least one dispatch was outstanding and could not be resolved
-	// to any of them.
-	//
-	// It is not raised for a completion arriving when nothing is outstanding:
-	// that is a legitimate un-stubbed dispatch. The distinction keys on a
-	// dispatch having existed, never on the correlation token being empty,
-	// because the token is empty on every dispatch for at least one supported
-	// harness.
-	RunEventUncorrelatedCompletion RunEventKind = "uncorrelated_completion"
 )
-
-// EchoOutcome is the result of comparing a stub's expected response against
-// what was actually observed post-invocation.
-type EchoOutcome struct {
-	Match    bool            `json:"match"`
-	Expected json.RawMessage `json:"expected,omitempty"`
-	Observed string          `json:"observed,omitempty"`
-	Diff     string          `json:"diff,omitempty"`
-}

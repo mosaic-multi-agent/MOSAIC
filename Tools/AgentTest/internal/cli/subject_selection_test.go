@@ -62,25 +62,9 @@ func TestRunCommand_NoSubjectModelFlag_RejectedBeforeSuiteIsBuilt(t *testing.T) 
 	}
 }
 
-// TestRunCommand_StubModelFlagOnly_StillRejected asserts a stub selection does
-// not stand in for the subject selection.
-func TestRunCommand_StubModelFlagOnly_StillRejected(t *testing.T) {
-	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	opts, factory := realPreflightOptions(t, stdout, stderr)
-
-	got := cli.Execute(context.Background(), []string{"run", guardSuitePath(t), "--stub-model", "some-stub"}, opts)
-
-	if got != cli.ExitPreflight {
-		t.Errorf("exit code = %d, want ExitPreflight (%d)", got, cli.ExitPreflight)
-	}
-	if factory.callCount() != 0 {
-		t.Errorf("suite factory called %d time(s), want 0", factory.callCount())
-	}
-}
-
 // TestRunCommand_SubjectModelOnly_RunsAndStubFollowsSubject asserts the
 // accepted case: a subject selection alone starts the run, and the plan the
-// suite receives resolves the stub model to the subject selection.
+// suite receives resolves the stub tier to the subject selection.
 func TestRunCommand_SubjectModelOnly_RunsAndStubFollowsSubject(t *testing.T) {
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	opts, factory := realPreflightOptions(t, stdout, stderr)

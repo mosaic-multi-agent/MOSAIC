@@ -28,35 +28,15 @@ type Config struct {
 	// Called once per subtest so no state leaks between obligations.
 	New func(t *testing.T, dir string) domain.HarnessAdapter
 
-	// NativePre and NativePost synthesise native interception payloads for a
-	// given collaborator identity and correlation token, in the adapter's
-	// own wire shape. This is the only place a test may speak the harness's
-	// native language.
-	NativePre  func(id domain.CollaboratorIdentity, msg domain.TaskMessage, token string) []byte
-	NativePost func(id domain.CollaboratorIdentity, token string, observed string) []byte
-
-	// NativeCompletion synthesises a native completion-signal payload (see
-	// domain.PhaseCompletion) carrying observed as what the collaborator
-	// actually said. It exists so the capability-honesty check can drive a
-	// real completion payload through TranslateCall(PhaseCompletion, ...)
-	// rather than accepting the declaration on faith: an adapter whose
-	// post-invocation point fires at launch could otherwise declare
-	// SupportsReplyRecovery honestly in letter while the suite never
-	// actually exercised the recovery path, exactly the gap that made
-	// SupportsPostInterception's own declaration true in letter and false in
-	// spirit before this mechanism existed.
-	//
-	// Nil for an adapter that declares SupportsReplyRecovery: false — it
-	// makes no reply-recovery claim for this check to hold honest, so the
-	// check is skipped for it rather than failing on an absent seam.
-	NativeCompletion func(observed string) []byte
+	// NativePre synthesises the native payload of a pre-invocation call for a
+	// given collaborator identity and correlation token, in the adapter's own
+	// wire shape. This and the other Native seams are the only places a test
+	// may speak the harness's native language.
+	NativePre func(id domain.CollaboratorIdentity, msg domain.TaskMessage, token string) []byte
 
 	// Observe interprets what the adapter emitted back to its harness and
-	// reports the effect actually achieved. This is what makes the
-	// capability-honesty test possible: the suite compares the observed
-	// effect against Capabilities(), so an adapter claiming direct
-	// substitution while only achieving prompt rewriting fails its own
-	// contract rather than silently producing unfaithful stubs.
+	// reports the effect actually achieved, so that the ability checks judge
+	// what the harness would see rather than what the adapter says.
 	Observe func(t *testing.T, native []byte) ObservedEffect
 
 	// Subject describes a subject the adapter can produce a spawn plan for.
@@ -74,35 +54,33 @@ type Config struct {
 	// reason.
 	CompetingRewriteRequest func(sb domain.Sandbox, subject domain.SubjectUnderTest) domain.ProvisionRequest
 
-	// NativeAgentStart synthesises a native agent-start payload for agentID,
-	// in the adapter's own wire shape.
-	//
-	// Required (non-nil) for an adapter declaring a non-empty
-	// CompletionCorrelationField: that declaration is a claim that the
-	// adapter recovers completion correlation through an agent-start phase,
-	// and this seam is what lets the suite hold the claim honest instead of
-	// accepting it. Nil for any other adapter, whose corresponding subtest is
-	// skipped with the reason named, never silently passed.
-	NativeAgentStart func(agentID string) []byte
+	// NativeRelease and NativeDispatchFailed synthesise the native payloads of
+	// a release call and of a harness-side failure of the dispatch token.
+	// Required by the reply ability checks.
+	NativeRelease        func(token string) json.RawMessage
+	NativeDispatchFailed func(token, reason string) json.RawMessage
 
-	// NativeCompletionForAgent synthesises a native completion payload
-	// attributed to agentID and carrying observed as what the collaborator
-	// actually said.
-	//
-	// Required (non-nil) under the same condition as NativeAgentStart. It is
-	// distinct from NativeCompletion, which synthesises a completion payload
-	// without controlling which dispatch it belongs to and which remains the
-	// seam the capability-honesty check drives.
-	NativeCompletionForAgent func(agentID, observed string) []byte
+	// ArrangePlugin puts a provisioned sandbox into the given condition.
+	// Required by CheckPluginDetection.
+	ArrangePlugin func(t *testing.T, sb domain.Sandbox, c PluginCondition)
 }
+
+// PluginCondition is a condition of the plugin in a provisioned sandbox.
+type PluginCondition string
+
+const (
+	PluginWorking    PluginCondition = "working"
+	PluginMissing    PluginCondition = "missing"
+	PluginBroken     PluginCondition = "broken"
+	PluginOfOtherRun PluginCondition = "other_run"
+)
 
 // ObservedEffect is what a Config.Observe call reports about a native
 // payload the adapter emitted.
 type ObservedEffect struct {
 	Kind             domain.OutcomeKind
-	SubstitutedBody  string // the response the harness would record, if any
-	RewrittenPrompt  string // the prompt the collaborator would receive, if any
 	CorrelationToken string
+	Reply            string // the reply text of a deliver answer
 }
 
 // Run drives the full conformance suite against the adapter cfg describes.
@@ -119,15 +97,17 @@ type ObservedEffect struct {
 //     simulate that condition)
 //   - translation converts a native payload to a normalized call and an
 //     outcome back to native
-//   - declared capabilities match observed effects (capability honesty)
-//   - the correlation token survives the pre-to-post round trip, keys the
-//     records together, and carries no test-revealing content
-//   - translation round-trips preserve the outcome's meaning
+//   - the correlation token survives from the pre call to the release call,
+//     keys the two together, and carries no test-revealing content
+//   - a delivered reply is still recognisable in what the harness observes
 //   - a malformed or unrecognised native payload is a handleable error,
 //     never a panic
 //   - deprovision removes every file provision installed
 //   - the environment check answers for every adapter and is honest about
 //     what it actually resolves (CheckEnvironment)
+//   - the four abilities of direct delivery: supply the reply, link it to its
+//     dispatch, choose the moment of release and detect an inactive plugin,
+//     required of every adapter
 func Run(t *testing.T, cfg Config) {
 	t.Helper()
 
@@ -138,7 +118,6 @@ func Run(t *testing.T, cfg Config) {
 	t.Run("ProvisionRefusesCompetingRewriteHooks", func(t *testing.T) { testProvisionRefusesCompetingRewriteHooks(t, cfg) })
 	t.Run("ProvisionCoexistsWithPrerenderedFiles", func(t *testing.T) { testProvisionCoexistsWithPrerenderedFiles(t, cfg) })
 	t.Run("TranslateBasics", func(t *testing.T) { testTranslateBasics(t, cfg) })
-	t.Run("CapabilityHonesty", func(t *testing.T) { testCapabilityHonesty(t, cfg) })
 	t.Run("Correlation", func(t *testing.T) { testCorrelation(t, cfg) })
 	t.Run("TranslationRoundTrip", func(t *testing.T) { testTranslationRoundTrip(t, cfg) })
 	t.Run("MalformedNativePayload", func(t *testing.T) { testMalformedNativePayload(t, cfg) })
@@ -147,7 +126,7 @@ func Run(t *testing.T, cfg Config) {
 	t.Run("ScopeAccounting", func(t *testing.T) { testScopeAccounting(t, cfg) })
 	t.Run("ScopeIsolationAcrossRuns", func(t *testing.T) { testScopeIsolationAcrossRuns(t, cfg) })
 	t.Run("RealScopeUntouched", func(t *testing.T) { testRealScopeUntouched(t, cfg) })
-	t.Run("CompletionCorrelation", func(t *testing.T) { testCompletionCorrelation(t, cfg) })
+	runAbilities(t, cfg)
 }
 
 // newSandbox builds a domain.Sandbox rooted at dir, creating the subject and
@@ -202,15 +181,4 @@ func provisionForTest(t *testing.T, cfg Config) (domain.HarnessAdapter, domain.S
 	})
 
 	return adapter, sb, prov
-}
-
-// mustMarshal is a small helper for building stub-response payloads in test
-// bodies below.
-func mustMarshal(t *testing.T, v any) json.RawMessage {
-	t.Helper()
-	b, err := json.Marshal(v)
-	if err != nil {
-		t.Fatalf("contract: marshal %#v: %v", v, err)
-	}
-	return b
 }

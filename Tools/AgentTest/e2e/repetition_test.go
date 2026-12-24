@@ -27,12 +27,10 @@ func TestRepetition_MixedOutcomesAcrossRepetitions_AggregateAgainstDeclaredPassR
 	sc := Scenario{
 		Dir:       "testdata/e2e/repetition",
 		SuitePath: "repetition.suite.yaml",
-		Script: fakeOptionsFor(
-			domain.HarnessCapabilities{SupportsDirectSubstitution: true},
-			[]subjectStep{
-				invoke("dispatch", "effecter"),
-				finish(`{"agent_instance_id":"standin-subject#1","run_id":"repetition-run","status_code":"SUCCESS","status_message":"Done."}`),
-			},
+		Script: fakeOptionsFor([]subjectStep{
+			invoke("dispatch", "effecter"),
+			finish(`{"agent_instance_id":"standin-subject#1","run_id":"repetition-run","status_code":"SUCCESS","status_message":"Done."}`),
+		},
 		),
 		SkipInvokeOnRuns: []int{2},
 	}

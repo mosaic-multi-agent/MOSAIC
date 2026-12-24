@@ -12,13 +12,6 @@ var (
 	ErrPayloadUnrecognised  = errors.New("claudecode: unrecognised interception payload")
 	ErrPayloadMalformed     = errors.New("claudecode: malformed interception payload")
 	ErrIdentityUndetermined = errors.New("claudecode: collaborator identity not determinable from payload")
-	// ErrSubstitutionUnsupported is returned by TranslateOutcome for
-	// domain.OutcomeSubstitute, which this harness cannot achieve: its
-	// interception point can rewrite input but cannot fabricate a
-	// successful result. Emitting a plausible-looking wrong reply here is
-	// the failure mode the capability-honesty test exists to prevent, so
-	// the adapter fails loudly instead.
-	ErrSubstitutionUnsupported = errors.New("claudecode: this harness cannot substitute a result directly")
 	// ErrUnrecognisedDispatchToolName is returned when a native payload
 	// reports a dispatch-tool name this adapter does not know how to
 	// normalize. Passing an unrecognised name through verbatim is exactly
@@ -45,12 +38,10 @@ func (a *Adapter) TranslateCall(phase domain.InterceptionPhase, native []byte) (
 	switch phase {
 	case domain.PhasePre:
 		return a.translatePre(native)
-	case domain.PhasePost:
-		return a.translatePost(native)
-	case domain.PhaseCompletion:
-		return a.translateCompletion(native)
-	case domain.PhaseAgentStart:
-		return a.translateAgentStart(native)
+	case domain.PhaseRelease:
+		return a.translateRelease(native)
+	case domain.PhaseDispatchFailed:
+		return a.translateDispatchFailed(native)
 	default:
 		return domain.InterceptedCall{}, fmt.Errorf("%w: interception phase %q", ErrPayloadUnrecognised, phase)
 	}
@@ -85,143 +76,6 @@ func (a *Adapter) translatePre(native []byte) (domain.InterceptedCall, error) {
 		CorrelationToken: payload.ToolUseID,
 		RawPayload:       json.RawMessage(native),
 		Capabilities:     a.Capabilities(),
-	}, nil
-}
-
-func (a *Adapter) translatePost(native []byte) (domain.InterceptedCall, error) {
-	var payload PostToolUsePayload
-	if err := json.Unmarshal(native, &payload); err != nil {
-		return domain.InterceptedCall{}, fmt.Errorf("%w: %v", ErrPayloadMalformed, err)
-	}
-	if payload.HookEventName != "PostToolUse" {
-		return domain.InterceptedCall{}, fmt.Errorf("%w: hook_event_name %q", ErrPayloadUnrecognised, payload.HookEventName)
-	}
-	if payload.ToolName == "" {
-		return domain.InterceptedCall{}, fmt.Errorf("%w: tool_name is empty", ErrIdentityUndetermined)
-	}
-
-	normalizedToolName, err := normalizeDispatchToolName(payload.ToolName)
-	if err != nil {
-		return domain.InterceptedCall{}, err
-	}
-
-	input, err := decodeTaskToolInput(payload.ToolInput)
-	if err != nil {
-		return domain.InterceptedCall{}, err
-	}
-
-	return domain.InterceptedCall{
-		Phase:            domain.PhasePost,
-		Identity:         domain.CollaboratorIdentity{ToolName: normalizedToolName, AgentIdentity: input.SubagentType},
-		Message:          parseTaskMessage(input.Prompt),
-		CorrelationToken: payload.ToolUseID,
-		RawPayload:       json.RawMessage(native),
-		Capabilities:     a.Capabilities(),
-		ObservedResponse: extractText(payload.ToolResponse),
-	}, nil
-}
-
-// translateCompletion translates the harness's SubagentStop completion signal
-// into a call carrying the recovered collaborator reply. See correlation.go
-// for the full mechanism basis documentation.
-//
-// CorrelationToken is left empty: SubagentStop carries no tool_use_id — the
-// field is absent from the payload entirely on every observed firing against
-// harness version 2.1.240. Completion correlation is recovered through the
-// agent-start association (agent_id), not from a shared dispatch identifier.
-// Only a malformed payload or a wrong hook_event_name is an error, mirroring
-// translatePre/translatePost's own validation.
-//
-// The completion phase accepts two payloads. On Claude Code 2.1.271+ in auto
-// mode the primary completion is the PostToolUse firing of the subagent's
-// SubagentHandback call: the reply is tool_input.message, and the agent_id
-// is the correlation key (tool_use_id is not; tool_response is only an
-// acknowledgement). SubagentStop, whose reply is last_assistant_message,
-// remains the fallback when no hand-back happens.
-func (a *Adapter) translateCompletion(native []byte) (domain.InterceptedCall, error) {
-	var payload HandbackPayload
-	if err := json.Unmarshal(native, &payload); err != nil {
-		return domain.InterceptedCall{}, fmt.Errorf("%w: %v", ErrPayloadMalformed, err)
-	}
-	switch payload.HookEventName {
-	case "SubagentStop":
-		return a.translateSubagentStop(native)
-	case "PostToolUse":
-		return a.translateHandback(native, payload)
-	default:
-		return domain.InterceptedCall{}, fmt.Errorf("%w: hook_event_name %q", ErrPayloadUnrecognised, payload.HookEventName)
-	}
-}
-
-// translateHandback translates a SubagentHandback PostToolUse payload. A
-// message that is present but empty or not JSON is still a delivery: only
-// an absent or non-string message is malformed.
-func (a *Adapter) translateHandback(native []byte, payload HandbackPayload) (domain.InterceptedCall, error) {
-	if payload.ToolName != HandbackToolName {
-		return domain.InterceptedCall{}, fmt.Errorf("%w: hook_event_name %q with tool_name %q is not a hand-back", ErrPayloadUnrecognised, payload.HookEventName, payload.ToolName)
-	}
-	if payload.AgentID == "" {
-		return domain.InterceptedCall{}, fmt.Errorf("%w: agent_id is empty", ErrIdentityUndetermined)
-	}
-	var input HandbackToolInput
-	if len(payload.ToolInput) == 0 {
-		return domain.InterceptedCall{}, fmt.Errorf("%w: tool_input is absent", ErrPayloadMalformed)
-	}
-	if err := json.Unmarshal(payload.ToolInput, &input); err != nil {
-		return domain.InterceptedCall{}, fmt.Errorf("%w: tool_input: %v", ErrPayloadMalformed, err)
-	}
-	if input.Message == nil {
-		return domain.InterceptedCall{}, fmt.Errorf("%w: tool_input.message is absent", ErrPayloadMalformed)
-	}
-
-	return domain.InterceptedCall{
-		Phase:            domain.PhaseCompletion,
-		AgentID:          payload.AgentID,
-		CorrelationToken: "",
-		RawPayload:       json.RawMessage(native),
-		Capabilities:     a.Capabilities(),
-		ObservedResponse: *input.Message,
-	}, nil
-}
-
-// translateSubagentStop translates the SubagentStop fallback completion.
-func (a *Adapter) translateSubagentStop(native []byte) (domain.InterceptedCall, error) {
-	var payload CompletionPayload
-	if err := json.Unmarshal(native, &payload); err != nil {
-		return domain.InterceptedCall{}, fmt.Errorf("%w: %v", ErrPayloadMalformed, err)
-	}
-
-	return domain.InterceptedCall{
-		Phase:            domain.PhaseCompletion,
-		AgentID:          payload.AgentID,
-		CorrelationToken: "",
-		RawPayload:       json.RawMessage(native),
-		Capabilities:     a.Capabilities(),
-		ObservedResponse: payload.LastAssistantMessage,
-	}, nil
-}
-
-// translateAgentStart translates the harness's SubagentStart agent-start signal
-// into a call carrying the agent identifier. CorrelationToken is left empty:
-// SubagentStart carries no tool_use_id. ObservedResponse is left empty: there
-// is no collaborator reply at the agent-start point.
-func (a *Adapter) translateAgentStart(native []byte) (domain.InterceptedCall, error) {
-	var payload AgentStartPayload
-	if err := json.Unmarshal(native, &payload); err != nil {
-		return domain.InterceptedCall{}, fmt.Errorf("%w: %v", ErrPayloadMalformed, err)
-	}
-	if payload.HookEventName != "SubagentStart" {
-		return domain.InterceptedCall{}, fmt.Errorf("%w: hook_event_name %q", ErrPayloadUnrecognised, payload.HookEventName)
-	}
-	if payload.AgentID == "" {
-		return domain.InterceptedCall{}, fmt.Errorf("%w: agent_id is empty", ErrIdentityUndetermined)
-	}
-
-	return domain.InterceptedCall{
-		Phase:        domain.PhaseAgentStart,
-		AgentID:      payload.AgentID,
-		RawPayload:   json.RawMessage(native),
-		Capabilities: a.Capabilities(),
 	}, nil
 }
 
@@ -310,84 +164,31 @@ func extractJSONObject(s string) (domain.TaskMessage, bool) {
 	return domain.TaskMessage{}, false
 }
 
-// extractText recovers a plain string from a native JSON value that may be
-// either a JSON string (the common case) or some other JSON value, in which
-// case its raw text is preserved rather than dropped.
-func extractText(raw json.RawMessage) string {
-	if len(raw) == 0 {
-		return ""
-	}
-	var s string
-	if err := json.Unmarshal(raw, &s); err == nil {
-		return s
-	}
-	return string(raw)
-}
-
 // TranslateOutcome implements domain.HarnessAdapter. call.Phase decides the
-// reply's shape first: once the real call has already executed
-// (PhasePost), the reply always passes through and never denies, regardless
-// of what outcome the caller supplies.
+// reply's shape first: a release call has its own wire form, and any phase
+// other than release and pre-invocation reports something that has already
+// happened, so its reply never denies, whatever outcome the caller supplies.
+//
+// A dispatch is accepted or refused as issued. Its input is never rewritten
+// and no result is fabricated for it, so any other outcome kind is an error.
 func (a *Adapter) TranslateOutcome(outcome domain.InterceptionOutcome, call domain.InterceptedCall) ([]byte, error) {
-	if call.Phase == domain.PhasePost || call.Phase == domain.PhaseCompletion {
-		// The real call has already run by either of these phases, so the
-		// reply always passes through and never denies, regardless of what
-		// outcome the caller supplies (e.g. intercept.Decide misrouting the
-		// call through its pre-invocation decision path).
+	if call.Phase == domain.PhaseRelease {
+		return translateReleaseOutcome(outcome)
+	}
+	if call.Phase != domain.PhasePre {
 		return NeutralReply(call.Phase), nil
 	}
 
 	switch outcome.Kind {
-	case domain.OutcomeRewritePrompt:
-		return a.translateRewritePrompt(outcome, call)
+	case domain.OutcomeAccept, domain.OutcomePassthrough:
+		// The dispatch runs exactly as issued, so Claude Code itself rejects
+		// an unknown or disallowed agent.
+		return NeutralReply(domain.PhasePre), nil
 	case domain.OutcomeHalt:
 		return translateHalt(outcome)
-	case domain.OutcomePassthrough:
-		return NeutralReply(domain.PhasePre), nil
-	case domain.OutcomeSubstitute:
-		// This harness's interception point can rewrite input but cannot
-		// fabricate a successful result. Emitting a reply that merely looks
-		// like a substitution here would be exactly the unfaithful stub the
-		// capability-honesty test exists to catch.
-		return nil, ErrSubstitutionUnsupported
 	default:
 		return nil, fmt.Errorf("%w: outcome kind %q", ErrPayloadUnrecognised, outcome.Kind)
 	}
-}
-
-// translateRewritePrompt builds the allow-with-rewritten-input reply. The
-// original call's subagent type and description are recovered from the
-// call's own raw payload rather than invented, so the harness's identity
-// for the call is preserved across the rewrite.
-func (a *Adapter) translateRewritePrompt(outcome domain.InterceptionOutcome, call domain.InterceptedCall) ([]byte, error) {
-	var payload PreToolUsePayload
-	if err := json.Unmarshal(call.RawPayload, &payload); err != nil {
-		return nil, fmt.Errorf("%w: recovering original tool input: %v", ErrPayloadMalformed, err)
-	}
-	orig, err := decodeTaskToolInput(payload.ToolInput)
-	if err != nil {
-		return nil, err
-	}
-
-	updated := TaskToolInput{
-		SubagentType: orig.SubagentType,
-		Description:  orig.Description,
-		Prompt:       outcome.RewrittenPrompt,
-	}
-
-	updatedJSON, err := json.Marshal(updated)
-	if err != nil {
-		return nil, fmt.Errorf("claudecode: marshaling updated tool input: %w", err)
-	}
-
-	reply := HookReply{
-		HookSpecificOutput: &HookSpecificOutput{
-			HookEventName:      "PreToolUse",
-			PermissionDecision: "allow",
-			UpdatedInput:       updatedJSON,
-		},
-	}
-	return json.Marshal(reply)
 }
 
 // translateHalt builds the deny-with-reason reply.
@@ -402,6 +203,11 @@ func translateHalt(outcome domain.InterceptionOutcome) ([]byte, error) {
 			PermissionDecision:       "deny",
 			PermissionDecisionReason: reason,
 		},
+	}
+	if outcome.StopRun {
+		proceed := false
+		reply.Continue = &proceed
+		reply.StopReason = reason
 	}
 	return json.Marshal(reply)
 }

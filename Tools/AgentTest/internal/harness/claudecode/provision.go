@@ -78,53 +78,20 @@ func (a *Adapter) ID() string {
 // Capabilities is a package-level function as well as a method, so the
 // declared values can be asserted without constructing an adapter.
 //
-//	SupportsDirectSubstitution: false
-//	    The pre-invocation point can rewrite the call's input but cannot
-//	    fabricate a successful result; its denial path refuses a call with a
-//	    reason, which reads to the subject as a refusal and not as a
-//	    response. Every stubbed call therefore travels the prompt-rewrite
-//	    path.
-//	SupportsPostInterception:   true
-//	    A post-invocation point exists, but it fires when the collaborator is
-//	    launched, not when it finishes: it carries the harness's async-launch
-//	    acknowledgement, never the collaborator's real reply. It remains an
-//	    observation point (it never denies), but echo fidelity cannot be
-//	    evaluated against what it observes.
-//	SupportsReplyRecovery:      true
-//	    The collaborator's real reply is recovered from the harness's own
-//	    completion signal instead, which is what makes echo-fidelity
-//	    comparison possible on this harness. On Claude Code 2.1.271+ in auto
-//	    permission mode the primary completion is the PostToolUse firing of
-//	    the subagent's SubagentHandback call (reply: tool_input.message);
-//	    the SubagentStop hook (reply: last_assistant_message) is the
-//	    fallback when no hand-back happens.
+//	The mod installed with the sandbox answers the subagent's model
+//	requests with the released reply, so no prompt is rewritten.
 //	CorrelationField:           "tool_use_id"
 //	    The dispatch-scoped identifier the harness sends on PreToolUse and
-//	    PostToolUse events. The correlation token is populated directly from
-//	    this field on the pre- and post-invocation phases. It is not planted
-//	    in the prompt text; prompt-planting and transcript-scanning are both
-//	    retired. See correlation.go for the full mechanism basis.
-//	CompletionCorrelationField: "agent_id"
-//	    The SubagentStop (completion) event carries NO tool_use_id — the field
-//	    is absent from the payload entirely on every observed firing against
-//	    harness version 2.1.240. agent_id is the only identifier on that event
-//	    that distinguishes one dispatch from another. The hand-back hook
-//	    payload carries the same agent_id (live capture, 2.1.284). Declaring a non-empty
-//	    CompletionCorrelationField is this adapter's statement that its
-//	    completion event uses a different correlation field and that it
-//	    therefore registers an agent-start interception phase.
+//	    PostToolUseFailure events and reports to the mod when it starts the
+//	    subagent. It is never planted in the prompt text.
 //	RegistrationModel:          domain.RegistrationSharedFile
 //	BridgeKind:                 domain.BridgeSpawned
 func Capabilities() domain.HarnessCapabilities {
 	return domain.HarnessCapabilities{
-		SupportsDirectSubstitution: false,
-		SupportsPostInterception:   true,
-		SupportsReplyRecovery:      true,
-		CorrelationField:           "tool_use_id",
-		CompletionCorrelationField: "agent_id",
-		RegistrationModel:          domain.RegistrationSharedFile,
-		BridgeKind:                 domain.BridgeSpawned,
-		ProducibleToolNames:        []string{domain.DispatchToolName},
+		CorrelationField:    "tool_use_id",
+		RegistrationModel:   domain.RegistrationSharedFile,
+		BridgeKind:          domain.BridgeSpawned,
+		ProducibleToolNames: []string{domain.DispatchToolName},
 	}
 }
 
@@ -284,26 +251,14 @@ func (a *Adapter) Provision(ctx context.Context, req domain.ProvisionRequest) (d
 	if err != nil {
 		return prov, fmt.Errorf("claudecode: building pre-invocation bridge: %w", err)
 	}
-	postBridge, err := BuildBridge(req, domain.PhasePost)
+	failedDispatch, err := installDirectDelivery(&prov, req)
 	if err != nil {
-		return prov, fmt.Errorf("claudecode: building post-invocation bridge: %w", err)
-	}
-	completionBridge, err := BuildBridge(req, domain.PhaseCompletion)
-	if err != nil {
-		return prov, fmt.Errorf("claudecode: building completion bridge: %w", err)
-	}
-	agentStartBridge, err := BuildBridge(req, domain.PhaseAgentStart)
-	if err != nil {
-		return prov, fmt.Errorf("claudecode: building agent-start bridge: %w", err)
+		return prov, err
 	}
 
-	allContribs := make([]Contribution, 0, len(bundleContribs)+4)
-	allContribs = append(allContribs, InterceptorEntries(preBridge, postBridge))
-	allContribs = append(allContribs, CompletionEntry(completionBridge))
-	// The hand-back hook shares the completion bridge: on Claude Code 2.1.271+
-	// in auto mode it is the primary completion, SubagentStop the fallback.
-	allContribs = append(allContribs, HandbackEntry(completionBridge))
-	allContribs = append(allContribs, AgentStartEntry(agentStartBridge))
+	allContribs := make([]Contribution, 0, len(bundleContribs)+2)
+	allContribs = append(allContribs, failedDispatch)
+	allContribs = append(allContribs, InterceptorEntries(preBridge))
 	allContribs = append(allContribs, bundleContribs...)
 
 	if req.InterpreterCmd != "" {
@@ -463,6 +418,9 @@ func (a *Adapter) provisionLoggerBundle(prov *domain.Provisioning, req domain.Pr
 // Provisioning records and nothing else, and is idempotent: a path already
 // gone is not an error.
 func (a *Adapter) Deprovision(ctx context.Context, p domain.Provisioning) error {
+	if err := removeMod(p); err != nil {
+		return err
+	}
 	for i := len(p.Files) - 1; i >= 0; i-- {
 		if err := os.Remove(p.Files[i]); err != nil && !os.IsNotExist(err) {
 			return fmt.Errorf("claudecode: removing %q: %w", p.Files[i], err)

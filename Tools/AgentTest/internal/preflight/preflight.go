@@ -86,16 +86,12 @@ type Overrides struct {
 	Repetitions *int
 	TestIDs     []string // when non-empty, restrict the plan to these tests
 
-	// SubjectModel and StubModel are the models chosen at run time by
-	// whichever frontend is driving. Plain strings rather than pointers: the
-	// empty string is unambiguously "not chosen", because no harness accepts
-	// an empty model identifier. Validation against the harness's catalog is
-	// the frontend's job and has already happened by the time these arrive.
-	//
-	// An empty StubModel with a non-empty SubjectModel is the ordinary case,
-	// and means the stubs run on the subject's model.
+	// SubjectModel is the model chosen at run time by whichever frontend is
+	// driving. A plain string rather than a pointer: the empty string is
+	// unambiguously "not chosen", because no harness accepts an empty model
+	// identifier. Validation against the harness's catalog is the frontend's
+	// job and has already happened by the time it arrives.
 	SubjectModel string
-	StubModel    string
 
 	// CatalogFolder, when non-nil, overrides the process-wide default
 	// catalog folder for the run about to start. The pointed-to string
@@ -292,7 +288,7 @@ func Validate(in Input) (Plan, authoring.Report) {
 			// stub_agents entries are explicitly declared collaborators even
 			// when they carry no response stub (the on_unmatched policy
 			// governs what happens at runtime). Add them so that assertions
-			// naming a passthrough-only collaborator are not rejected.
+			// naming a collaborator without a response stub are not rejected.
 			known := make(map[domain.CollaboratorIdentity]bool, len(ids)+len(def.StubAgents))
 			for id := range ids {
 				known[id] = true
@@ -301,6 +297,9 @@ func Validate(in Input) (Plan, authoring.Report) {
 				known[sa.Identity] = true
 			}
 			checkCollaboratorsKnown(&report, defPath, def, known)
+			checkSelectorCollaboratorsKnown(&report, defPath, def, known)
+			checkAmbiguousStubs(&report, regPath, registry)
+			checkReleaseConditions(&report, regPath, registry, known)
 		}
 
 		if in.ResolverFactory != nil {
@@ -355,10 +354,7 @@ func Validate(in Input) (Plan, authoring.Report) {
 			Definition: def,
 			Registry:   registry,
 			Settings:   effective,
-			Models: domain.ModelSelection{
-				Subject: in.Overrides.SubjectModel,
-				Stub:    in.Overrides.StubModel,
-			},
+			Models:     modelSelectionOf(in.Overrides),
 		})
 	}
 
@@ -634,6 +630,9 @@ func declaredAssertionClasses(a domain.Assertions) []domain.AssertionClass {
 	if len(a.TaskMessages) > 0 {
 		out = append(out, domain.ClassTaskMessage)
 	}
+	if len(a.DispatchOrder) > 0 {
+		out = append(out, domain.ClassDispatchOrder)
+	}
 	return out
 }
 
@@ -656,9 +655,6 @@ func mergeSettings(base, override domain.RunSettings) domain.RunSettings {
 	}
 	if override.StopAfterInvocations != nil {
 		result.StopAfterInvocations = override.StopAfterInvocations
-	}
-	if override.EchoFidelity != nil {
-		result.EchoFidelity = override.EchoFidelity
 	}
 	return result
 }

@@ -308,7 +308,6 @@ func (s *Suite) Run(ctx context.Context, p preflight.Plan) (report.Result, error
 			RetainedSandboxPath:   final.RetainedSandboxPath,
 			SubjectVersion:        final.SubjectVersion,
 			SubjectModel:          final.SubjectModel,
-			StubModel:             final.StubModel,
 			HarnessID:             final.HarnessID,
 			HarnessVersion:        final.HarnessVersion,
 			TerminationReason:     final.TerminationReason,

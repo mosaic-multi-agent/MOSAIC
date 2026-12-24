@@ -27,7 +27,7 @@ var projectConfigFiles = []string{"opencode.json", "opencode.jsonc", ".opencode/
 // interceptorContribution is the generated interceptor plugin. It declares
 // RewritesInput, which ComposePlugins checks against every other source.
 func interceptorContribution(req domain.ProvisionRequest) (PluginContribution, bool, error) {
-	phases := []domain.InterceptionPhase{domain.PhasePre, domain.PhasePost, domain.PhaseCompletion}
+	phases := []domain.InterceptionPhase{domain.PhasePre, domain.PhaseRelease, domain.PhaseDispatchFailed}
 	bridges := make([]bridge, len(phases))
 	for i, phase := range phases {
 		b, err := buildBridge(req, phase)
@@ -36,7 +36,11 @@ func interceptorContribution(req domain.ProvisionRequest) (PluginContribution, b
 		}
 		bridges[i] = b
 	}
-	content, err := generatePlugin(bridges[0], bridges[1], bridges[2])
+	content, err := generatePlugin(bridges[0], bridges[1], bridges[2], runFiles{
+		faultsDir:  req.Sandbox.HarnessFaultsDir(),
+		markerPath: pluginMarkerPath(req.Sandbox),
+		runID:      req.Sandbox.Key.RunID,
+	})
 	if err != nil {
 		return PluginContribution{}, false, err
 	}
@@ -48,7 +52,8 @@ func interceptorContribution(req domain.ProvisionRequest) (PluginContribution, b
 }
 
 // Provision implements domain.HarnessAdapter. It deploys the interceptor
-// plugin slot and the logger bundle's V2 variant under req.Sandbox only, and
+// plugin slot and the logger bundle's V2 variant under req.Sandbox only, makes
+// the subject's subagents unable to reach a model, and
 // refuses when a foreign plugin able to rewrite the intercepted call's input
 // would be present. Nothing is written when a refusal happens before the
 // writes; on a failure during the writes the returned ledger holds what was
@@ -90,6 +95,10 @@ func (a *Adapter) Provision(_ context.Context, req domain.ProvisionRequest) (dom
 		if err := writeTracked(&prov, dests[i], f.Content); err != nil {
 			return prov, err
 		}
+	}
+
+	if err := protectSubagents(&prov, req); err != nil {
+		return prov, err
 	}
 
 	prov.ScopeFindings = relocatedScopeFindings(req.Sandbox)

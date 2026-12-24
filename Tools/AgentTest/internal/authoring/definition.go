@@ -28,7 +28,6 @@ var definitionKnownFields = map[string]bool{
 	"repetitions":            true,
 	"pass_rate":              true,
 	"stop_after_invocations": true,
-	"echo_fidelity":          true,
 	"seed_files":             true,
 	"parallel_groups":        true,
 	"assertions":             true,
@@ -38,6 +37,8 @@ var definitionKnownFields = map[string]bool{
 	// diagnostic (see ParseTestDefinition), rather than falling through to
 	// the generic "unknown-field" check below.
 	"harness": true,
+	// Rejected with its own diagnostic, like "harness".
+	removedEchoFidelityKey: true,
 }
 
 // subjectKnownFields is the set of keys the subject block accepts. Any key
@@ -111,7 +112,8 @@ type wireFinalState struct {
 }
 
 type wireTaskMessage struct {
-	At                      int                       `yaml:"at"`
+	At                      *int                      `yaml:"at"`
+	Dispatch                map[string]any            `yaml:"dispatch"`
 	Identity                *wireCollaboratorIdentity `yaml:"identity"`
 	RequiredInputArtifacts  []string                  `yaml:"required_input_artifacts"`
 	OptionalInputArtifacts  []string                  `yaml:"optional_input_artifacts"`
@@ -130,6 +132,7 @@ type wireAssertions struct {
 	ArtifactNotCreated []string               `yaml:"artifact_not_created"`
 	MinConcurrency     map[string]int         `yaml:"min_concurrency"`
 	TaskMessages       []wireTaskMessage      `yaml:"task_messages"`
+	DispatchOrder      []map[string]any       `yaml:"dispatch_order"`
 }
 
 // toDomain converts the assertion block. A nil receiver (the "assertions"
@@ -184,8 +187,12 @@ func (w *wireAssertions) toDomain() domain.Assertions {
 			id := tm.Identity.toDomain()
 			identity = &id
 		}
+		at := 0
+		if tm.At != nil {
+			at = *tm.At
+		}
 		a.TaskMessages = append(a.TaskMessages, domain.TaskMessageAssertion{
-			At:                      tm.At,
+			At:                      at,
 			Identity:                identity,
 			RequiredInputArtifacts:  tm.RequiredInputArtifacts,
 			OptionalInputArtifacts:  tm.OptionalInputArtifacts,
@@ -239,6 +246,7 @@ func ParseTestDefinition(src Source) (domain.TestDefinition, Report) {
 	checkUnknownTopLevelFields(src, root, definitionKnownFields, &report)
 	checkUnknownSubjectFields(src, root, subjectKnownFields, &report)
 	reportRemovedHarnessKeyIfPresent(src, root, "harness", &report)
+	reportRemovedEchoFidelityKeyIfPresent(src, root, removedEchoFidelityKey, &report)
 	reportRemovedSubjectDefinitionKeyIfPresent(src, root, &report)
 	reportRemovedSubjectInvocationKindKeyIfPresent(src, root, &report)
 
@@ -363,6 +371,10 @@ func ParseTestDefinition(src Source) (domain.TestDefinition, Report) {
 	}
 
 	def.Assertions = wire.Assertions.toDomain()
+	if wire.Assertions != nil {
+		applyDispatchReferences(src, wire.Assertions.TaskMessages, def.Assertions.TaskMessages, &report)
+		def.Assertions.DispatchOrder = parseDispatchOrder(src, wire.Assertions.DispatchOrder, &report)
+	}
 
 	return def, report
 }

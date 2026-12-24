@@ -10,6 +10,8 @@ import * as nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach } from "vitest";
 
+import { removeTempDir } from "./temp_dirs";
+
 const SCRIPT = nodePath.join(nodePath.dirname(fileURLToPath(import.meta.url)), "fixtures", "fake_opencode.mjs");
 const VARS = ["PATH", "FAKE_OPENCODE_DIR", "FAKE_OPENCODE_LOG", "FAKE_OPENCODE_DELAY", "FAKE_OPENCODE_KEEP"];
 
@@ -80,7 +82,7 @@ export function useFakeOpencode(): FakeOpencode {
       if (saved[name] === undefined) delete process.env[name];
       else process.env[name] = saved[name];
     }
-    for (const dir of created.splice(0)) nodeFs.rmSync(dir, { recursive: true, force: true });
+    for (const dir of created.splice(0)) removeTempDir(dir);
   });
 
   return {

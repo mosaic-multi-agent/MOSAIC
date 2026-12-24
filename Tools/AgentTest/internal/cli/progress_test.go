@@ -44,9 +44,9 @@ func TestFormatEvent_Grammar(t *testing.T) {
 				Kind:     domain.ProgressInvocation,
 				Seq:      5,
 				Identity: domain.CollaboratorIdentity{ToolName: "Task", AgentIdentity: "researcher"},
-				Outcome:  domain.OutcomeRewritePrompt,
+				Outcome:  domain.OutcomeAccept,
 			},
-			want: "  #5 Task/researcher -> rewrite_prompt",
+			want: "  #5 Task/researcher -> accept",
 		},
 		{
 			name: "test finished, pass",
@@ -141,7 +141,7 @@ func scriptedSequence() []domain.ProgressEvent {
 			Kind:     domain.ProgressInvocation,
 			Seq:      1,
 			Identity: domain.CollaboratorIdentity{ToolName: "Task", AgentIdentity: "researcher"},
-			Outcome:  domain.OutcomeRewritePrompt,
+			Outcome:  domain.OutcomeAccept,
 			Run:      run,
 		},
 		{

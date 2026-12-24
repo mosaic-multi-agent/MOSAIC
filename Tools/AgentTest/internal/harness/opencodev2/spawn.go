@@ -22,6 +22,9 @@ const DefaultSpawnTimeout = 30 * time.Minute
 // directory and pins PWD to the sandbox subject directory: V2 derives its
 // project from PWD, and the launcher appends Env to the inherited environment,
 // so a stale inherited PWD would otherwise select the wrong project.
+//
+// The plugin leaves its marker before the host starts the parent session, so
+// the plan asks for the plugin to be checked at the first output line.
 func (a *Adapter) SpawnPlan(_ context.Context, subject domain.SubjectUnderTest, p domain.Provisioning) (domain.SpawnPlan, error) {
 	if subject.Model == "" {
 		return domain.SpawnPlan{}, fmt.Errorf("opencode-v2: %w", domain.ErrNoSubjectModel)
@@ -39,12 +42,13 @@ func (a *Adapter) SpawnPlan(_ context.Context, subject domain.SubjectUnderTest, 
 
 	env := []string{fmt.Sprintf("%s=%s", ConfigHomeEnvVar, relocatedConfigHome(p.Sandbox))}
 	return domain.SpawnPlan{
-		Executable:        CLIExecutable,
-		Args:              args,
-		Stdin:             stdin,
-		WorkingDir:        p.Sandbox.SubjectDir,
-		Timeout:           DefaultSpawnTimeout,
-		EarlyExitSentinel: p.Sandbox.EarlyExitSentinelPath(),
-		Env:               commonharness.OpenCodeV2Env(p.Sandbox.SubjectDir, env),
+		Executable:               CLIExecutable,
+		Args:                     args,
+		Stdin:                    stdin,
+		WorkingDir:               p.Sandbox.SubjectDir,
+		Timeout:                  DefaultSpawnTimeout,
+		EarlyExitSentinel:        p.Sandbox.EarlyExitSentinelPath(),
+		Env:                      commonharness.OpenCodeV2Env(p.Sandbox.SubjectDir, env),
+		PluginProofAtFirstOutput: true,
 	}, nil
 }

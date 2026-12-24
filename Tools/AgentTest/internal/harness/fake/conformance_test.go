@@ -1,11 +1,9 @@
 package fake_test
 
-// TestConformance drives the reusable adapter conformance suite
-// (internal/harness/contract.Run) against this package's own adapter. The
-// fake is the suite's first subject and its proof of reusability: once
-// internal/harness/fake is fully implemented, this test must pass exactly
-// like every other adapter's own conformance run, with no special case for
-// "the fake one" anywhere in the suite.
+// The configuration with which the scripted adapter is driven through the
+// reusable adapter conformance suite (internal/harness/contract). The suite
+// runs in conformance_direct_test.go, with no special case for "the fake one"
+// anywhere in it.
 
 import (
 	"encoding/json"
@@ -17,10 +15,9 @@ import (
 )
 
 type wireReply struct {
-	Kind   string          `json:"kind"`
-	Body   json.RawMessage `json:"body,omitempty"`
-	Prompt string          `json:"prompt,omitempty"`
-	Token  string          `json:"token"`
+	Kind  string          `json:"kind"`
+	Body  json.RawMessage `json:"body,omitempty"`
+	Token string          `json:"token"`
 }
 
 func conformanceObserve(t *testing.T, native []byte) contract.ObservedEffect {
@@ -31,34 +28,22 @@ func conformanceObserve(t *testing.T, native []byte) contract.ObservedEffect {
 	}
 	return contract.ObservedEffect{
 		Kind:             domain.OutcomeKind(w.Kind),
-		SubstitutedBody:  string(w.Body),
-		RewrittenPrompt:  w.Prompt,
 		CorrelationToken: w.Token,
 	}
 }
 
-// conformanceNativePost adapts contract.Config's NativePost signature (which
-// carries an externally observed response, meaningful for a real harness)
-// onto this package's nativePost, which carries none — the fake supplies the
-// observed response from its own Script instead.
-func conformanceNativePost(id domain.CollaboratorIdentity, token string, observed string) []byte {
-	return nativePost(id, token)
-}
-
-func newConformanceConfig(caps domain.HarnessCapabilities) contract.Config {
+func newConformanceConfig() contract.Config {
 	return contract.Config{
 		Name: "fake",
 		New: func(t *testing.T, dir string) domain.HarnessAdapter {
-			return fake.New(fake.Options{
-				Capabilities: caps,
-				Script: map[string][]fake.Turn{
-					workerID.Key(): {{Body: "scripted collaborator response"}},
-				},
-			})
+			return fake.New(fake.Options{})
 		},
-		NativePre:  nativePre,
-		NativePost: conformanceNativePost,
-		Observe:    conformanceObserve,
+		NativePre: nativePre,
+		Observe:   conformanceObserve,
+
+		NativeRelease:        nativeRelease,
+		NativeDispatchFailed: nativeDispatchFailed,
+		ArrangePlugin:        arrangePlugin,
 		Subject: domain.SubjectUnderTest{
 			Identity:       "orchestrator",
 			DefinitionPath: "agents/orchestrator.md",
@@ -66,20 +51,4 @@ func newConformanceConfig(caps domain.HarnessCapabilities) contract.Config {
 			Model:          "test-model",
 		},
 	}
-}
-
-func TestConformance_SubstitutionCapable(t *testing.T) {
-	contract.Run(t, newConformanceConfig(domain.HarnessCapabilities{
-		SupportsDirectSubstitution: true,
-		SupportsPostInterception:   true,
-		CorrelationField:           "token",
-	}))
-}
-
-func TestConformance_RewriteOnly(t *testing.T) {
-	contract.Run(t, newConformanceConfig(domain.HarnessCapabilities{
-		SupportsDirectSubstitution: false,
-		SupportsPostInterception:   true,
-		CorrelationField:           "token",
-	}))
 }

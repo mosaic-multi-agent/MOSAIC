@@ -13,9 +13,9 @@ import (
 )
 
 func launchPinRequests() map[string]runner.Request {
-	sel := domain.ModelSelection{Subject: selectedSubjectModel, Stub: selectedStubModel}
+	sel := domain.ModelSelection{Subject: selectedSubjectModel}
 	return map[string]runner.Request{
-		"catalogue path":    catalogueRequestWithModels("pin-catalogue", authoredSubjectValue, authoredStubValue, sel),
+		"catalogue path":    catalogueRequestWithModels("pin-catalogue", authoredSubjectValue, sel),
 		"stub-agents path":  renderPathRequest("pin-render", sel),
 		"no deployment use": withModels(newRequest("pin-plain"), authoredSubjectValue, sel),
 	}

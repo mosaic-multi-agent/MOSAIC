@@ -4,13 +4,11 @@
 //
 // All decision-making stays in internal/intercept — this package sequences
 // I/O and nothing else, so any conditional here that looks like policy
-// belongs upstream. This process must never damage the run it is
-// intercepting: whatever goes wrong — absent state, corrupt state, a lock it
-// cannot acquire, a payload it cannot parse, a side effect it cannot write,
-// or a panic anywhere inside — it emits a valid native reply and lets the
-// subject continue rather than crashing or hanging the subject's turn. A
-// test tool that breaks the thing it is measuring produces evidence about
-// itself.
+// belongs upstream. Whatever goes wrong — absent state, corrupt state, a lock
+// it cannot acquire, a payload it cannot parse, a side effect it cannot write,
+// or a panic anywhere inside — it still answers, and it fails closed: a call
+// that could let a real collaborator run is refused, and the cause is recorded
+// so the run is reported as a failure of the tool, not of the subject.
 package interceptor
 
 import (
@@ -65,103 +63,95 @@ type Config struct {
 	// failing the interception.
 	RunID string
 
+	// SetupErr, when non-nil, is a fault found before the shell started, for
+	// example an unreadable registry. Every pre and release call is then
+	// refused with it as the cause.
+	SetupErr error
+
+	// WaitHold is how long a process keeps a "wait" answer back before writing
+	// it. Zero answers at once.
+	WaitHold time.Duration
+
 	In   io.Reader
 	Out  io.Writer
 	Diag io.Writer
 }
 
-// Run performs one interception and always answers.
+// Run performs one interception and answers it.
 //
-// Ordering: the native payload is read and translated outside any lock;
-// the early-exit sentinel is checked next, also without a lock — a halted
-// call needs no state; state is then read, decided (via intercept.Decide)
-// and committed atomically as a single lock-guarded read-modify-write, with
-// nothing else done under that lock; side effects and log records are
-// applied and appended after the lock is released but before the reply is
-// written, so a subject acting immediately on the reply cannot outrun
-// either; the reply is written and flushed last.
+// Ordering: the native payload is read and translated outside any lock; the
+// early-exit sentinel is checked next, also without a lock — a halted call
+// needs no state; state is then read, decided (via intercept.Decide) and
+// committed atomically as a single lock-guarded read-modify-write, with
+// nothing else done under that lock; side effects and log records are applied
+// and appended after the lock is released but before the reply is written, so
+// a subject acting immediately on the reply cannot outrun either; the reply is
+// written and flushed last.
 //
-// It returns no error and always exits zero. That is a contract, not
-// laziness: a non-zero exit or a missing reply from this process is
-// interpreted by the harness as a failed hook, which damages the run this
-// tool is measuring. A test tool that breaks the thing it measures produces
-// evidence about itself.
-//
-// Every failure — an unparseable payload, absent state, corrupt state,
-// unreadable state, a lock it could not acquire, a side effect it could not
-// write, or a panic anywhere inside — converges on the same outermost
-// boundary: emit the neutral native reply, write a diagnostic to Config.Diag,
-// append an error record when the log is reachable, and return. Containment
-// is structural, so a failure mode added later cannot bypass it.
+// Every failure, a panic included, converges on interception.fail. It returns
+// zero whenever a well-formed answer was written, and exitUnanswered when a
+// call that had to be refused could not be answered at all.
 //
 // Lock reclamation: runstate.Store.Update reports reclamation to its caller
 // and does not log it, because runstate may not import invlog. Run is that
 // caller: on UpdateResult.LockReclaimed it appends a RecordRun record with
 // RunEventLockReclaimed, naming the prior holder.
 //
-// Early exit: when intercept.Decide returns OutcomeHalt with HaltEarlyExit,
-// Run writes the sentinel file the driver's supervisor watches, and appends
-// a RunEventEarlyExitTriggered record. Later calls in the same sandbox halt
-// on entry.
+// Early exit: when intercept.Decide sets Decision.TerminateSubject, Run writes
+// the sentinel file the driver's supervisor watches. Later dispatches in the
+// same sandbox halt on entry.
 func Run(ctx context.Context, cfg Config) int {
 	// FlushDelay runs after everything else, including the deferred panic
 	// recovery below, so the reply is fully flushed before this process (or
 	// this call, inside a test) returns.
 	defer time.Sleep(FlushDelay)
-	runOneInterception(ctx, cfg)
-	// Always zero: a non-zero exit or a missing reply is read by the harness
-	// as a failed hook, which damages the run this tool is measuring.
-	// Everything that can go wrong converges on handleFailure instead.
-	return 0
+	return runOneInterception(ctx, cfg)
 }
 
-// runOneInterception drives the pre- or post-invocation sequence described
-// on Config, containing every failure — including a panic anywhere in this
-// function or anything it calls — behind a single outermost boundary.
-func runOneInterception(ctx context.Context, cfg Config) {
-	var call domain.InterceptedCall
-	var haveCall bool
+// runOneInterception drives the sequence described on Run, containing every
+// failure — including a panic anywhere in this function or anything it calls —
+// behind a single outermost boundary.
+func runOneInterception(ctx context.Context, cfg Config) (exitCode int) {
+	s := &interception{cfg: cfg}
 
 	defer func() {
 		if r := recover(); r != nil {
-			var callPtr *domain.InterceptedCall
-			if haveCall {
-				callPtr = &call
-			}
-			handleFailure(cfg, callPtr, fmt.Errorf("unexpected panic: %v", r))
+			exitCode = s.fail(fmt.Errorf("unexpected panic: %v", r))
 		}
 	}()
 
 	native, err := io.ReadAll(cfg.In)
 	if err != nil {
-		handleFailure(cfg, nil, fmt.Errorf("reading native payload: %w", err))
-		return
+		return s.fail(fmt.Errorf("reading native payload: %w", err))
 	}
 
-	translated, err := cfg.Adapter.TranslateCall(cfg.Phase, native)
+	call, err := cfg.Adapter.TranslateCall(cfg.Phase, native)
 	if err != nil {
-		handleFailure(cfg, nil, fmt.Errorf("translating native payload: %w", err))
-		return
+		return s.fail(fmt.Errorf("translating native payload: %w", err))
 	}
-	call = translated
-	haveCall = true
+	s.call, s.haveCall = call, true
+
+	if cfg.SetupErr != nil {
+		if !ObservationOnly(cfg.Phase) {
+			return s.fail(cfg.SetupErr)
+		}
+		// A dispatch-failed call is still processed, so the dispatch is
+		// settled, but the fault must not go unrecorded.
+		if RecordsFault(cfg.Phase) {
+			s.recordFailure(cfg.SetupErr)
+		}
+	}
 
 	// Halt-on-entry: a file-existence test only, so a halted call needs no
 	// state and this shell never reaches runstate for it.
-	if sentinelPresent(cfg.ControlDir) {
-		outcome := domain.InterceptionOutcome{
-			Kind:             domain.OutcomeHalt,
-			HaltReason:       domain.HaltEarlyExit,
-			CorrelationToken: call.CorrelationToken,
-			Message:          "This operation cannot proceed further in this run.",
+	if haltsAfterStop(call) && sentinelPresent(cfg.ControlDir) {
+		return s.haltOnEntry()
+	}
+
+	if call.Phase == domain.PhasePre {
+		if cause := pluginFault(ctx, cfg); cause != "" {
+			return s.refuseForPlugin(cause)
 		}
-		reply, err := cfg.Adapter.TranslateOutcome(outcome, call)
-		if err != nil {
-			handleFailure(cfg, &call, fmt.Errorf("translating halt-on-entry outcome: %w", err))
-			return
-		}
-		_, _ = cfg.Out.Write(reply)
-		return
 	}
 
 	// The state read, the decision and the commit happen inside one
@@ -185,8 +175,15 @@ func runOneInterception(ctx context.Context, cfg Config) {
 		return current.Apply(d.Delta), nil
 	})
 	if err != nil {
-		handleFailure(cfg, &call, fmt.Errorf("updating run state: %w", err))
-		return
+		return s.fail(fmt.Errorf("updating run state: %w", err))
+	}
+	s.decision = &decision
+
+	// Translated before anything is created or logged, so a reply that cannot
+	// be produced leaves no record of a delivery.
+	reply, err := cfg.Adapter.TranslateOutcome(decision.Outcome, call)
+	if err != nil {
+		return s.fail(fmt.Errorf("translating outcome: %w", err))
 	}
 
 	records := append([]domain.LogRecord{}, decision.Records...)
@@ -223,40 +220,56 @@ func runOneInterception(ctx context.Context, cfg Config) {
 			e.Path = strings.ReplaceAll(e.Path, domain.RunIDPlaceholder, cfg.RunID)
 			expanded[i] = e
 		}
-		if _, err := cfg.Effects.Apply(cfg.SubjectDir, expanded, cfg.RunID); err != nil {
-			handleFailure(cfg, &call, fmt.Errorf("applying side effects: %w", err))
-			return
+		values := domain.PlaceholderValues{RunID: cfg.RunID, AgentInstanceID: call.Message.AgentInstanceID}
+		if _, err := cfg.Effects.Apply(cfg.SubjectDir, expanded, values); err != nil {
+			return s.fail(fmt.Errorf("applying side effects: %w", err))
 		}
 	}
 
 	if len(records) > 0 {
 		if err := cfg.Log.Append(records...); err != nil {
-			handleFailure(cfg, &call, fmt.Errorf("appending log records: %w", err))
-			return
+			return s.fail(fmt.Errorf("appending log records: %w", err))
 		}
 	}
+	s.logged = true
 
-	reply, err := cfg.Adapter.TranslateOutcome(decision.Outcome, call)
-	if err != nil {
-		handleFailure(cfg, &call, fmt.Errorf("translating outcome: %w", err))
-		return
+	holdWait(ctx, cfg.WaitHold, decision.Outcome.Kind)
+	if _, err := cfg.Out.Write(reply); err != nil {
+		return s.fail(fmt.Errorf("writing reply: %w", err))
 	}
-	_, _ = cfg.Out.Write(reply)
 
 	// Early exit: the sentinel the driver's supervisor watches for. Written
 	// after the reply so the supervisor cannot observe the sentinel and cancel
 	// the subject's context before the Nth reply reaches the subject.
 	if decision.TerminateSubject {
 		if err := writeSentinel(cfg.ControlDir); err != nil {
-			// The reply was already delivered; do not call handleFailure
-			// (which would write a second neutral reply). Log the failure
-			// and append an error record so the log reflects the fault.
-			if cfg.Diag != nil {
-				fmt.Fprintf(cfg.Diag, "interceptor: writing early-exit sentinel: %v\n", err)
-			}
-			appendDiagnosticRecord(cfg, call, fmt.Errorf("writing early-exit sentinel: %w", err))
+			// The reply was already delivered, so nothing can be refused; the
+			// run was not stopped as declared, which is recorded as a fault.
+			cause := fmt.Errorf("writing early-exit sentinel: %w", err)
+			s.diagnose(cause)
+			s.recordFailure(cause)
 		}
 	}
+	return 0
+}
+
+// haltOnEntry answers a call that arrived after the run was stopped, without
+// reading or changing run state.
+func (s *interception) haltOnEntry() int {
+	outcome := domain.InterceptionOutcome{
+		Kind:             domain.OutcomeHalt,
+		HaltReason:       domain.HaltEarlyExit,
+		CorrelationToken: s.call.CorrelationToken,
+		Message:          "This operation cannot proceed further in this run.",
+	}
+	reply, err := s.cfg.Adapter.TranslateOutcome(outcome, s.call)
+	if err != nil {
+		return s.fail(fmt.Errorf("translating halt-on-entry outcome: %w", err))
+	}
+	if _, err := s.cfg.Out.Write(reply); err != nil {
+		return s.fail(fmt.Errorf("writing halt-on-entry reply: %w", err))
+	}
+	return 0
 }
 
 // sentinelPresent reports whether the early-exit sentinel has been written
@@ -277,82 +290,4 @@ func writeSentinel(controlDir string) error {
 		return fmt.Errorf("interceptor: writing sentinel %s: %w", path, err)
 	}
 	return nil
-}
-
-// handleFailure is the single outermost boundary every failure path
-// converges on: it writes a diagnostic to Config.Diag, emits a best-effort
-// neutral native reply so the harness never sees a missing or malformed
-// answer, and appends an error record to the log when the log is reachable.
-// callOrNil is nil when the failure happened before translation succeeded,
-// so no correlation token or identity is available yet.
-func handleFailure(cfg Config, callOrNil *domain.InterceptedCall, cause error) {
-	if cfg.Diag != nil {
-		fmt.Fprintf(cfg.Diag, "interceptor: %v\n", cause)
-	}
-
-	var call domain.InterceptedCall
-	if callOrNil != nil {
-		call = *callOrNil
-	}
-
-	if cfg.Out != nil {
-		reply := neutralReply(cfg, call)
-		_, _ = cfg.Out.Write(reply)
-	}
-
-	appendDiagnosticRecord(cfg, call, cause)
-}
-
-// neutralReply asks the adapter to translate a passthrough outcome — the
-// reply that changes nothing — and falls back to a minimal, always-decodable
-// JSON object if the adapter itself cannot be trusted to answer (it errored,
-// or it is the panicking adapter this package's own tests plant).
-func neutralReply(cfg Config, call domain.InterceptedCall) (reply []byte) {
-	defer func() {
-		if r := recover(); r != nil {
-			reply = []byte(`{"kind":"passthrough"}`)
-		}
-	}()
-
-	if cfg.Adapter == nil {
-		return []byte(`{"kind":"passthrough"}`)
-	}
-
-	outcome := domain.InterceptionOutcome{
-		Kind:             domain.OutcomePassthrough,
-		CorrelationToken: call.CorrelationToken,
-	}
-	b, err := cfg.Adapter.TranslateOutcome(outcome, call)
-	if err != nil || len(b) == 0 {
-		return []byte(`{"kind":"passthrough"}`)
-	}
-	return b
-}
-
-// appendDiagnosticRecord appends an error record describing cause, so a
-// contained failure still leaves evidence in the invocation log. Best
-// effort: a log that is itself unreachable must not turn a contained
-// failure into a crash.
-func appendDiagnosticRecord(cfg Config, call domain.InterceptedCall, cause error) {
-	defer func() { recover() }()
-
-	if cfg.Log == nil {
-		return
-	}
-
-	now := time.Now()
-	if cfg.Clock != nil {
-		now = cfg.Clock.Now()
-	}
-
-	rec := domain.LogRecord{
-		Kind:             domain.RecordError,
-		TestID:           cfg.TestID,
-		RunNumber:        cfg.RunNumber,
-		Timestamp:        now,
-		Identity:         call.Identity,
-		CorrelationToken: call.CorrelationToken,
-		Detail:           cause.Error(),
-	}
-	_ = cfg.Log.Append(rec)
 }

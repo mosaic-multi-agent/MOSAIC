@@ -68,18 +68,16 @@ const (
 // speedupScenario returns a Scenario for the speedup-comparison suite at the
 // given MaxConcurrentRuns. The subject script is shared across all
 // repetitions: each repetition's run dispatches one worker collaborator,
-// whose response is substituted directly by the scripted adapter, and then
+// whose stub reply is delivered to the scripted subject, and then
 // finishes.
 func speedupScenario(bound int) Scenario {
 	return Scenario{
 		Dir:       speedupDir,
 		SuitePath: speedupSuite,
-		Script: fakeOptionsFor(
-			domain.HarnessCapabilities{SupportsDirectSubstitution: true},
-			[]subjectStep{
-				invoke("dispatch", "worker"),
-				finish(`{"agent_instance_id":"standin-subject#1","status_code":"SUCCESS","status_message":"Done."}`),
-			},
+		Script: fakeOptionsFor([]subjectStep{
+			invoke("dispatch", "worker"),
+			finish(`{"agent_instance_id":"standin-subject#1","status_code":"SUCCESS","status_message":"Done."}`),
+		},
 		),
 		SleepBeforeExit:   speedupSleep,
 		MaxConcurrentRuns: bound,

@@ -13,9 +13,9 @@ import (
 
 // Hook event names, the phase discriminators of the payloads.
 const (
-	hookEventBefore    = "execute.before"
-	hookEventAfter     = "execute.after"
-	hookEventCompleted = "subagent.completed"
+	hookEventBefore  = "execute.before"
+	hookEventRelease = "subagent.release"
+	hookEventFailed  = "subagent.failed"
 )
 
 // nativeDispatchTool is V2's dispatch tool name.
@@ -62,11 +62,12 @@ func (o wireObject) object(key string) (value wireObject, present, ok bool) {
 }
 
 // hookReply is the reply the interceptor writes to stdout and the plugin
-// reads. An empty Decision means no decision: the call proceeds unchanged.
+// reads. The plugin treats an empty Decision on a pre or release call as a
+// fault. An empty Reply is left out of a delivery.
 type hookReply struct {
-	Decision     string         `json:"decision,omitempty"`
-	UpdatedInput map[string]any `json:"updatedInput,omitempty"`
-	Reason       string         `json:"reason,omitempty"`
+	Decision string `json:"decision,omitempty"` // accept | wait | deliver | deny
+	Reply    string `json:"reply,omitempty"`    // deliver
+	Reason   string `json:"reason,omitempty"`   // deny
 }
 
 func marshalReply(r hookReply) ([]byte, error) {

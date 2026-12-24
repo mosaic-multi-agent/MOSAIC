@@ -4,16 +4,19 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
+	"mosaic-agent-test/internal/dispatches"
 	"mosaic-agent-test/internal/domain"
 )
 
 // observedStep is one invocation's identity and declared group, in the
 // order it was logged.
 type observedStep struct {
-	Seq      int
-	Identity domain.CollaboratorIdentity
-	Group    string
+	Seq       int
+	Identity  domain.CollaboratorIdentity
+	Group     string
+	StartedAt time.Time
 }
 
 // observedSequence builds the ordered list of invocations from start
@@ -24,7 +27,7 @@ func observedSequence(records []domain.LogRecord) []observedStep {
 		if r.Kind != domain.RecordStart {
 			continue
 		}
-		out = append(out, observedStep{Seq: r.Seq, Identity: r.Identity, Group: r.Group})
+		out = append(out, observedStep{Seq: r.Seq, Identity: r.Identity, Group: r.Group, StartedAt: r.Timestamp})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Seq < out[j].Seq })
 	return out
@@ -60,8 +63,11 @@ func formatDeclaredSteps(steps []domain.SequenceStep) string {
 
 // evaluateSequence matches the observed invocation sequence against a
 // declared SequenceAssertion. Order between steps decides the match; order
-// within a declared parallel group does not.
-func evaluateSequence(observed []observedStep, want domain.SequenceAssertion) domain.AssertionResult {
+// within a declared parallel group does not. Without an exact match, follow-ups
+// of a group are tolerated (see matchGroupStep).
+func evaluateSequence(records []domain.LogRecord, want domain.SequenceAssertion) domain.AssertionResult {
+	observed := observedSequence(records)
+	all := dispatches.FromRecords(records)
 	expected := formatDeclaredSteps(want.Steps)
 	actual := formatObservedKeys(observed, 0)
 
@@ -113,6 +119,16 @@ func evaluateSequence(observed []observedStep, want domain.SequenceAssertion) do
 					step.Group, pointer, start, pointer, formatObservedKeys(observed, pointer),
 				)
 				return sequenceFail(expected, actual, detail)
+			}
+			if !want.Exact {
+				next, problem := matchGroupStep(observed, all, step, start)
+				if problem != "" {
+					detail := fmt.Sprintf("%s; observed at/after position %d: %s",
+						problem, pointer, formatObservedKeys(observed, pointer))
+					return sequenceFail(expected, actual, detail)
+				}
+				pointer = next
+				continue
 			}
 			end := start
 			for end < len(observed) && observed[end].Group == step.Group {

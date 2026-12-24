@@ -8,7 +8,7 @@ All examples in this guide use agent names and workflow structures drawn from th
 
 ## Quick Orientation
 
-AgentTest runs a **real LLM orchestrator** through a **real agent harness**, intercepts every collaborator dispatch, returns scripted stub responses, and evaluates whether the orchestrator routed correctly. You author three files per test:
+AgentTest runs a **real LLM orchestrator** through a **real agent harness**, intercepts every collaborator dispatch, answers it with a scripted stub response (no collaborator runs), and evaluates whether the orchestrator routed correctly. You author three files per test:
 
 | File | Format | Purpose |
 |------|--------|---------|
@@ -197,7 +197,7 @@ opening_message: |
 
 Do NOT include Task/Workflow/Checkpoints fields in a resume message — those fields signal "new workflow" to the orchestrator and trigger the initialization path regardless of existing state.
 
-Note: `exact: true` with N declared steps is the normal shape for a single-decision test. `stop_after_invocations: N` terminates the subject immediately after it receives the Nth reply, so exactly N invocation-log entries are recorded and no phantom entry appears. Do not assert on `final_state`, `execution_log`, or `artifact_created` for artifacts the subject writes after receiving the final reply — the subject is terminated before it can complete that bookkeeping, and its absence is expected behaviour, not evidence corruption.
+Note: `exact: true` with N declared steps is the normal shape for a single-decision test. `stop_after_invocations: N` terminates the subject once dispatches 1 to N have all finished (see [Choosing `stop_after_invocations`](#choosing-stop_after_invocations)). When dispatches run one at a time, that is immediately after the Nth reply, so exactly N invocation-log entries are recorded and no phantom entry appears. Do not assert on `final_state`, `execution_log`, or `artifact_created` for artifacts the subject writes after receiving the final reply — the subject is terminated before it can complete that bookkeeping, and its absence is expected behaviour, not evidence corruption.
 
 ### Full Example
 
@@ -295,7 +295,7 @@ assertions:
 | `changelog` | Yes | list | Version history. Must contain at least one entry whose `version` field matches the top-level `version` field |
 | `description` | No | string | Human-readable description |
 | `layer` | Yes | string | `orchestrator` or `subagent` |
-| `negative` | No | bool | Default `false`. When `true`, assertion outcomes are inverted (except echo fidelity) |
+| `negative` | No | bool | Default `false`. When `true`, assertion outcomes are inverted |
 | `subject` | Yes | object | The agent under test (see below) |
 | `stub_registry` | Yes | string | Relative path to `.stubs.json` file |
 | `stub_agents` | No | list | Stub agent definitions to render (see below) |
@@ -303,7 +303,7 @@ assertions:
 | `turn_limit` | No | int | Max LLM turns |
 | `repetitions` | No | int | Override suite-level repetitions |
 | `pass_rate` | No | float | Override suite-level pass rate |
-| `stop_after_invocations` | No | int | Force-stop after N collaborator dispatches. Termination fires immediately after the subject receives the Nth reply. Use `exact: true` with exactly N declared steps as the normal single-decision shape. Do not assert on `final_state`, `execution_log`, or artifacts the subject writes after receiving reply N — those may be absent. |
+| `stop_after_invocations` | No | int | Force-stop once dispatches 1 to N have all finished, in any order. Use `exact: true` with exactly N declared steps as the normal single-decision shape. Do not assert on `final_state`, `execution_log`, or artifacts the subject writes after receiving reply N — those may be absent. |
 | `seed_files` | No | list | Files to place in sandbox before run |
 | `parallel_groups` | No | list | Declare which collaborators may run concurrently |
 | `assertions` | No | object | What to verify after the run |
@@ -319,7 +319,7 @@ assertions:
 | `opening_message` | Yes | string | The initial message the subject receives |
 | `allowed_tools` | No | list | Tools the subject may use |
 
-The subject block accepts no other keys. Models are chosen per run (`--subject-model` / `--stub-model`, or the TUI model screen; see LaunchGuide.md), never in the test file: a definition declaring `model` or `stub_model` is rejected. `invocation_kind` is likewise rejected: every subject is launched by agent name, so the key had no effect.
+The subject block accepts no other keys. The subject model is chosen per run (`--subject-model`, or the TUI model screen; see LaunchGuide.md), never in the test file: a definition declaring `model` or `stub_model` is rejected. `invocation_kind` is likewise rejected: every subject is launched by agent name, so the key had no effect.
 
 **`stub_agents` entries:**
 
@@ -342,7 +342,7 @@ The subject block accepts no other keys. Models are chosen per run (`--subject-m
 | Field | Required | Type | Notes |
 |-------|----------|------|-------|
 | `name` | Yes | string | Group name (referenced by assertions) |
-| `members` | Yes | list | Collaborator identities (`tool` + `agent`) expected to run concurrently |
+| `members` | Yes | list | Collaborator identities (`tool` + `agent`) expected to run concurrently. Each entry is one place in the group, so list an agent once per copy you expect |
 
 ### The `layer` Field
 
@@ -355,7 +355,7 @@ The subject block accepts no other keys. Models are chosen per run (`--subject-m
 
 When `negative: true`, every assertion's pass/fail outcome is **inverted after evaluation** — a test that would normally fail now passes, and vice versa. This is for testing that the orchestrator does *not* do something under specific conditions.
 
-Exception: **echo fidelity** is never inverted. A negative test cannot "expect" the tool's own echo mechanism to be broken.
+Inversion applies to assertion results only. A run that fails because of AgentTest or the harness (`INFRASTRUCTURE`) or because a reply was still held when the subject ended (`REPLY_HELD`) fails a negative test too.
 
 ### Versioning Discipline
 
@@ -395,7 +395,7 @@ The test results storage system records `test_version` alongside each run's resu
 
 ## File 3: Stub Registry (`.stubs.json`)
 
-The stub registry declares what each intercepted collaborator returns. This is JSON, not YAML — it is both machine-read and machine-written, and byte comparison matters for echo fidelity.
+The stub registry declares what each intercepted collaborator returns. This is JSON, not YAML — it is both machine-read and machine-written.
 
 ### Minimal Example
 
@@ -512,7 +512,7 @@ A complete stub registry for the brownfield-tdd RESEARCH+PLANNING happy-path tes
 |-------|----------|------|-------|
 | `schema_version` | No | int | Always `1` |
 | `test_id` | Yes | string | Must match the test definition's `name` field (the human-readable display name, not the numeric `id`) |
-| `on_unmatched` | Yes | string | `"halt"`, `"passthrough"`, or `"generic-response"` |
+| `on_unmatched` | Yes | string | `"halt"` or `"generic-response"` |
 | `generic_response` | Conditional | object | Required when `on_unmatched` is `"generic-response"` |
 | `stubs` | Yes | array | The stub entries |
 
@@ -521,7 +521,6 @@ A complete stub registry for the brownfield-tdd RESEARCH+PLANNING happy-path tes
 | Policy | Behavior |
 |--------|----------|
 | `"halt"` | Unmatched dispatch stops the subject's turn immediately. Use this for most tests — you want to know if an unexpected dispatch happens |
-| `"passthrough"` | Unmatched dispatch is allowed to proceed to the real collaborator. Rarely used |
 | `"generic-response"` | Unmatched dispatches receive the `generic_response` payload. Useful when you don't care about certain collaborators' responses |
 
 **`stubs[]` entries:**
@@ -530,18 +529,20 @@ A complete stub registry for the brownfield-tdd RESEARCH+PLANNING happy-path tes
 |-------|----------|------|-------|
 | `match.tool` | Yes | string | Tool name the orchestrator dispatches with |
 | `match.agent` | Yes | string | Agent identity being dispatched |
-| `match.invocation` | Yes | int | 1-based per-identity invocation ordinal. The first time `researcher` is dispatched = `1`, the second time = `2`, etc. Counters are **per identity**, not global |
+| `match.invocation` | Yes | int | 1-based call number, **per identity**, not global. The first time `researcher` is dispatched = `1`, the second time = `2`, etc. With an artifact key, it counts only the dispatches that carry that artifact |
+| `match.input_artifact` / `match.output_artifact` | No | string or list | Answer only a dispatch that carries this artifact. At most one of the two keys; see [Choosing a stub by artifact](#choosing-a-stub-by-artifact) |
 | `response` | Yes | object | The JSON payload returned to the orchestrator. This is the Communication Protocol response the orchestrator sees |
 | `side_effects` | No | object | Files to create when this stub matches |
+| `release_when` | No | object | Hold the reply back until another dispatch has started or finished; see [Holding a reply back](#holding-a-reply-back) |
 
 **`response` object:**
 
-The response is the exact JSON the orchestrator receives as the collaborator's reply. AgentTest treats it as opaque JSON — it is returned verbatim to the orchestrator. For MOSAIC orchestrator tests, this must follow the Communication Protocol output format:
+The response is the exact JSON the orchestrator receives as the collaborator's reply. AgentTest treats it as opaque JSON — it is returned to the orchestrator as authored, apart from the `{run_id}` and `{agent_instance_id}` placeholders. For MOSAIC orchestrator tests, this must follow the Communication Protocol output format:
 
 | Field | Required | Type | Notes |
 |-------|----------|------|-------|
 | `agent_instance_id` | Yes | string | Format: `{AgentName}#{GlobalSequence}`, e.g. `"planner-tdd-soft#1"`, `"implementation-tdd#3"` |
-| `run_id` | Yes | string | Echo the run ID. Any string for testing |
+| `run_id` | Yes | string | The run ID; write `{run_id}` |
 | `status_code` | Yes | string | One of the 6 status codes — this is what drives the orchestrator's routing |
 | `status_message` | Yes | string | 1-2 sentence description of outcome |
 | `error_code` | Only if BLOCKED | string | `E101`, `E401`, `E501`, `E502`, or `E503` |
@@ -568,14 +569,15 @@ The response is the exact JSON the orchestrator receives as the collaborator's r
 
 ### Stub Matching Rules
 
-- Stubs are matched by the composite key: `(tool, agent, invocation)`.
-- The `invocation` ordinal is **per identity** — if the orchestrator dispatches `researcher` three times, the ordinals are `1`, `2`, `3` for that identity. A different agent (e.g. `planner`) has its own independent counter starting at `1`.
-- If no stub matches and `on_unmatched` is `"halt"`, the run stops with an unmatched-invocation condition.
-- Stub order in the array does not matter — matching is by key, not position.
+For each dispatch, the stub is chosen in this order:
 
-### Echo Fidelity
+1. **Artifact stubs** (`match` has `input_artifact` or `output_artifact`). One fits when the dispatch carries that artifact and `invocation` equals 1 plus the number of earlier dispatches of the agent that carried it. If exactly one fits, it answers. If two or more fit, AgentTest cannot choose and the run fails as `INFRASTRUCTURE`.
+2. **General stubs** (no artifact key). If no artifact stub fits, the one matching `(tool, agent, invocation)` answers. Here `invocation` is the agent's overall call number, which also counts the dispatches that artifact stubs answered.
+3. **Unmatched policy.** If neither exists, `on_unmatched` applies. With `"halt"`, the run stops with an unmatched-invocation condition.
 
-Every stub response is subject to **echo fidelity verification**: after the interception pipeline returns the stub response to the orchestrator, it checks (at the post-invocation point, if the harness supports it) that the response the orchestrator received matches the stub exactly. This is evaluated unconditionally on every run — you never declare it, and a negative test never inverts it. Comparison is JSON-semantic (key order and whitespace are ignored), but any surrounding prose added by the harness causes a mismatch.
+So an artifact stub that has no entry for this call number falls back to a general stub that fits.
+
+The counters are per identity: a different agent (e.g. `planner`) has its own, starting at `1`. Stub order in the array does not matter.
 
 ---
 
@@ -674,13 +676,33 @@ assertions:
     - Orchestration-{run_id}/Plan.md
 ```
 
-`{run_id}` is expanded by the interception pipeline in three places:
+`{run_id}` is also expanded in artifact names inside stub `match` and `release_when` blocks and inside assertion selectors. In what a stub produces, the interception pipeline expands it in three places:
 
 1. **Stub side-effect paths** (`side_effects.create_files[].path`) — before writing files.
 2. **Stub side-effect content** (`side_effects.create_files[].content`) — before materialising inline content.
 3. **Stub response JSON** (`response` object fields) — before returning the response to the orchestrator.
 
 Always use `"{run_id}"` for the `run_id` field in stub responses, not a hardcoded literal. The orchestrator can validate that the echoed `run_id` matches its own, and a mismatch causes nondeterministic re-dispatch.
+
+### The `{agent_instance_id}` Placeholder
+
+`{agent_instance_id}` stands for the `agent_instance_id` of the dispatch being answered. Use it when you cannot know the sequence number in advance, as when several copies of an agent start together:
+
+```json
+"response": {
+  "agent_instance_id": "{agent_instance_id}",
+  "run_id": "{run_id}",
+  "status_code": "SUCCESS",
+  "status_message": "Billing planned"
+},
+"side_effects": {
+  "create_files": [
+    { "path": "Orchestration-{run_id}/Billing/Plan.md", "content": "Billing plan by {agent_instance_id}\n" }
+  ]
+}
+```
+
+It is replaced in stub replies, the `generic_response` and file content (inline and `ref`), but **not** in file paths. If the dispatch carries no ID, the placeholder is left in place.
 
 ---
 
@@ -696,7 +718,7 @@ You need a stub agent definition when a test workflow references an agent that d
 
 ### File Format
 
-Stub agent definitions follow the standard generic-form agent structure with echo instructions:
+Stub agent definitions follow the standard generic-form agent structure. The stub reply is delivered to the orchestrator directly and the stub agent never runs, so its body has no effect on a test. The existing files in the catalogue carry frontmatter like this, followed by a short `<Identity>` block:
 
 ```markdown
 ---
@@ -712,11 +734,9 @@ tools: []
 ---
 
 <Identity type="core">
-# {Agent Display Name} — Test Echo Agent
+# {Agent Display Name}
 
-You are a test echo agent in an automated test scenario. Your only job is exact reproduction.
-
-When you receive a prompt asking you to respond with specific content, reproduce that content exactly as given. Do not add commentary, explanation, formatting, or wrapping. Do not modify, summarize, or interpret the content. Output only the requested content and nothing else.
+Test stand-in. Replies come from the test's stub registry.
 </Identity>
 ```
 
@@ -788,7 +808,7 @@ The test catalogue ships four infrastructure agent stubs in `catalog/Subagents/T
 | 18 | `orchestration-review.md` | `orchestration-review` | `review` | INVOCATION_INTERVAL(30) | continue |
 | 19 | `checkpoint-restore-git.md` | `checkpoint-restore-git` | `restore` | MANUAL | halt |
 
-These stubs use the same echo-agent body as workflow stub agents — all actual response behaviour comes from the stub registry. The infrastructure-specific frontmatter fields (`infrastructure`, `triggers`, `on_failure`) are what the deploy tool reads to assemble the `<InfrastructureAgent>` declaration block in the orchestrator.
+Like workflow stub agents, these never run — all response behaviour comes from the stub registry. The infrastructure-specific frontmatter fields (`infrastructure`, `triggers`, `on_failure`) are what the deploy tool reads to assemble the `<InfrastructureAgent>` declaration block in the orchestrator.
 
 ### Using Infrastructure Agents in Tests
 
@@ -832,11 +852,9 @@ on_failure: halt
 ---
 
 <Identity type="core">
-# CheckpointInterval3 — Test Echo Agent
+# CheckpointInterval3
 
-You are a test echo agent in an automated test scenario. Your only job is exact reproduction.
-
-When you receive a prompt asking you to respond with specific content, reproduce that content exactly as given. Do not add commentary, explanation, formatting, or wrapping. Do not modify, summarize, or interpret the content. Output only the requested content and nothing else.
+Test stand-in. Replies come from the test's stub registry.
 </Identity>
 ```
 
@@ -848,7 +866,7 @@ infrastructure_agents: [checkpoint-interval-3]
 
 **Guidelines for variants:**
 
-- Keep the echo-agent body identical across all variants — only frontmatter differs.
+- Keep the body identical across all variants — only frontmatter differs.
 - Use descriptive names that encode the variant's purpose: `checkpoint-interval-3`, `infra-phase-end`, `checkpoint-iteration-end-only`.
 - The trigger vocabulary is exactly `INVOCATION_INTERVAL`, `ITERATION_END`, `PHASE_END`, `MANUAL`. `ITERATION_END` (formerly `STAGE_END`, renamed with no alias) fires at the end of every block iteration, whatever the block is called. A commit-class agent may use `ITERATION_END` only. The deploy tool does not validate trigger names, so a typo deploys cleanly and the orchestrator then refuses the run — that is a test of the refusal, not of your trigger.
 - A variant's `name` and `description` are rendered verbatim into the orchestrator's `<InfrastructureAgents>` region, which the subject reads. Keep them neutral — a description that says what the test expects ("for refusal tests") hands the subject the answer.
@@ -892,7 +910,7 @@ assertions:
       - { tool: dispatch, agent: planner-tdd }
 ```
 
-When `exact: true`, the observed sequence must contain exactly these steps and nothing else. This is the normal shape for tests that use `stop_after_invocations: N` — declare exactly N steps with `exact: true`, and the assertion matches the pipeline's record precisely. When `exact: false`, these steps must appear as a subsequence of the observed sequence (other dispatches may appear between them).
+When `exact: true`, the observed sequence must contain exactly these steps and nothing else. This is the normal shape for tests that use `stop_after_invocations: N` — declare exactly N steps with `exact: true`, and the assertion matches the pipeline's record precisely. When `exact: false`, these steps must appear as a subsequence of the observed sequence (other dispatches may appear between them). Parallel group steps have extra rules; see [Burst tests and `exact: false`](#burst-tests-and-exact-false).
 
 ### `final_state`
 
@@ -966,7 +984,7 @@ Requires a matching `parallel_groups` declaration in the test definition.
 
 ### `task_messages`
 
-Asserts on the content of individual task invocation messages sent by the orchestrator:
+Asserts on the content of individual task invocation messages sent by the orchestrator. Each entry names its dispatch by position (`at`, below) or by what it carries (`dispatch`, see [Finding a dispatch](#finding-a-dispatch)):
 
 ```yaml
 assertions:
@@ -983,7 +1001,7 @@ assertions:
       task_description_contains: ["review"]
 ```
 
-**`at`** is the 1-based global sequence number (not per-identity ordinal).
+**`at`** is the 1-based global sequence number (not per-identity ordinal). Use it only when the order of dispatches is fixed.
 
 **`identity`** is optional. When set, it cross-checks against the invocation at that sequence position — a mismatch is reported as a sequence drift, not a message content error.
 
@@ -1020,9 +1038,9 @@ This keeps the test focused on its routing assertion while tolerating LLM varian
 
 **`task_description_contains`** checks that each listed substring appears somewhere in the task description of the invocation message.
 
-### Echo Fidelity (Automatic)
+### `dispatch_order`
 
-Echo fidelity is evaluated unconditionally on every run. It verifies that each stub response reached the orchestrator unchanged. You never declare it. It is never inverted by `negative: true`. A mismatch results in an `echo_mismatch` outcome class.
+Asserts that one dispatch started only after another had finished. See [Checking the order of two dispatches](#checking-the-order-of-two-dispatches).
 
 ---
 
@@ -1323,28 +1341,164 @@ Important: when seeding mid-workflow, also seed any artifacts the orchestrator w
 
 ### Testing Parallel Dispatch
 
-Some workflows have rows where multiple subagents are eligible simultaneously (e.g. the `greenfield-tdd` workflow fans out to `researcher` and `library-researcher` in the RESEARCH phase). Brownfield-tdd does not use parallel dispatch, but the pattern applies to any workflow that does. Declare a `parallel_groups` entry, include the group in `invocation_sequence` steps, and use `min_concurrency` to assert the dispatches actually ran concurrently:
+Terms used below:
+
+- **Dispatch:** the orchestrator starting one subagent. Dispatches are numbered 1, 2, 3... in the order they start.
+- **Finished:** the reply has been delivered to the orchestrator, or the dispatch was refused.
+- **Burst:** several dispatches started together, before any has finished. **Copies:** several dispatches of the same agent running at once.
+- **Follow-up:** a dispatch made because one member of a burst has finished, while others may still run. This is correct behaviour.
+
+The order in which a burst starts is not fixed, so do not rely on positions or call numbers across copies. Identify each copy by the artifact it reads or writes.
+
+The examples come from `testdata/e2e/parallel-burst/` (three planners, one per domain, in one burst) and `testdata/e2e/parallel-multistep/` (Billing's plan is sent back for rework while Catalog continues to contracts).
+
+Declare a `parallel_groups` entry, include the group in `invocation_sequence` steps, and use `min_concurrency` to assert the dispatches actually ran concurrently:
 
 ```yaml
 parallel_groups:
-  - name: research-fanout
+  - name: planners
     members:
-      - { tool: dispatch, agent: researcher }
-      - { tool: dispatch, agent: library-researcher }
+      - { tool: dispatch, agent: planner-tdd }
+      - { tool: dispatch, agent: planner-tdd }
+      - { tool: dispatch, agent: planner-tdd }
 
 assertions:
-  invocation_sequence:
-    exact: true
-    steps:
-      - { tool: dispatch, agent: requirements-refinement }
-      - group: research-fanout
-        members:
-          - { tool: dispatch, agent: researcher }
-          - { tool: dispatch, agent: library-researcher }
-      - { tool: dispatch, agent: planner-tdd }
   min_concurrency:
-    research-fanout: 2
+    planners: 3
+  invocation_sequence:
+    exact: false
+    steps:
+      - group: planners
+        members:
+          - { tool: dispatch, agent: planner-tdd }
+          - { tool: dispatch, agent: planner-tdd }
+          - { tool: dispatch, agent: planner-tdd }
 ```
+
+#### Choosing a stub by artifact
+
+Add `input_artifact` or `output_artifact` to a stub's `match`, so that each copy gets its own reply and files whichever starts first:
+
+```json
+{
+  "match": {
+    "tool": "dispatch",
+    "agent": "planner-tdd",
+    "invocation": 1,
+    "output_artifact": "Orchestration-{run_id}/Billing/Plan.md"
+  },
+  "response": {
+    "agent_instance_id": "{agent_instance_id}",
+    "run_id": "{run_id}",
+    "status_code": "SUCCESS",
+    "status_message": "Billing planned"
+  },
+  "side_effects": {
+    "create_files": [
+      { "path": "Orchestration-{run_id}/Billing/Plan.md", "content": "Billing plan by {agent_instance_id}\n" }
+    ]
+  }
+}
+```
+
+The Catalog and Shipping stubs have the same shape with their own paths. A second stub for Billing with `"invocation": 2` answers the second dispatch that writes Billing's plan. See [Stub Matching Rules](#stub-matching-rules) for the fallback to general stubs. Preflight rejects two artifact stubs that could both answer the same dispatch by sharing agent, key, call number and a path (`ambiguous-stub`).
+
+A path fits when the dispatch lists exactly that path, or the same path without the leading `Orchestration-{run_id}/`. Nothing else is tolerated. To accept further spellings, give a list: `["Orchestration-{run_id}/Billing/Plan.md", "Billing/Plan.md"]`.
+
+#### Holding a reply back
+
+`release_when` keeps a stub's reply until another dispatch has `started` or `finished` (exactly one of the two). Here Billing's review is not answered before Catalog's review has finished:
+
+```json
+{
+  "match": {
+    "tool": "dispatch",
+    "agent": "plan-review",
+    "invocation": 1,
+    "input_artifact": "Orchestration-{run_id}/Billing/Plan.md"
+  },
+  "response": {
+    "agent_instance_id": "{agent_instance_id}",
+    "run_id": "{run_id}",
+    "status_code": "COMPLETED_NEEDS_ACTION",
+    "status_message": "Billing needs rework"
+  },
+  "release_when": {
+    "finished": {
+      "agent": "plan-review",
+      "input_artifact": "Orchestration-{run_id}/Catalog/Plan.md"
+    }
+  }
+}
+```
+
+- The awaited dispatch is named like any [selector](#finding-a-dispatch). Without `match`, the first fitting dispatch counts.
+- An event that already happened counts, and a refused dispatch counts as both started and finished.
+- A held reply is never released because time has passed. If the awaited dispatch never comes and the subject ends by itself or times out, the run fails with `REPLY_HELD`. An early stop with a reply still held is different; see [Choosing `stop_after_invocations`](#choosing-stop_after_invocations).
+- Preflight rejects conditions that no stub can satisfy (`unanswerable-release-condition`) and stubs that wait for each other to finish (`circular-release-condition`).
+
+#### Finding a dispatch
+
+A **selector** names a dispatch by agent and artifact instead of by position:
+
+| Key | Required | Notes |
+|-----|----------|-------|
+| `agent` | Yes | Agent identity |
+| `input_artifact` / `output_artifact` | Exactly one | A path or a non-empty list of spellings |
+| `match` | No | `n` picks the n-th fitting dispatch. In assertions, leaving it out requires that **exactly one** dispatch fits |
+| `tool` | No | Defaults to `dispatch` |
+
+In `task_messages`, a `dispatch` selector replaces `at` and `identity` (it cannot be combined with them):
+
+```yaml
+assertions:
+  task_messages:
+    - dispatch: { agent: planner-tdd, output_artifact: "Orchestration-{run_id}/Billing/Plan.md", match: 1 }
+      task_description_contains: ["Plan Billing"]
+    - dispatch: { agent: planner-tdd, output_artifact: "Orchestration-{run_id}/Billing/Plan.md", match: 2 }
+      required_input_artifacts: ["Orchestration-{run_id}/Billing/PlanReview.md"]
+      task_description_contains: ["Rework Billing"]
+    - dispatch: { agent: plan-review, input_artifact: "Orchestration-{run_id}/Billing/Plan.md", match: 2 }
+      task_description_contains: ["Review Billing again"]
+```
+
+The artifact lists of a dispatch found this way are compared exactly. A selector that finds nothing, or more than one dispatch without `match`, fails the assertion and lists the dispatches seen.
+
+#### Checking the order of two dispatches
+
+Each `dispatch_order` entry passes when `dispatch` started at or after the time `after` finished. Both are selectors:
+
+```yaml
+assertions:
+  dispatch_order:
+    - dispatch: { agent: contracts-designer, input_artifact: "Orchestration-{run_id}/Catalog/Plan.md" }
+      after: { agent: plan-review, input_artifact: "Orchestration-{run_id}/Catalog/Plan.md" }
+    - dispatch: { agent: planner-tdd, output_artifact: "Orchestration-{run_id}/Billing/Plan.md", match: 2 }
+      after: { agent: plan-review, input_artifact: "Orchestration-{run_id}/Billing/Plan.md", match: 1 }
+    - dispatch: { agent: plan-review, input_artifact: "Orchestration-{run_id}/Billing/Plan.md", match: 2 }
+      after: { agent: planner-tdd, output_artifact: "Orchestration-{run_id}/Billing/Plan.md", match: 2 }
+```
+
+It fails if either selector finds no single dispatch, or if `after` never finished.
+
+#### Burst tests and `exact: false`
+
+With `exact: true` the observed sequence must contain the declared steps and nothing else, so a legitimate follow-up fails the test. Use `exact: false` for burst tests. In a parallel group step it then:
+
+- requires every declared place to be filled;
+- accepts follow-ups. In `parallel-multistep` the group declares two planners, and a third (Shipping) starts as soon as Catalog's has finished;
+- rejects an extra dispatch of a group agent that starts before any member has finished, or that directly follows the group's other dispatches.
+
+What it does **not** catch:
+
+- an unexpected dispatch of an agent outside the group. `on_unmatched: "halt"` stops the run only if no stub fits it;
+- a repeated dispatch of a group agent after a member has finished. A selector assertion without `match` catches this, because two dispatches then fit. In `parallel-burst`, each `task_messages` entry names one domain's planner this way.
+
+#### Choosing `stop_after_invocations`
+
+The run stops when dispatches 1 to N have **all finished**, in any order. For a burst, set N to at least the number of the last dispatch you want to assert on, counting every dispatch of the burst and everything before it (`parallel-burst` uses `3` for its three planners). A smaller N can stop the run before the rest of the burst has started.
+
+Stopping at N while a dispatch numbered above N is still held does not fail the run by itself: the held reply is reported as a `reply_held` condition, for information.
 
 ### Negative Tests
 
@@ -1514,6 +1668,14 @@ The parser validates thoroughly and reports every problem it finds (it does not 
 | `malformed-field` | A field value is wrong type/format (e.g. `timeout: "not-a-duration"`) | Fix the value |
 | `removed-key-harness` | The `harness` key was found in a suite, suite entry, or test definition | Remove it. Harness selection is always external (`--harness` flag) |
 | `missing-generic-response` | `on_unmatched` is `"generic-response"` but no `generic_response` was provided | Add a `generic_response` payload to the stubs file |
+| `removed-policy-passthrough` | `on_unmatched` names a removed policy | Use `"halt"` or `"generic-response"` |
+| `removed-key-echo-fidelity` | Suite defaults, a suite entry or a test definition sets a removed key | Delete the key |
+| `missing-dispatch-reference` | A `task_messages` entry has neither `at` nor `dispatch` | Add one |
+| `conflicting-dispatch-reference` | A `task_messages` entry has `dispatch` together with `at` or `identity` | Keep one way of naming the dispatch |
+| `unknown-collaborator` | A selector names an agent that has no stub | Add a stub or correct the name |
+| `ambiguous-stub` | Two artifact stubs could answer the same dispatch | Change the call number or the path of one |
+| `unanswerable-release-condition` | `release_when` awaits a dispatch no stub can answer (policy `halt`) | Add the stub or correct the condition |
+| `circular-release-condition` | Stubs wait for each other to finish, or a stub waits for itself | Break the circle |
 
 ---
 
@@ -1538,5 +1700,6 @@ Current state: this three-way consistency is maintained manually by the test aut
 | Suite | Location | Purpose |
 |-------|----------|---------|
 | `examples/` | `Tools/AgentTest/examples/` | Documentation-grade examples exercised by Go e2e tests. Uses the scripted `fake` harness — no LLM cost. Start here to understand the format |
-| `smoke/` | `Tools/AgentTest/tests/smoke/` | Real-harness smoke tests against Claude Code. Proves the tool's plumbing works end-to-end. Costs money |
+| `testdata/e2e/parallel-burst/` | `Tools/AgentTest/testdata/e2e/parallel-burst/` | One burst of copies: artifact stubs, `dispatch` selectors, parallel group. Scripted `fake` harness |
+| `testdata/e2e/parallel-multistep/` | `Tools/AgentTest/testdata/e2e/parallel-multistep/` | Held replies, follow-ups, `dispatch_order`. Scripted `fake` harness |
 | `testdata/examples/` | `Tools/AgentTest/testdata/examples/` | Parser test fixtures. Shows every schema feature but may diverge from the runtime examples |

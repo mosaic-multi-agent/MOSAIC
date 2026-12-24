@@ -161,7 +161,7 @@ func TestBuildEvidence_MapsSnapshotSettlingsAndCostIntoRunEvidence(t *testing.T)
 // so a regression in any of the three would have produced silently wrong
 // verdicts with nothing to catch it.
 
-func TestBuildEvidence_MalformedCollaboratorEchoYieldsProtocolViolations(t *testing.T) {
+func TestBuildEvidence_MalformedCollaboratorReplyYieldsProtocolViolations(t *testing.T) {
 	req := newRequest("collaborator-violation")
 	t0 := time.Date(2026, 8, 7, 12, 0, 0, 0, time.UTC)
 
@@ -185,7 +185,8 @@ func TestBuildEvidence_MalformedCollaboratorEchoYieldsProtocolViolations(t *test
 				Timestamp: t0.Add(time.Second),
 				// Missing run_id, status_code and status_message: three
 				// distinct ViolationMissingRequiredField hits.
-				Echo: &domain.EchoOutcome{Observed: `{"agent_instance_id":"researcher#1"}`},
+				Finish: domain.FinishDelivered,
+				Reply:  replyText(`{"agent_instance_id":"researcher#1"}`),
 			},
 		},
 	}
@@ -214,7 +215,8 @@ func TestBuildEvidence_EndRecordWithNoMatchingStartUsesUnknownRequestContext(t *
 				// violation only when the originating request is known to
 				// have not asked for it. An unknown request must not
 				// manufacture that violation.
-				Echo: &domain.EchoOutcome{Observed: `{"agent_instance_id":"researcher#1","run_id":"run-1","status_code":"SUCCESS","status_message":"done","result_data":"extra"}`},
+				Finish: domain.FinishDelivered,
+				Reply:  replyText(`{"agent_instance_id":"researcher#1","run_id":"run-1","status_code":"SUCCESS","status_message":"done","result_data":"extra"}`),
 			},
 		},
 	}
@@ -314,3 +316,5 @@ func TestBuildEvidence_StartRecordWithNoMatchingEndYieldsUnterminatedSeq(t *test
 		t.Errorf("evidence.ConcurrencyProblems.UnterminatedSeqs = %v, want it to contain 7", evidence.ConcurrencyProblems.UnterminatedSeqs)
 	}
 }
+
+func replyText(s string) *string { return &s }

@@ -8,7 +8,7 @@ changelog:
     changes: "Initial."
 description: >
   Second test in the bounded-concurrent scenario. Two repetitions, one
-  collaborator ("worker") dispatched per repetition and substituted directly.
+  collaborator ("worker") dispatched per repetition and answered directly.
   Both repetitions must pass so the aggregate verdict is PASS, confirming the
   concurrent scheduler does not corrupt results across simultaneously-executing
   tests.

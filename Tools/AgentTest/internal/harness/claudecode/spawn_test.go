@@ -41,11 +41,23 @@ func spawnTestSubject() domain.SubjectUnderTest {
 	}
 }
 
+// defaultDefinitionAllowedTools is what a launch of the standard test
+// subject's definition allows.
+var defaultDefinitionAllowedTools = []string{"Read", "Agent", "Task"}
+
+// writeDefaultDefinition places the standard test subject's deployed
+// definition in the sandbox subject directory, where a launch reads it.
+func writeDefaultDefinition(t *testing.T, sb domain.Sandbox) {
+	t.Helper()
+	writeSubjectFile(t, sb, spawnTestSubject().DefinitionPath, definitionWith("tools: Read, Agent"))
+}
+
 func provisionedAdapter(t *testing.T) (*claudecode.Adapter, domain.Sandbox, domain.Provisioning) {
 	t.Helper()
 	dir := t.TempDir()
 	a := claudecode.New(claudecode.Options{})
 	sb := newSandbox(t, dir)
+	writeDefaultDefinition(t, sb)
 
 	prov, err := a.Provision(testContext(), domain.ProvisionRequest{
 		Sandbox:         sb,

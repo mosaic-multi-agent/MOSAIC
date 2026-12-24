@@ -34,8 +34,22 @@ import {
 } from "./state.js";
 import { requestRootTranscript } from "./transcript_queue.js";
 
-const SUBAGENT_TAG_OPEN = /^<subagent(?:\s+(?:[^>"']|"[^"]*"|'[^']*')*)?>/;
-const SUBAGENT_TAG_CLOSE = "</subagent>";
+/** A form of the tag the harness puts around a subagent reply. */
+interface ReplyWrapper {
+  start: RegExp;
+  close: string;
+  /** Recognises an opening tag that the reply follows on the same line. */
+  inlineTag?: RegExp;
+}
+
+const REPLY_WRAPPERS: ReplyWrapper[] = [
+  {
+    start: /^<subagent[\s>]/,
+    close: "</subagent>",
+    inlineTag: /^<subagent(?:\s+(?:[^>"']|"[^"]*"|'[^']*')*)?>/,
+  },
+  { start: /^<background-result\s+kind="subagent"[\s>]/, close: "</background-result>" },
+];
 
 /** Capture a dispatch before its hook callback resolves. */
 export function captureDispatch(
@@ -198,17 +212,33 @@ export function ensureInvocation(state: InstanceState, session: string, prompt?:
 }
 
 /**
- * The text between the opening <subagent ...> tag and the final </subagent>,
- * without the one newline after the tag and the one before the closing tag.
- * The whole text when it does not have that form.
+ * Length of the opening tag of this form at the start of the text. The harness
+ * does not escape attribute values, so when the tag is followed by a line break
+ * it ends at the last ">" of the first line.
+ */
+function openingTagLength(text: string, wrapper: ReplyWrapper): number | undefined {
+  if (!wrapper.start.test(text)) return undefined;
+  const lineBreak = text.indexOf("\n");
+  if (lineBreak >= 0) {
+    const firstLine = text.slice(0, lineBreak).replace(/\r$/, "");
+    if (firstLine.endsWith(">")) return firstLine.length;
+  }
+  return wrapper.inlineTag?.exec(text)?.[0].length;
+}
+
+/**
+ * The text between the opening tag of a subagent reply wrapper and the matching
+ * final closing tag, without the one newline after the tag and the one before the
+ * closing tag. The whole text when it does not have that form.
  */
 export function wakeUpResponse(text: string): string {
-  const open = SUBAGENT_TAG_OPEN.exec(text);
   const trimmed = text.trimEnd();
-  if (!open || !trimmed.endsWith(SUBAGENT_TAG_CLOSE) || trimmed.length < open[0].length + SUBAGENT_TAG_CLOSE.length) {
-    return text;
-  }
-  let body = trimmed.slice(open[0].length, trimmed.length - SUBAGENT_TAG_CLOSE.length);
+  const wrapper = REPLY_WRAPPERS.find((form) => form.start.test(trimmed));
+  if (!wrapper || !trimmed.endsWith(wrapper.close)) return text;
+  const openLength = openingTagLength(trimmed, wrapper);
+  if (openLength === undefined || trimmed.length < openLength + wrapper.close.length) return text;
+
+  let body = trimmed.slice(openLength, trimmed.length - wrapper.close.length);
   if (body.startsWith("\r\n")) body = body.slice(2);
   else if (body.startsWith("\n")) body = body.slice(1);
   if (body.endsWith("\r\n")) body = body.slice(0, -2);

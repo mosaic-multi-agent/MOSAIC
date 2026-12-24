@@ -55,20 +55,11 @@ import (
 	"mosaic-agent-test/internal/domain"
 )
 
-// effectTimingScript is the one-collaborator sequence
-// testdata/e2e/side-effects/effect-timing.test.yaml's stub registry expects:
-// dispatch "effecter" (whose stub declares effect.txt as a side effect),
-// then finish.
-func effectTimingScript() domain.HarnessCapabilities {
-	return domain.HarnessCapabilities{SupportsDirectSubstitution: true}
-}
-
 func TestSideEffects_DeclaredFileExists_BeforeResponseDelivered(t *testing.T) {
 	sc := Scenario{
 		Dir:       "testdata/e2e/side-effects",
 		SuitePath: "side-effects.suite.yaml",
 		Script: fakeOptionsFor(
-			effectTimingScript(),
 			[]subjectStep{
 				invoke("dispatch", "effecter"),
 				finish(`{"agent_instance_id":"standin-subject#1","run_id":"side-effects-run","status_code":"SUCCESS","status_message":"Done."}`),
@@ -101,7 +92,6 @@ func TestSideEffects_WorkspaceRemoved_AndUntouchedFilesSurvive(t *testing.T) {
 		Dir:       "testdata/e2e/side-effects",
 		SuitePath: "side-effects.suite.yaml",
 		Script: fakeOptionsFor(
-			effectTimingScript(),
 			[]subjectStep{
 				invoke("dispatch", "effecter"),
 				finish(`{"agent_instance_id":"standin-subject#1","run_id":"side-effects-run","status_code":"SUCCESS","status_message":"Done."}`),
@@ -145,23 +135,19 @@ func TestSideEffects_IndependentRuns_DoNotObserveEachOthersState(t *testing.T) {
 	scA := Scenario{
 		Dir:       "testdata/e2e/isolation-a",
 		SuitePath: "isolation-a.suite.yaml",
-		Script: fakeOptionsFor(
-			domain.HarnessCapabilities{SupportsDirectSubstitution: true},
-			[]subjectStep{
-				invoke("dispatch", "worker-a"),
-				finish(`{"agent_instance_id":"standin-subject#1","run_id":"isolation-a-run","status_code":"SUCCESS","status_message":"Done."}`),
-			},
+		Script: fakeOptionsFor([]subjectStep{
+			invoke("dispatch", "worker-a"),
+			finish(`{"agent_instance_id":"standin-subject#1","run_id":"isolation-a-run","status_code":"SUCCESS","status_message":"Done."}`),
+		},
 		),
 	}
 	scB := Scenario{
 		Dir:       "testdata/e2e/isolation-b",
 		SuitePath: "isolation-b.suite.yaml",
-		Script: fakeOptionsFor(
-			domain.HarnessCapabilities{SupportsDirectSubstitution: true},
-			[]subjectStep{
-				invoke("dispatch", "worker-b"),
-				finish(`{"agent_instance_id":"standin-subject#1","run_id":"isolation-b-run","status_code":"SUCCESS","status_message":"Done."}`),
-			},
+		Script: fakeOptionsFor([]subjectStep{
+			invoke("dispatch", "worker-b"),
+			finish(`{"agent_instance_id":"standin-subject#1","run_id":"isolation-b-run","status_code":"SUCCESS","status_message":"Done."}`),
+		},
 		),
 	}
 

@@ -5,23 +5,20 @@ package domain
 // on the evidence, so the verdict engine can raise a condition about it
 // without reading a file.
 type StateResidue struct {
-	// PendingStubs are dispatches whose echo check never resolved.
-	PendingStubs []ResidualDispatch
-	// InFlight are dispatches whose in-flight entry was never released.
-	InFlight []ResidualDispatch
-
 	// Unreadable is set when the run state could not be read back at
 	// snapshot time, so an unreadable state is never folded into the
 	// evidence as an empty one that reads like "nothing leaked". Empty
 	// otherwise.
 	Unreadable string
+
+	// Held are replies that had not been released when the run ended.
+	Held []HeldReply
 }
 
-// ResidualDispatch identifies one dispatch left outstanding at end of run.
-type ResidualDispatch struct {
-	// Seq is the invocation sequence number, or zero when the entry carried
-	// none.
-	Seq int
-	// Identity is the collaborator the dispatch was for.
+// HeldReply is one reply still held at end of run.
+type HeldReply struct {
+	Seq      int
 	Identity CollaboratorIdentity
+	// Awaiting describes the unmet release condition; empty when there is none.
+	Awaiting string
 }

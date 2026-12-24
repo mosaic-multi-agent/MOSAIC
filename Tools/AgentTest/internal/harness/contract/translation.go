@@ -8,73 +8,34 @@ import (
 	"mosaic-agent-test/internal/domain"
 )
 
-// CheckTranslationRoundTrip is the verdict-only counterpart of
-// testTranslationRoundTrip: instead of failing t directly via t.Errorf, it
-// reports the same round-trip verdict as a returned error, so a caller
-// outside the t.Run subtest tree (see contract_test.go's dishonest double
-// tests) can inspect the verdict without the parent *testing.T being marked
-// failed as a side effect of a subtest. It is exported so external test
-// packages (contract_test) can call it directly.
+// CheckTranslationRoundTrip takes one dispatch from its pre call to its
+// delivery and reports, as a returned error, whether the delivered content is
+// still recognisable in what the harness observes.
 //
-// t is accepted for setup only (cfg.New, cfg.Observe, mustMarshal,
-// randomToken); a setup failure is still a genuine failure and is surfaced
-// via t.Fatalf as before.
+// t is accepted for setup only; a setup failure is surfaced via t.Fatalf.
 func CheckTranslationRoundTrip(t *testing.T, cfg Config) error {
 	t.Helper()
 
 	adapter := cfg.New(t, t.TempDir())
-	caps := adapter.Capabilities()
-
-	// Normalized vocabulary: NativePre encodes it into the harness's own
-	// wire shape, per Config.NativePre's doc comment.
-	id := domain.CollaboratorIdentity{ToolName: domain.DispatchToolName, AgentIdentity: "Worker"}
-	msg := domain.TaskMessage{
-		AgentInstanceID: "Worker#1",
-		TaskDescription: "do the work",
-		InputArtifacts:  []string{},
-		OutputArtifacts: []string{},
-	}
-	token := randomToken(t)
 	const marker = "distinguishing-round-trip-marker"
 
-	native := cfg.NativePre(id, msg, token)
-	call, err := adapter.TranslateCall(domain.PhasePre, native)
+	dispatch, err := acceptDispatch(t, cfg, adapter, "Worker", "Worker#1")
 	if err != nil {
-		t.Fatalf("TranslateCall(PhasePre): %v", err)
+		return fmt.Errorf("translation round trip: %w", err)
 	}
-
-	var outcome domain.InterceptionOutcome
-	if caps.SupportsDirectSubstitution {
-		outcome = domain.InterceptionOutcome{
-			Kind:             domain.OutcomeSubstitute,
-			StubResponse:     mustMarshal(t, map[string]string{"marker": marker}),
-			CorrelationToken: token,
-		}
-	} else {
-		outcome = domain.InterceptionOutcome{
-			Kind:             domain.OutcomeRewritePrompt,
-			RewrittenPrompt:  "respond containing " + marker,
-			CorrelationToken: token,
-		}
-	}
-
-	reply, err := adapter.TranslateOutcome(outcome, call)
+	observed, err := answerRelease(t, cfg, adapter, dispatch, deliverOutcome("respond containing "+marker))
 	if err != nil {
-		t.Fatalf("TranslateOutcome: %v", err)
+		return fmt.Errorf("translation round trip: %w", err)
 	}
-
-	observed := cfg.Observe(t, reply)
-	combined := observed.SubstitutedBody + observed.RewrittenPrompt
-	if !strings.Contains(combined, marker) {
-		return fmt.Errorf("translation round trip: marker %q not recoverable from observed effect (substituted=%q, rewritten=%q)", marker, observed.SubstitutedBody, observed.RewrittenPrompt)
+	if !strings.Contains(observed.Reply, marker) {
+		return fmt.Errorf("translation round trip: marker %q not recoverable from observed effect (kind=%q, reply=%q)", marker, observed.Kind, observed.Reply)
 	}
 	return nil
 }
 
-// testTranslationRoundTrip asserts that a native payload translated to a
-// normalized call and back to a native response preserves the outcome's
-// meaning: the content the suite asked the adapter to deliver is
-// recognisable in what Config.Observe reports back.
+// testTranslationRoundTrip asserts that translating a dispatch's calls and
+// answers preserves the outcome's meaning: the content the suite asked the
+// adapter to deliver is recognisable in what Config.Observe reports back.
 func testTranslationRoundTrip(t *testing.T, cfg Config) {
 	t.Helper()
 	if err := CheckTranslationRoundTrip(t, cfg); err != nil {
@@ -87,10 +48,7 @@ func testTranslationRoundTrip(t *testing.T, cfg Config) {
 // adapter that crashes the harness's interception point degrades the
 // subject's run, so graceful degradation is a contract obligation, not
 // politeness. TranslateCall's doc comment states this obligation without a
-// phase qualifier, so both interception points are exercised: PhasePost is
-// often the more complex decoding path (it may also consume adapter-side
-// scripted state), so it is a materially different code path from PhasePre
-// and must be checked independently.
+// phase qualifier, so every call of direct delivery is exercised.
 func testMalformedNativePayload(t *testing.T, cfg Config) {
 	t.Helper()
 
@@ -102,7 +60,7 @@ func testMalformedNativePayload(t *testing.T, cfg Config) {
 		[]byte(`{"unexpected_shape_entirely": true}`),
 	}
 
-	for _, phase := range []domain.InterceptionPhase{domain.PhasePre, domain.PhasePost} {
+	for _, phase := range []domain.InterceptionPhase{domain.PhasePre, domain.PhaseRelease, domain.PhaseDispatchFailed} {
 		for _, payload := range malformed {
 			func() {
 				defer func() {

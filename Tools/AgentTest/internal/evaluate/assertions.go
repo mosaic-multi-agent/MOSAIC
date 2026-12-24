@@ -4,22 +4,19 @@ import (
 	"fmt"
 	"strconv"
 
+	"mosaic-agent-test/internal/dispatches"
 	"mosaic-agent-test/internal/domain"
 )
 
 // evaluateAssertions evaluates every assertion class declared by ev's
-// definition, plus echo fidelity — which is never declared, never
-// suppressed, and always evaluated for every stubbed invocation. Echo
-// fidelity results always appear in the returned slice regardless of the
-// effective echo fidelity mode; whether a mismatch contributes to the
-// verdict is decided in Evaluate based on the mode.
+// definition.
 func evaluateAssertions(ev domain.RunEvidence) []domain.AssertionResult {
 	var out []domain.AssertionResult
 	a := ev.Definition.Assertions
 	layer := ev.Definition.Layer
 
 	if a.InvocationSequence != nil {
-		out = append(out, evaluateSequence(observedSequence(ev.Records), *a.InvocationSequence))
+		out = append(out, evaluateSequence(ev.Records, *a.InvocationSequence))
 	}
 
 	if a.ExecutionLogAgentIDs != nil {
@@ -55,10 +52,19 @@ func evaluateAssertions(ev domain.RunEvidence) []domain.AssertionResult {
 	}
 
 	for _, tma := range a.TaskMessages {
+		if tma.Dispatch != nil {
+			out = append(out, evaluateFoundTaskMessage(ev.Records, tma, ev.Key.RunID)...)
+			continue
+		}
 		out = append(out, evaluateTaskMessage(ev.Records, tma)...)
 	}
 
-	out = append(out, evaluateEchoFidelity(ev.Records)...)
+	if len(a.DispatchOrder) > 0 {
+		all := dispatches.FromRecords(ev.Records)
+		for _, order := range a.DispatchOrder {
+			out = append(out, evaluateDispatchOrder(all, order, ev.Key.RunID))
+		}
+	}
 
 	return out
 }
@@ -79,7 +85,8 @@ func assertionsDeclared(a domain.Assertions) bool {
 		a.ArtifactCreated != nil ||
 		a.ArtifactNotCreated != nil ||
 		a.MinConcurrency != nil ||
-		a.TaskMessages != nil
+		a.TaskMessages != nil ||
+		a.DispatchOrder != nil
 }
 
 func evaluateEquals(class domain.AssertionClass, observed, want string) domain.AssertionResult {
@@ -209,46 +216,6 @@ func evaluateMinConcurrency(group string, want, observed int) domain.AssertionRe
 		ar.Detail = fmt.Sprintf("reconstructed peak concurrency for %q is %d, declared minimum %d", group, observed, want)
 	}
 	return ar
-}
-
-func evaluateEchoFidelity(records []domain.LogRecord) []domain.AssertionResult {
-	var out []domain.AssertionResult
-	for _, r := range records {
-		if r.Kind != domain.RecordEnd || r.Echo == nil {
-			continue
-		}
-		ar := domain.AssertionResult{
-			Class:  domain.ClassEchoFidelity,
-			Target: strconv.Itoa(r.Seq),
-			Actual: r.Echo.Observed,
-		}
-		if r.Echo.Expected != nil {
-			ar.Expected = string(r.Echo.Expected)
-		}
-		if r.Echo.Match {
-			ar.Outcome = domain.AssertionPass
-		} else {
-			ar.Outcome = domain.AssertionFail
-			ar.Detail = r.Echo.Diff
-		}
-		out = append(out, ar)
-	}
-	// For each uncorrelated completion event, report echo fidelity as
-	// not evaluated with a named reason. Without this, the evaluation
-	// is silently absent — the same invisible failure the run event exists to name.
-	for _, r := range records {
-		if r.Kind == domain.RecordRun && r.Event == domain.RunEventUncorrelatedCompletion {
-			out = append(out, domain.AssertionResult{
-				Class:    domain.ClassEchoFidelity,
-				Target:   strconv.Itoa(r.Seq),
-				Outcome:  domain.AssertionNotEvaluated,
-				Expected: "echo match",
-				Actual:   "could not evaluate -- uncorrelated completion",
-				Detail:   "echo fidelity could not be evaluated: completion could not be correlated to its dispatch",
-			})
-		}
-	}
-	return out
 }
 
 func contains(haystack []string, needle string) bool {

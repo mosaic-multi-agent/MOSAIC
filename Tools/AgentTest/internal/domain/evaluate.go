@@ -92,7 +92,7 @@ type RunEvidence struct {
 	// value.
 	SubjectVersion string
 
-	// SubjectModel and StubModel are the models selected for this run, taken
+	// SubjectModel is the model selected for this run, taken
 	// from the same tier-model map the deployment port was given — not from a
 	// parallel source, and not from the test definition, which no longer
 	// carries one. They are the selection, not proof of what ran; see
@@ -102,7 +102,6 @@ type RunEvidence struct {
 	// renderings show as unknown rather than as a blank that reads like a
 	// real value. This mirrors SubjectVersion's treatment exactly.
 	SubjectModel string
-	StubModel    string
 
 	// ObservedSubjectModels is what the run's logs say the subject session
 	// used, queried through the observed-model port after the run.
@@ -163,11 +162,10 @@ type TestResult struct {
 	// blank.
 	SubjectVersion string
 
-	// SubjectModel and StubModel are carried through from RunEvidence
+	// SubjectModel is carried through from RunEvidence
 	// unchanged, exactly as RetainedSandboxPath and SubjectVersion are, so a
 	// report can attribute a regression to a model change.
 	SubjectModel string
-	StubModel    string
 
 	// ObservedSubjectModels is copied from the evidence; empty when none.
 	ObservedSubjectModels []string
@@ -178,7 +176,7 @@ type TestResult struct {
 	ModelValidityDetail string
 
 	// HarnessID is carried through from RunEvidence unchanged, exactly as
-	// SubjectVersion, SubjectModel, and StubModel are. It names the harness
+	// SubjectVersion and SubjectModel are. It names the harness
 	// adapter that actually served this run.
 	HarnessID string
 
@@ -245,29 +243,11 @@ const (
 	ConditionUnmatchedInvocation     RunConditionKind = "unmatched_invocation"
 	ConditionOrchestrationUnreadable RunConditionKind = "orchestration_unreadable"
 
-	// ConditionUncorrelatedCompletion reports that at least one completion
-	// event could not be resolved to the dispatch that produced it while a
-	// dispatch was outstanding.
-	//
-	// It exists because that failure previously produced a well-formed but
-	// empty end record — no sequence number, no identity, no echo outcome —
-	// and nothing named it. Echo-fidelity comparison depends on the same
-	// correlation, so a run in this state was not evaluating echo fidelity at
-	// all, equally invisibly.
-	//
-	// Detail names how many completions were affected and how many dispatches
-	// were outstanding, and is never the empty string.
-	ConditionUncorrelatedCompletion RunConditionKind = "uncorrelated_completion"
-
-	// ConditionLeakedRunState reports that the run finished with correlation
-	// state still outstanding: pending stubs never resolved, or in-flight
-	// entries never released.
+	// ConditionLeakedRunState reports that the correlation state the run ended
+	// with could not be accounted for because it could not be read back.
 	//
 	// It is an infrastructure condition about the tool, not a statement about
-	// the subject. Detail names the counts and the sequence numbers of the
-	// affected dispatches, so the fault is diagnosable from the report rather
-	// than by inspecting a retained sandbox — which is how it had to be
-	// discovered before this condition existed.
+	// the subject. Detail names why the state was unreadable.
 	ConditionLeakedRunState RunConditionKind = "leaked_run_state"
 
 	// ConditionRunNotStarted carries the detail of a fault that stopped an
@@ -307,6 +287,13 @@ const (
 	// could not begin the attempt at all — there, no subject result exists. Here
 	// one does, and it is the evidence.
 	ConditionSubjectNeverStarted RunConditionKind = "subject_never_started"
+
+	// ConditionInfrastructureFault reports a fault of the test tool itself
+	// while it prepared or delivered a reply. Detail is the cause.
+	ConditionInfrastructureFault RunConditionKind = "infrastructure_fault"
+
+	// ConditionReplyHeld reports a reply not released when the run ended.
+	ConditionReplyHeld RunConditionKind = "reply_held"
 )
 
 // RepetitionPolicy is a test's declared repetition count and required pass

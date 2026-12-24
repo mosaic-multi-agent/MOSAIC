@@ -1,0 +1,74 @@
+{
+  "schema_version": "1",
+  "suite_id": "echo-era-suite",
+  "started_at": "2026-09-14T09:00:00Z",
+  "finished_at": "2026-09-14T09:10:00Z",
+  "tests": [
+    {
+      "test_name": "echo-excluded-test",
+      "test_id": 1,
+      "description": "Both attempts were excluded because a collaborator did not echo its stub",
+      "layer": "orchestrator",
+      "aggregate": {
+        "test_name": "echo-excluded-test",
+        "test_id": 1,
+        "verdict": "FAIL",
+        "reasons": ["ECHO_MISMATCH"],
+        "counted": 0,
+        "passed": 0,
+        "excluded": 2,
+        "pass_rate": 0,
+        "required_pass_rate": 1,
+        "infrastructure_failure": true,
+        "total_cost": { "total_usd": 0.06, "attribution": "attributed", "detail": "" },
+        "exclusions": [
+          {
+            "key": { "run_id": "run-echo-1", "test_name": "echo-excluded-test", "run_number": 1 },
+            "reason": "echo_mismatch",
+            "termination_reason": "completed",
+            "detail": "invocation 2: echo mismatch"
+          },
+          {
+            "key": { "run_id": "run-echo-2", "test_name": "echo-excluded-test", "run_number": 1 },
+            "reason": "echo_mismatch",
+            "termination_reason": "completed",
+            "detail": "invocation 3: echo mismatch"
+          }
+        ]
+      },
+      "runs": [
+        {
+          "run": { "run_id": "run-echo-2", "test_name": "echo-excluded-test", "run_number": 1 },
+          "verdict": "FAIL",
+          "reasons": ["ECHO_MISMATCH"],
+          "assertions": [
+            {
+              "class": "echo_fidelity",
+              "target": "3",
+              "outcome": "fail",
+              "expected": "{\"status_code\":\"SUCCESS\"}",
+              "actual": "something else",
+              "detail": "status_code differs"
+            }
+          ],
+          "conditions": [],
+          "duration_ms": 3000,
+          "cost": { "total_usd": 0.03, "attribution": "attributed", "detail": "" },
+          "negative_applied": false,
+          "subject_version": "7.4.1",
+          "subject_model": "github-copilot/claude-sonnet-4.6",
+          "observed_subject_models": ["github-copilot/claude-sonnet-4.6"],
+          "model_verification": "verified",
+          "stub_model": "github-copilot/claude-haiku-4.5",
+          "harness_id": "claude-code",
+          "termination_reason": "completed",
+          "test_version": 1,
+          "test_id": 1
+        }
+      ]
+    }
+  ],
+  "counts": { "FAIL": 1 },
+  "total_cost": { "total_usd": 0.06, "attribution": "attributed", "detail": "" },
+  "infrastructure_failures": 1
+}

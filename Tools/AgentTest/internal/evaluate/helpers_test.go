@@ -32,12 +32,12 @@ func startRecord(seq, ordinal int, id domain.CollaboratorIdentity, group string,
 		Identity:  id,
 		Group:     group,
 		Timestamp: at,
-		Outcome:   domain.OutcomeRewritePrompt,
+		Outcome:   domain.OutcomeAccept,
 		Message:   &msg,
 	}
 }
 
-// endRecord builds a matching end record with a faithful echo by default.
+// endRecord builds a matching end record of a delivered reply.
 func endRecord(seq, ordinal int, id domain.CollaboratorIdentity, at time.Time) domain.LogRecord {
 	return domain.LogRecord{
 		Kind:      domain.RecordEnd,
@@ -45,16 +45,8 @@ func endRecord(seq, ordinal int, id domain.CollaboratorIdentity, at time.Time) d
 		Ordinal:   ordinal,
 		Identity:  id,
 		Timestamp: at,
-		Echo:      &domain.EchoOutcome{Match: true},
+		Finish:    domain.FinishDelivered,
 	}
-}
-
-// mismatchedEndRecord builds a matching end record whose echo did not match
-// the stub it was given.
-func mismatchedEndRecord(seq, ordinal int, id domain.CollaboratorIdentity, at time.Time) domain.LogRecord {
-	rec := endRecord(seq, ordinal, id, at)
-	rec.Echo = &domain.EchoOutcome{Match: false, Expected: []byte(`{"status_code":"SUCCESS"}`), Observed: "something else", Diff: "status_code differs"}
-	return rec
 }
 
 // plainMessage is a minimal, well-formed task message for a collaborator
@@ -87,7 +79,7 @@ func baseKey() domain.RunKey {
 }
 
 // baseEvidence is a minimal, internally consistent, otherwise-clean run: one
-// collaborator invocation with a faithful echo, the subject completed
+// collaborator invocation with a delivered reply, the subject completed
 // normally, and the orchestration document was read successfully. Every
 // declared assertion in a test built on top of this evidence describes
 // exactly the one thing that test is about.

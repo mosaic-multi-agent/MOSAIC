@@ -27,13 +27,6 @@ import (
 	"mosaic-agent-test/internal/domain"
 )
 
-// subjectGreetsOneCollaborator is the scripted subject sequence both
-// inversion scenarios share: one direct-substitution invocation, then a
-// clean finish.
-func subjectGreetsOneCollaborator() domain.HarnessCapabilities {
-	return domain.HarnessCapabilities{SupportsDirectSubstitution: true}
-}
-
 // TestNegativeInversion_UnderlyingAssertionFails_OverallPasses covers a
 // negative test whose declared artifact is never created: the underlying
 // artifact_created assertion fails, which is what the negative test
@@ -43,7 +36,6 @@ func TestNegativeInversion_UnderlyingAssertionFails_OverallPasses(t *testing.T) 
 		Dir:       "testdata/e2e/negative-inversion-fails",
 		SuitePath: "negative-inversion-fails.suite.yaml",
 		Script: fakeOptionsFor(
-			subjectGreetsOneCollaborator(),
 			[]subjectStep{
 				invoke("dispatch", "greeter"),
 				finish(`{"agent_instance_id":"standin-subject#1","status_code":"SUCCESS","status_message":"Done."}`),
@@ -65,7 +57,6 @@ func TestNegativeInversion_UnderlyingAssertionPasses_OverallFails(t *testing.T) 
 		Dir:       "testdata/e2e/negative-inversion-passes",
 		SuitePath: "negative-inversion-passes.suite.yaml",
 		Script: fakeOptionsFor(
-			subjectGreetsOneCollaborator(),
 			[]subjectStep{
 				invoke("dispatch", "greeter"),
 				finish(`{"agent_instance_id":"standin-subject#1","status_code":"SUCCESS","status_message":"Done."}`),

@@ -219,6 +219,7 @@ func TestEvaluate_ArtifactNotCreated_Fail_PopulatesExpectedAndActual(t *testing.
 	}
 }
 
+// The run has dispatch records but no evaluated assertion. It must still pass, unlike a run with no records.
 func TestEvaluate_ArtifactCreated_EmptyDeclaredSet_TriviallyPasses(t *testing.T) {
 	ev := baseEvidence()
 	ev.Definition.Assertions.ArtifactCreated = []string{}

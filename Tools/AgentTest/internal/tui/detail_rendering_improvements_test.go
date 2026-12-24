@@ -259,14 +259,14 @@ func TestDetail_Reasons_MultipleReasonsAllShown(t *testing.T) {
 	run := report.RunReport{
 		Key:      domain.RunKey{TestName: "multi-reasons-test", RunNumber: 1},
 		Verdict:  domain.VerdictFail,
-		Reasons:  []domain.FailureReason{domain.ReasonAssertion, domain.ReasonEchoMismatch},
+		Reasons:  []domain.FailureReason{domain.ReasonAssertion, domain.FailureReason("ECHO_MISMATCH")},
 		Duration: 2 * time.Second,
 		Cost:     domain.CostReport{TotalUSD: 0.01, Attribution: domain.AttributionAttributed},
 	}
 	m := modelWithFinishedResult(t, run)
 	view := safeView(t, m)
 
-	for _, reason := range []domain.FailureReason{domain.ReasonAssertion, domain.ReasonEchoMismatch} {
+	for _, reason := range []domain.FailureReason{domain.ReasonAssertion, domain.FailureReason("ECHO_MISMATCH")} {
 		if !strings.Contains(view, string(reason)) {
 			t.Errorf("detail view does not mention run.Reasons value %q; all failure reasons must be visible.\ngot:\n%s", reason, view)
 		}
@@ -287,7 +287,7 @@ func TestDetail_Reasons_AbsentWhenNone(t *testing.T) {
 
 	for _, reason := range []domain.FailureReason{
 		domain.ReasonAssertion, domain.ReasonTimeout,
-		domain.ReasonStateIntegrity, domain.ReasonEchoMismatch,
+		domain.ReasonStateIntegrity, domain.ReasonInfrastructure,
 	} {
 		if strings.Contains(view, string(reason)) {
 			t.Errorf("detail view for a passing run with no Reasons mentions %q; no reasons should appear.\ngot:\n%s", reason, view)

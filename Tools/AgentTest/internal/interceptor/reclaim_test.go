@@ -19,8 +19,8 @@ import (
 
 func TestRun_PreInvocation_ReclaimingADeadHoldersLock_AppendsTheDistinctRunLevelRecord(t *testing.T) {
 	id := domain.CollaboratorIdentity{ToolName: "Task", AgentIdentity: "researcher"}
-	registry := domain.StubRegistry{TestID: "stage12-example", OnUnmatched: domain.UnmatchedPassthrough}
-	h := newHarness(t, baseState(), registry, domain.HarnessCapabilities{SupportsDirectSubstitution: true}, nil)
+	registry := domain.StubRegistry{TestID: "stage12-example", OnUnmatched: domain.UnmatchedHalt}
+	h := newHarness(t, baseState(), registry)
 
 	deadPID := 999999990
 	writeLockFile(t, h.ControlDir, domain.LockInfo{
@@ -63,8 +63,8 @@ func TestRun_PreInvocation_ReclaimingADeadHoldersLock_AppendsTheDistinctRunLevel
 
 func TestRun_PreInvocation_ReclaimingAStaleHoldersLock_AppendsTheDistinctRunLevelRecord(t *testing.T) {
 	id := domain.CollaboratorIdentity{ToolName: "Task", AgentIdentity: "researcher"}
-	registry := domain.StubRegistry{TestID: "stage12-example", OnUnmatched: domain.UnmatchedPassthrough}
-	h := newHarness(t, baseState(), registry, domain.HarnessCapabilities{SupportsDirectSubstitution: true}, nil)
+	registry := domain.StubRegistry{TestID: "stage12-example", OnUnmatched: domain.UnmatchedHalt}
+	h := newHarness(t, baseState(), registry)
 
 	// A live-looking holder (this process's own PID) whose lock has simply
 	// aged past the staleness threshold must still be reclaimable —

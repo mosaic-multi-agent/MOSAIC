@@ -804,8 +804,8 @@ func TestCatalogueTree_TierLiteralSingleSpelling(t *testing.T) {
 // <CommunicationProtocol type="managed"> region.
 //
 // A deployed stub that receives the full communication-protocol region learns to
-// reason about task structure and refuses or rewrites the substituted reply
-// instead of echoing it faithfully. The region must therefore be absent from the
+// reason about task structure and acts on it instead of behaving as the plain
+// stub it is. The region must therefore be absent from the
 // source file; the deployment tool fills regions that exist and skips files where
 // no region is present, so removal here is enough.
 //

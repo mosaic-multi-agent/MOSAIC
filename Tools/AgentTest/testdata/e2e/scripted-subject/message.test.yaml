@@ -1,0 +1,35 @@
+schema_version: 1
+name: message
+id: 72
+version: 1
+changelog:
+  - version: 1
+    date: "2026-01-01"
+    changes: "Initial."
+description: >
+  The scripted subject's task message carries its artifacts and flag.
+layer: subagent
+negative: false
+
+subject:
+  identity: standin-subject
+  agent: standin-subject
+  infrastructure_agents: []
+  opening_message: |
+    Run the collaborator and finish.
+  allowed_tools: [Task]
+
+stub_registry: message.stubs.json
+stub_agents:
+  - identity: { tool: dispatch, agent: alpha }
+    source: ../stub-agent-placeholder.md
+timeout: 30s
+turn_limit: 20
+
+assertions:
+  task_messages:
+    - at: 1
+      identity: { tool: dispatch, agent: alpha }
+      required_input_artifacts: ["Orchestration-{run_id}/in.md"]
+      required_output_artifacts: ["Orchestration-{run_id}/out.md"]
+      human_in_the_loop: true

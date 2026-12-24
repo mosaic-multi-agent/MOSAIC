@@ -5,9 +5,6 @@ package opencodev2_test
 // ever needs changing to accommodate this adapter, that is evidence the port
 // was shaped around one harness and must be raised rather than patched over
 // here.
-//
-// The adapter correlates on the V2 tool call id, which every phase carries, so
-// it declares no completion-correlation field and needs no agent-start seams.
 
 import (
 	"encoding/json"
@@ -38,35 +35,11 @@ func conformanceNativePre(id domain.CollaboratorIdentity, msg domain.TaskMessage
 	})
 }
 
-// conformanceNativePost synthesises the post-invocation payload; its result is
-// the launch acknowledgement and carries the observed text.
-func conformanceNativePost(id domain.CollaboratorIdentity, token string, observed string) []byte {
-	return mustJSON(map[string]any{
-		"hook_event_name": "execute.after", "tool": "subagent", "sessionID": "ses_p",
-		"agent": "orchestrator", "messageID": "msg_1", "id": token,
-		"input":  map[string]any{"agent": id.AgentIdentity},
-		"status": "completed",
-		"result": map[string]any{"output": map[string]any{"sessionID": "ses_c", "status": "running", "output": observed}},
-	})
-}
-
-// conformanceNativeCompletion synthesises the plugin's completion payload for
-// the child's first wake-up, with observed as the child's final text.
-func conformanceNativeCompletion(observed string) []byte {
-	return mustJSON(map[string]any{
-		"hook_event_name": "subagent.completed", "sessionID": "ses_p", "id": "call_conf",
-		"agent": "Worker", "childSessionID": "ses_c", "state": "completed",
-		"text": "<subagent sessionID=\"ses_c\" state=\"completed\" description=\"d\">\n" + observed + "\n</subagent>",
-	})
-}
-
 func conformanceObserve(t *testing.T, native []byte) contract.ObservedEffect {
 	t.Helper()
 	var reply struct {
-		Decision     string `json:"decision"`
-		UpdatedInput struct {
-			Prompt string `json:"prompt"`
-		} `json:"updatedInput"`
+		Decision string `json:"decision"`
+		Reply    string `json:"reply"`
 	}
 	if err := json.Unmarshal(native, &reply); err != nil {
 		t.Fatalf("conformanceObserve: malformed reply: %v", err)
@@ -74,8 +47,12 @@ func conformanceObserve(t *testing.T, native []byte) contract.ObservedEffect {
 	switch reply.Decision {
 	case "deny":
 		return contract.ObservedEffect{Kind: domain.OutcomeHalt}
-	case "allow":
-		return contract.ObservedEffect{Kind: domain.OutcomeRewritePrompt, RewrittenPrompt: reply.UpdatedInput.Prompt}
+	case "accept":
+		return contract.ObservedEffect{Kind: domain.OutcomeAccept}
+	case "wait":
+		return contract.ObservedEffect{Kind: domain.OutcomeWait}
+	case "deliver":
+		return contract.ObservedEffect{Kind: domain.OutcomeDeliver, Reply: reply.Reply}
 	default:
 		return contract.ObservedEffect{Kind: domain.OutcomePassthrough}
 	}
@@ -107,10 +84,13 @@ func newConformanceConfig() contract.Config {
 			return opencodev2.New(opencodev2.Options{ScopeProbe: fixtureScopeProbe{}})
 		},
 		NativePre:               conformanceNativePre,
-		NativePost:              conformanceNativePost,
-		NativeCompletion:        conformanceNativeCompletion,
 		Observe:                 conformanceObserve,
 		CompetingRewriteRequest: conformanceCompetingRewriteRequest,
+		NativeRelease:           func(token string) json.RawMessage { return releasePayload(token) },
+		ArrangePlugin:           conformanceArrangePlugin,
+		NativeDispatchFailed: func(token, reason string) json.RawMessage {
+			return failedPayload(token, reason)
+		},
 		Subject: domain.SubjectUnderTest{
 			Identity:       "orchestrator",
 			DefinitionPath: "agents/orchestrator.md",
@@ -122,4 +102,22 @@ func newConformanceConfig() contract.Config {
 
 func TestConformance(t *testing.T) {
 	contract.Run(t, newConformanceConfig())
+}
+
+// The four abilities are checked here by name, so that none can be skipped
+// through an undeclared capability or an unimplemented optional interface.
+func TestConformance_Abilities(t *testing.T) {
+	checks := map[string]func(*testing.T, contract.Config) error{
+		"supply":    contract.CheckReplySupply,
+		"linking":   contract.CheckReplyLinking,
+		"release":   contract.CheckReleaseControl,
+		"detection": contract.CheckPluginDetection,
+	}
+	for name, check := range checks {
+		t.Run(name, func(t *testing.T) {
+			if err := check(t, newConformanceConfig()); err != nil {
+				t.Error(err)
+			}
+		})
+	}
 }

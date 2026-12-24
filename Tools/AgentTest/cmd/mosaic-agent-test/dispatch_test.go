@@ -21,38 +21,8 @@ import (
 
 	commonharness "mosaic-common/harness"
 
-	"mosaic-agent-test/internal/harness/opencode"
 	"mosaic-agent-test/internal/harness/opencodev2"
 )
-
-func TestNewAdapter_OpenCode_ResolvesToOpenCodeAdapter(t *testing.T) {
-	adapter, err := newAdapter(opencode.HarnessID, adapterOptions{})
-	if err != nil {
-		t.Fatalf("newAdapter(%q, ...) returned an error: %v", opencode.HarnessID, err)
-	}
-	if adapter == nil {
-		t.Fatal("newAdapter returned a nil adapter with a nil error")
-	}
-	if got := adapter.ID(); got != opencode.HarnessID {
-		t.Errorf("adapter.ID() = %q, want %q", got, opencode.HarnessID)
-	}
-}
-
-func TestDecoderFor_OpenCode_MatchesOpenCodePackagesDecoder(t *testing.T) {
-	dec, err := decoderFor(opencode.HarnessID)
-	if err != nil {
-		t.Fatalf("decoderFor(%q) returned an error: %v", opencode.HarnessID, err)
-	}
-	if dec == nil {
-		t.Fatal("decoderFor returned a nil decoder with a nil error")
-	}
-
-	gotName := runtime.FuncForPC(reflect.ValueOf(dec).Pointer()).Name()
-	wantName := runtime.FuncForPC(reflect.ValueOf(opencode.DecodeEnvelope).Pointer()).Name()
-	if gotName != wantName {
-		t.Errorf("decoderFor(%q) = %s, want the adapter's own opencode.DecodeEnvelope (%s)", opencode.HarnessID, gotName, wantName)
-	}
-}
 
 func TestNewAdapter_OpenCodeV2_ResolvesToOpenCodeV2Adapter(t *testing.T) {
 	adapter, err := newAdapter(opencodev2.HarnessID, adapterOptions{})
@@ -87,7 +57,7 @@ func TestDecoderFor_OpenCodeV2_MatchesOpenCodeV2PackagesDecoder(t *testing.T) {
 }
 
 // TestSupportedHarnesses_OfferOpenCodeV2InCatalogOrderWithItsLabel verifies
-// opencode-v2 is a supported harness: listed after opencode, with the catalog
+// the supported set is claude-code and opencode-v2, the latter with the catalog
 // label the frontends show.
 func TestSupportedHarnesses_OfferOpenCodeV2InCatalogOrderWithItsLabel(t *testing.T) {
 	var ids []string
@@ -99,7 +69,7 @@ func TestSupportedHarnesses_OfferOpenCodeV2InCatalogOrderWithItsLabel(t *testing
 		}
 	}
 
-	want := []string{commonharness.HarnessIDClaudeCode, commonharness.HarnessIDOpenCode, commonharness.HarnessIDOpenCodeV2}
+	want := []string{commonharness.HarnessIDClaudeCode, commonharness.HarnessIDOpenCodeV2}
 	if !reflect.DeepEqual(ids, want) {
 		t.Errorf("supportedHarnesses() ids = %v, want %v", ids, want)
 	}
@@ -138,11 +108,10 @@ func TestFrontendHarnessLists_OfferOpenCodeV2(t *testing.T) {
 	}
 }
 
-// TestNewAdapter_UnrecognisedHarness_StillFailsAfterOpenCodeAddition
-// verifies that adding "opencode" as a recognised value did not loosen the
-// switch: an unrecognised identity is still ErrUnknownHarness, never a
-// silent fallback to a default harness.
-func TestNewAdapter_UnrecognisedHarness_StillFailsAfterOpenCodeAddition(t *testing.T) {
+// TestNewAdapter_UnrecognisedHarness_IsErrUnknownHarness verifies that an
+// unrecognised identity is ErrUnknownHarness, never a silent fallback to a
+// default harness.
+func TestNewAdapter_UnrecognisedHarness_IsErrUnknownHarness(t *testing.T) {
 	adapter, err := newAdapter("not-a-real-harness", adapterOptions{})
 
 	if err == nil {

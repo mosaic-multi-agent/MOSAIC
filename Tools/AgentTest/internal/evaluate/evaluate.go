@@ -46,7 +46,6 @@ func Evaluate(ev domain.RunEvidence) domain.TestResult {
 			SubjectResult:       ev.SubjectResult,
 			SubjectVersion:      ev.SubjectVersion,
 			SubjectModel:        ev.SubjectModel,
-			StubModel:           ev.StubModel,
 			HarnessID:           ev.HarnessID,
 			HarnessVersion:      ev.HarnessVersion,
 			TerminationReason:   string(ev.SubjectResult.Disposition),
@@ -62,18 +61,8 @@ func Evaluate(ev domain.RunEvidence) domain.TestResult {
 
 	assertionFailed := false
 	for _, ar := range assertions {
-		if ar.Class == domain.ClassEchoFidelity {
-			continue
-		}
 		if ar.Outcome == domain.AssertionFail {
 			assertionFailed = true
-		}
-	}
-
-	echoFailed := false
-	for _, ar := range assertions {
-		if ar.Class == domain.ClassEchoFidelity && ar.Outcome == domain.AssertionFail {
-			echoFailed = true
 		}
 	}
 
@@ -81,21 +70,28 @@ func Evaluate(ev domain.RunEvidence) domain.TestResult {
 	timedOut := ev.SubjectResult.Disposition == domain.DispositionTimedOut
 
 	// A definition that declared one or more assertion classes but whose
-	// evaluation produced zero evaluated results must never read as a pass,
-	// whatever caused the zero — including after negative-test inversion,
-	// which cannot turn an empty set into a passing one. A definition that
-	// genuinely declared nothing is unaffected: this guard only fires when
-	// something was declared.
-	vacuousAssertions := assertionsDeclared(ev.Definition.Assertions) && len(assertions) == 0
+	// evaluation produced zero results must not read as a pass when the run
+	// recorded no finished dispatch either, including after negative-test
+	// inversion, which cannot turn an empty set into a passing one. A
+	// definition that genuinely declared nothing is unaffected.
+	vacuousAssertions := assertionsDeclared(ev.Definition.Assertions) && len(assertions) == 0 &&
+		(ev.Definition.Assertions.DispatchOrder != nil || !hasFinishedDispatch(ev.Records))
 
-	echoFidelityMode := domain.EffectiveEchoFidelity(ev.Definition.Settings)
+	// A run in which the tool itself failed says nothing about the subject, so
+	// none of the subject's own reasons are reported for it.
+	faulted := len(faultCauses(ev.Records)) > 0
 
 	var reasons []domain.FailureReason
-	if assertionFailed || vacuousAssertions {
+	if faulted {
+		reasons = append(reasons, domain.ReasonInfrastructure)
+	}
+	if !faulted && (assertionFailed || vacuousAssertions) {
 		reasons = append(reasons, domain.ReasonAssertion)
 	}
-	if echoFailed && echoFidelityMode != domain.EchoFidelityAdvisory {
-		reasons = append(reasons, domain.ReasonEchoMismatch)
+	// Never inverted: a negative test must not pass because a reply stayed held.
+	replyHeld := !faulted && heldReplyFails(ev)
+	if replyHeld {
+		reasons = append(reasons, domain.ReasonReplyHeld)
 	}
 	if stateIntegrity {
 		reasons = append(reasons, domain.ReasonStateIntegrity)
@@ -106,7 +102,7 @@ func Evaluate(ev domain.RunEvidence) domain.TestResult {
 
 	verdict := domain.VerdictPass
 	switch {
-	case timedOut:
+	case timedOut && !faulted && !replyHeld:
 		verdict = domain.VerdictTimeout
 	case len(reasons) > 0:
 		verdict = domain.VerdictFail
@@ -125,7 +121,6 @@ func Evaluate(ev domain.RunEvidence) domain.TestResult {
 		SubjectResult:       ev.SubjectResult,
 		SubjectVersion:      ev.SubjectVersion,
 		SubjectModel:        ev.SubjectModel,
-		StubModel:           ev.StubModel,
 		HarnessID:           ev.HarnessID,
 		HarnessVersion:      ev.HarnessVersion,
 		TerminationReason:   string(ev.SubjectResult.Disposition),
@@ -134,15 +129,21 @@ func Evaluate(ev domain.RunEvidence) domain.TestResult {
 	}, ev)
 }
 
+// hasFinishedDispatch reports whether any dispatch of the run finished.
+func hasFinishedDispatch(records []domain.LogRecord) bool {
+	for _, r := range records {
+		if r.Kind == domain.RecordEnd {
+			return true
+		}
+	}
+	return false
+}
+
 // invertAssertions flips each declared assertion's outcome in place.
-// ClassEchoFidelity is never touched — a negative test cannot "expect" the
-// infrastructure to be broken. AssertionNotEvaluated is left as-is: it is
-// neither a pass nor a fail to invert.
+// AssertionNotEvaluated is left as-is: it is neither a pass nor a fail to
+// invert.
 func invertAssertions(assertions []domain.AssertionResult) {
 	for i := range assertions {
-		if assertions[i].Class == domain.ClassEchoFidelity {
-			continue
-		}
 		switch assertions[i].Outcome {
 		case domain.AssertionPass:
 			assertions[i].Outcome = domain.AssertionFail

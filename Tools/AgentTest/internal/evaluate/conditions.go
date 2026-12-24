@@ -21,6 +21,15 @@ func evaluateConditions(ev domain.RunEvidence) []domain.RunCondition {
 		})
 	}
 
+	for _, cause := range faultCauses(ev.Records) {
+		out = append(out, domain.RunCondition{
+			Kind:   domain.ConditionInfrastructureFault,
+			Detail: cause,
+		})
+	}
+
+	out = append(out, heldReplyConditions(ev.Residue.Held)...)
+
 	for _, seq := range ev.ConcurrencyProblems.UnterminatedSeqs {
 		out = append(out, domain.RunCondition{
 			Kind:   domain.ConditionUnterminatedInterval,
@@ -79,50 +88,29 @@ func evaluateConditions(ev domain.RunEvidence) []domain.RunCondition {
 		})
 	}
 
-	for _, r := range ev.Records {
-		if r.Kind == domain.RecordRun && r.Event == domain.RunEventUncorrelatedCompletion {
-			out = append(out, domain.RunCondition{
-				Kind:   domain.ConditionUncorrelatedCompletion,
-				Detail: r.Detail,
-			})
-		}
-	}
-
-	switch {
-	case ev.Residue.Unreadable != "":
+	if ev.Residue.Unreadable != "" {
 		out = append(out, domain.RunCondition{
 			Kind:   domain.ConditionLeakedRunState,
 			Detail: "run state was unreadable at snapshot time: " + ev.Residue.Unreadable,
-		})
-	case len(ev.Residue.PendingStubs) > 0 || len(ev.Residue.InFlight) > 0:
-		out = append(out, domain.RunCondition{
-			Kind:   domain.ConditionLeakedRunState,
-			Detail: leakedRunStateDetail(ev.Residue),
 		})
 	}
 
 	return out
 }
 
-// leakedRunStateDetail formats the detail string for ConditionLeakedRunState,
-// naming the counts and sequence numbers of each leaked dispatch category.
-func leakedRunStateDetail(r domain.StateResidue) string {
-	var parts []string
-	if len(r.PendingStubs) > 0 {
-		seqs := make([]string, len(r.PendingStubs))
-		for i, d := range r.PendingStubs {
-			seqs[i] = fmt.Sprintf("%d", d.Seq)
+// faultCauses returns the distinct causes of the recorded failures of the tool
+// itself, in the order first recorded.
+func faultCauses(records []domain.LogRecord) []string {
+	var causes []string
+	seen := map[string]bool{}
+	for _, r := range records {
+		if r.Kind != domain.RecordRun || r.Event != domain.RunEventInfrastructureFault || seen[r.Detail] {
+			continue
 		}
-		parts = append(parts, fmt.Sprintf("%d pending stub(s) unresolved (seq: %s)", len(r.PendingStubs), strings.Join(seqs, ", ")))
+		seen[r.Detail] = true
+		causes = append(causes, r.Detail)
 	}
-	if len(r.InFlight) > 0 {
-		seqs := make([]string, len(r.InFlight))
-		for i, d := range r.InFlight {
-			seqs[i] = fmt.Sprintf("%d", d.Seq)
-		}
-		parts = append(parts, fmt.Sprintf("%d in-flight entry(ies) unreleased (seq: %s)", len(r.InFlight), strings.Join(seqs, ", ")))
-	}
-	return strings.Join(parts, "; ")
+	return causes
 }
 
 // subjectNeverStartedCause returns the one-line cause of a spawn failure. It

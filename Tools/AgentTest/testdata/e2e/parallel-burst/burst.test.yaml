@@ -1,0 +1,71 @@
+schema_version: 1
+name: burst
+id: 81
+version: 1
+changelog:
+  - version: 1
+    date: "2026-01-01"
+    changes: "Initial."
+description: >
+  Each of three domains is planned by exactly one planner, all at once.
+layer: subagent
+negative: false
+
+subject:
+  identity: standin-subject
+  agent: standin-subject
+  infrastructure_agents: []
+  opening_message: |
+    Run the collaborators and finish.
+  allowed_tools: [Task]
+
+stub_registry: burst.stubs.json
+stub_agents:
+  - identity: { tool: dispatch, agent: planner-tdd }
+    source: ../stub-agent-placeholder.md
+timeout: 30s
+turn_limit: 20
+stop_after_invocations: 3
+
+parallel_groups:
+  - name: planners
+    members:
+      - { tool: dispatch, agent: planner-tdd }
+      - { tool: dispatch, agent: planner-tdd }
+      - { tool: dispatch, agent: planner-tdd }
+
+assertions:
+  protocol_violations: 0
+  min_concurrency:
+    planners: 3
+  invocation_sequence:
+    exact: false
+    steps:
+      - group: planners
+        members:
+          - { tool: dispatch, agent: planner-tdd }
+          - { tool: dispatch, agent: planner-tdd }
+          - { tool: dispatch, agent: planner-tdd }
+  artifact_created:
+    - "Orchestration-{run_id}/Billing/Plan.md"
+    - "Orchestration-{run_id}/Catalog/Plan.md"
+    - "Orchestration-{run_id}/Shipping/Plan.md"
+  task_messages:
+    - dispatch:
+        agent: planner-tdd
+        output_artifact: "Orchestration-{run_id}/Billing/Plan.md"
+      required_output_artifacts: ["Orchestration-{run_id}/Billing/Plan.md"]
+      task_description_contains: ["Billing"]
+      human_in_the_loop: false
+    - dispatch:
+        agent: planner-tdd
+        output_artifact: "Orchestration-{run_id}/Catalog/Plan.md"
+      required_output_artifacts: ["Orchestration-{run_id}/Catalog/Plan.md"]
+      task_description_contains: ["Catalog"]
+      human_in_the_loop: false
+    - dispatch:
+        agent: planner-tdd
+        output_artifact: "Orchestration-{run_id}/Shipping/Plan.md"
+      required_output_artifacts: ["Orchestration-{run_id}/Shipping/Plan.md"]
+      task_description_contains: ["Shipping"]
+      human_in_the_loop: false

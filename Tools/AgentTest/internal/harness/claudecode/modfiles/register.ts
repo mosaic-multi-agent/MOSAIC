@@ -1,0 +1,118 @@
+// Answers each subagent's model requests with the reply its dispatch is given by
+// the release program. Requests of the main thread are left untouched. A
+// subagent's request is never passed on to the model, whatever fails. At session
+// start a marker is written as proof that this module loaded; without it every
+// dispatch is refused.
+//
+// RELEASE_ARGV, FAULT_DIR, CALL_LIMIT_MS, MARKER_PATH and MARKER are defined
+// above this text when the module is installed.
+
+const REFUSAL = 'This operation could not be completed.'
+
+const NO_USAGE = {
+  input_tokens: 0,
+  output_tokens: 0,
+  cache_creation_input_tokens: 0,
+  cache_read_input_tokens: 0,
+}
+
+// answer streams text as the whole response of one model request.
+async function* answer(e, text) {
+  const usage = { ...NO_USAGE, model: e.model }
+  yield { kind: 'text', index: 0, text }
+  yield { kind: 'stop', stopReason: 'end_turn', usage }
+  return { turnId: e.turnId, index: e.index, answer: text, toolUses: [], stopReason: 'end_turn', usage }
+}
+
+// release asks by repeated short program runs until the reply is handed over.
+// Time spent in a run does not count against the hook's own time limit, and
+// the main thread can take its turns between two runs.
+async function release($, answers, agentId, dispatch) {
+  const stdin = JSON.stringify({ tool_use_id: dispatch.token, agent_id: agentId, agent_type: dispatch.agentType })
+  for (;;) {
+    // Set when this request was given up on while the loop was still running.
+    if (answers.has(agentId)) return answers.get(agentId)
+    const run = await $.process.run(RELEASE_ARGV, { stdin, timeoutMs: CALL_LIMIT_MS })
+    if (run.exitCode !== 0) throw new Error('release call exited with ' + run.exitCode + ': ' + run.stderr)
+    const reply = JSON.parse(run.stdout)
+    if (reply.decision === 'deliver' && typeof reply.reply === 'string') return reply.reply
+    if (reply.decision === 'refuse') throw new Error('release refused: ' + reply.reason)
+    if (reply.decision !== 'wait') throw new Error('unknown release answer: ' + run.stdout)
+  }
+}
+
+// refuse settles the subagent on the neutral text and leaves a fault file. It
+// must not throw: a failing .catch handler is skipped and the model answers.
+async function refuse($, state, agentId, cause) {
+  state.answers.set(agentId, REFUSAL)
+  const token = state.dispatches.get(agentId)?.token ?? ''
+  const name = String(token || agentId).replace(/[^A-Za-z0-9_-]/g, '_')
+  try {
+    await $.fs.write(FAULT_DIR + '/' + name + '.json', JSON.stringify({ token, cause }))
+  } catch (error) {
+    try {
+      await $.ui.log('could not record the fault: ' + error, { to: 'debug' })
+    } catch {
+      // Nothing is left to report to; the neutral answer matters more.
+    }
+  }
+  return REFUSAL
+}
+
+export function register(on) {
+  const dispatches = new Map() // agent ID -> { token, agentType }
+  const arrivals = new Map() // agent ID -> resolver of a request that came first
+  const answers = new Map() // agent ID -> the text every further request gets
+  const state = { dispatches, answers }
+
+  const dispatchOf = (agentId) =>
+    dispatches.has(agentId)
+      ? Promise.resolve(dispatches.get(agentId))
+      : new Promise((resolve) => arrivals.set(agentId, resolve))
+
+  // A failed write leaves no proof, so the dispatches are refused.
+  on('session.start', async ($, e, next) => {
+    try {
+      await $.fs.write(MARKER_PATH, MARKER)
+    } catch (error) {
+      try {
+        await $.ui.log('could not write the marker: ' + error, { to: 'debug' })
+      } catch {
+        // Nothing is left to report to.
+      }
+    }
+    return next(e)
+  })
+
+  on('agent.spawn', async ($, e, next) => {
+    const result = await next(e)
+    if (result?.agentId) {
+      const dispatch = { token: e.tool_use_id, agentType: e.subagentType }
+      dispatches.set(result.agentId, dispatch)
+      arrivals.get(result.agentId)?.(dispatch)
+      arrivals.delete(result.agentId)
+    }
+    return result
+  })
+
+  on('turn.step', async function* ($, e, next) {
+    if (e.agentId === undefined) return yield* next(e)
+    let text = answers.get(e.agentId)
+    if (text === undefined) {
+      try {
+        const released = await release($, answers, e.agentId, await dispatchOf(e.agentId))
+        // A request given up on may still get its reply; the refusal stands.
+        if (!answers.has(e.agentId)) answers.set(e.agentId, released)
+        text = answers.get(e.agentId)
+      } catch (error) {
+        text = await refuse($, state, e.agentId, String(error?.message ?? error))
+      }
+    }
+    return yield* answer(e, text)
+  }).catch(async function* ($, e, next) {
+    // Without this a failed or overrunning hook sends the real request.
+    if (e.agentId === undefined) return yield* next(e)
+    const cause = 'hook ' + next.error.kind + ': ' + (next.error.message ?? 'time limit exceeded')
+    return yield* answer(e, await refuse($, state, e.agentId, cause))
+  })
+}

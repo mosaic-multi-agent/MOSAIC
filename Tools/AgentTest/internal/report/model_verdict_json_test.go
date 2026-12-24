@@ -166,10 +166,9 @@ func TestRenderJSON_ModelFields_AreTheOnlyAdditions(t *testing.T) {
 }
 
 // The selection keeps its meaning: it is the chosen model, shown beside the
-// observed list, and an unknown selection keeps the unknown mapping.
+// observed list. The stub_model key stays and is empty.
 func TestRenderJSON_SelectionFieldsKeepTheirMeaning(t *testing.T) {
 	run := invalidRun("t", domain.ModelMismatch, observedOther)
-	run.StubModel = ""
 
 	doc := decodeReportDoc(t, buildModelResult(invalidTest("t", run)))
 
@@ -177,8 +176,8 @@ func TestRenderJSON_SelectionFieldsKeepTheirMeaning(t *testing.T) {
 	if got["subject_model"] != selectedModel {
 		t.Errorf("subject_model = %v, want the selection %q", got["subject_model"], selectedModel)
 	}
-	if got["stub_model"] != "unknown" {
-		t.Errorf("stub_model = %v, want unknown for an absent selection", got["stub_model"])
+	if got["stub_model"] != "" {
+		t.Errorf("stub_model = %v, want an empty value", got["stub_model"])
 	}
 }
 

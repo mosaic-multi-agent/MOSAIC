@@ -59,8 +59,8 @@ func buildOverlappingGroupRecords() ([]domain.LogRecord, []domain.ParallelGroup)
 	records := []domain.LogRecord{
 		{Kind: domain.RecordStart, Seq: 1, Identity: researcher(), Group: "fanout", CorrelationToken: "tok-1", Timestamp: start},
 		{Kind: domain.RecordStart, Seq: 2, Identity: reviewer(), Group: "fanout", CorrelationToken: "tok-2", Timestamp: start.Add(200 * time.Millisecond)},
-		{Kind: domain.RecordEnd, Seq: 1, Identity: researcher(), CorrelationToken: "tok-1", Timestamp: start.Add(time.Second), Echo: &domain.EchoOutcome{Match: true}},
-		{Kind: domain.RecordEnd, Seq: 2, Identity: reviewer(), CorrelationToken: "tok-2", Timestamp: start.Add(1200 * time.Millisecond), Echo: &domain.EchoOutcome{Match: true}},
+		{Kind: domain.RecordEnd, Seq: 1, Identity: researcher(), CorrelationToken: "tok-1", Timestamp: start.Add(time.Second), Finish: domain.FinishDelivered},
+		{Kind: domain.RecordEnd, Seq: 2, Identity: reviewer(), CorrelationToken: "tok-2", Timestamp: start.Add(1200 * time.Millisecond), Finish: domain.FinishDelivered},
 	}
 	return records, groups
 }

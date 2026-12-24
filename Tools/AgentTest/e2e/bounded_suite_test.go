@@ -9,7 +9,7 @@ package e2e
 //
 // "Identical verdicts at any bound" is the correctness contract the concurrent
 // scheduler must satisfy. This is not a performance test: the scripted adapter's
-// direct-substitution path is synchronous, so no real concurrency is exercised
+// delivery path is synchronous, so no real concurrency is exercised
 // in the pipeline — only the scheduler's slot management and result assembly are
 // under test. The scripted stand-in uses one collaborator identity ("worker")
 // for both tests so they share one subject-turn script.
@@ -29,18 +29,16 @@ import (
 // boundedConcurrentScenario returns a Scenario for the bounded-concurrent
 // suite at the given MaxConcurrentRuns. Both run-alpha and run-beta dispatch
 // the same collaborator identity ("worker"), so they share a single
-// subject-turn script. Their individual stub registries route the substituted
-// response to test-specific reply text.
+// subject-turn script. Their individual stub registries route the delivered
+// reply to test-specific reply text.
 func boundedConcurrentScenario(bound int) Scenario {
 	return Scenario{
 		Dir:       "testdata/e2e/bounded-concurrent",
 		SuitePath: "bounded-concurrent.suite.yaml",
-		Script: fakeOptionsFor(
-			domain.HarnessCapabilities{SupportsDirectSubstitution: true},
-			[]subjectStep{
-				invoke("dispatch", "worker"),
-				finish(`{"agent_instance_id":"standin-subject#1","status_code":"SUCCESS","status_message":"Done."}`),
-			},
+		Script: fakeOptionsFor([]subjectStep{
+			invoke("dispatch", "worker"),
+			finish(`{"agent_instance_id":"standin-subject#1","status_code":"SUCCESS","status_message":"Done."}`),
+		},
 		),
 		MaxConcurrentRuns: bound,
 	}

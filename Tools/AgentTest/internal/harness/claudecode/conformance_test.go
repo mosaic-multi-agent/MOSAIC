@@ -1,19 +1,10 @@
 package claudecode_test
 
 // TestConformance drives this adapter through the reusable adapter
-// conformance suite (internal/harness/contract.Run), unmodified, per T10.7.
-// If the suite ever needs changing to accommodate this adapter, that is
-// evidence the port was shaped around one harness and must be raised rather
-// than patched over here.
-//
-// This stage (Stage 10) implements provisioning, composition, the
-// interpreter and outside-scope obligations only; payload translation and
-// subject spawning are Stage 11's responsibility (see Stage-10/Plan.md).
-// The suite's translation- and spawn-dependent subtests are therefore
-// expected to keep failing until Stage 11 wires TranslateCall,
-// TranslateOutcome and SpawnPlan — the suite is still run whole and
-// unmodified, exactly as T10.7 requires, and every subtest's pass/fail
-// state is a truthful report of what has been implemented so far.
+// conformance suite (internal/harness/contract.Run), unmodified. If the suite
+// ever needs changing to accommodate this adapter, that is evidence the port
+// was shaped around one harness and must be raised rather than patched over
+// here.
 
 import (
 	"encoding/json"
@@ -33,9 +24,9 @@ var conformanceWorkerID = domain.CollaboratorIdentity{ToolName: domain.DispatchT
 // native dispatch-tool name, exactly as a live invocation would, regardless
 // of what identity vocabulary the caller supplied.
 //
-// token is placed in ToolUseID — the dispatch-scoped identifier the harness
-// sends on every PreToolUse event and echoes on the matching PostToolUse and
-// SubagentStop events. TranslateCall recovers the token from this field.
+// token is placed in ToolUseID, the dispatch-scoped identifier the harness
+// sends on every PreToolUse event. TranslateCall recovers the token from this
+// field.
 func conformanceNativePre(id domain.CollaboratorIdentity, msg domain.TaskMessage, token string) []byte {
 	input := claudecode.TaskToolInput{
 		SubagentType: id.AgentIdentity,
@@ -52,63 +43,33 @@ func conformanceNativePre(id domain.CollaboratorIdentity, msg domain.TaskMessage
 	return b
 }
 
-// conformanceNativePost is conformanceNativePre's post-invocation
-// counterpart: the wire tool_name field always carries this harness's own
-// native dispatch-tool name, and token is echoed in ToolUseID, for the same
-// reason as conformanceNativePre.
-func conformanceNativePost(id domain.CollaboratorIdentity, token string, observed string) []byte {
-	input := claudecode.TaskToolInput{SubagentType: id.AgentIdentity}
-	toolInput, _ := json.Marshal(input)
-	b, _ := json.Marshal(claudecode.PostToolUsePayload{
-		HookEventName: "PostToolUse",
-		ToolName:      claudecode.NativeDispatchToolName,
-		ToolInput:     toolInput,
-		ToolResponse:  json.RawMessage(`"` + observed + `"`),
-		ToolUseID:     token,
-	})
-	return b
+// conformanceNativeRelease and conformanceNativeDispatchFailed synthesise the
+// mod's release call and the harness-side failure of a dispatch.
+func conformanceNativeRelease(token string) json.RawMessage {
+	return json.RawMessage(releasePayload(token))
 }
 
-// conformanceNativeCompletion synthesises this harness's own SubagentStop
-// completion-signal payload, carrying observed as the collaborator's real
-// reply. AgentTranscriptPath is deliberately empty: this check exercises
-// ObservedResponse recovery, not correlation-token recovery, which is
-// already covered by testCorrelation via NativePre/NativePost.
-func conformanceNativeCompletion(observed string) []byte {
-	b, _ := json.Marshal(claudecode.CompletionPayload{
-		HookEventName:        "SubagentStop",
-		LastAssistantMessage: observed,
-	})
-	return b
-}
-
-// conformanceNativeAgentStart synthesises a native SubagentStart payload for
-// agentID. This is the in-session agent-start signal the harness fires after a
-// dispatch is issued and before the collaborator finishes.
-func conformanceNativeAgentStart(agentID string) []byte {
-	b, _ := json.Marshal(claudecode.AgentStartPayload{
-		HookEventName: "SubagentStart",
-		AgentID:       agentID,
-		AgentType:     "subagent",
-	})
-	return b
-}
-
-// conformanceNativeCompletionForAgent synthesises a native SubagentStop
-// payload attributed to agentID, carrying observed as the collaborator's real
-// reply. It is distinct from conformanceNativeCompletion, which carries no
-// agent identifier and is used only for the capability-honesty check.
-func conformanceNativeCompletionForAgent(agentID, observed string) []byte {
-	b, _ := json.Marshal(claudecode.CompletionPayload{
-		HookEventName:        "SubagentStop",
-		AgentID:              agentID,
-		LastAssistantMessage: observed,
-	})
-	return b
+func conformanceNativeDispatchFailed(token, reason string) json.RawMessage {
+	return json.RawMessage(dispatchFailedPayload(token, "Worker", reason))
 }
 
 func conformanceObserve(t *testing.T, native []byte) contract.ObservedEffect {
 	t.Helper()
+	var release struct {
+		Decision string `json:"decision"`
+		Reply    string `json:"reply"`
+	}
+	if err := json.Unmarshal(native, &release); err != nil {
+		t.Fatalf("conformanceObserve: malformed reply: %v", err)
+	}
+	switch release.Decision {
+	case "wait":
+		return contract.ObservedEffect{Kind: domain.OutcomeWait}
+	case "deliver":
+		return contract.ObservedEffect{Kind: domain.OutcomeDeliver, Reply: release.Reply}
+	case "refuse":
+		return contract.ObservedEffect{Kind: domain.OutcomeHalt}
+	}
 	var reply claudecode.HookReply
 	if err := json.Unmarshal(native, &reply); err != nil {
 		t.Fatalf("conformanceObserve: malformed reply: %v", err)
@@ -120,16 +81,6 @@ func conformanceObserve(t *testing.T, native []byte) contract.ObservedEffect {
 	switch out.PermissionDecision {
 	case "deny":
 		return contract.ObservedEffect{Kind: domain.OutcomeHalt}
-	case "allow":
-		// With the tool_use_id correlation mechanism, the correlation token
-		// is carried on the harness's own inbound field (tool_use_id), not
-		// planted in the outbound rewrite reply. The outbound reply contains
-		// only the rewritten prompt; CorrelationToken is left empty here
-		// because it is not observable in the outbound direction.
-		return contract.ObservedEffect{
-			Kind:            domain.OutcomeRewritePrompt,
-			RewrittenPrompt: string(out.UpdatedInput),
-		}
 	default:
 		return contract.ObservedEffect{Kind: domain.OutcomePassthrough}
 	}
@@ -139,14 +90,16 @@ func newConformanceConfig() contract.Config {
 	return contract.Config{
 		Name: "claude-code",
 		New: func(t *testing.T, dir string) domain.HarnessAdapter {
+			// The suite builds its sandbox under dir; a launch reads the
+			// subject's deployed definition from there.
+			writeDefaultDefinition(t, newSandbox(t, dir))
 			return claudecode.New(claudecode.Options{})
 		},
-		NativePre:                conformanceNativePre,
-		NativePost:               conformanceNativePost,
-		NativeCompletion:         conformanceNativeCompletion,
-		NativeAgentStart:         conformanceNativeAgentStart,
-		NativeCompletionForAgent: conformanceNativeCompletionForAgent,
-		Observe:                  conformanceObserve,
+		NativePre:            conformanceNativePre,
+		Observe:              conformanceObserve,
+		NativeRelease:        conformanceNativeRelease,
+		NativeDispatchFailed: conformanceNativeDispatchFailed,
+		ArrangePlugin:        conformanceArrangePlugin,
 		Subject: domain.SubjectUnderTest{
 			Identity:       "orchestrator",
 			DefinitionPath: "agents/orchestrator.md",
@@ -158,4 +111,21 @@ func newConformanceConfig() contract.Config {
 
 func TestConformance(t *testing.T) {
 	contract.Run(t, newConformanceConfig())
+}
+
+// The four abilities are checked here by name, so that none can be skipped
+// through an undeclared capability or an unimplemented optional interface.
+func TestConformance_Abilities(t *testing.T) {
+	for name, check := range map[string]func(*testing.T, contract.Config) error{
+		"supply":    contract.CheckReplySupply,
+		"linking":   contract.CheckReplyLinking,
+		"release":   contract.CheckReleaseControl,
+		"detection": contract.CheckPluginDetection,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := check(t, newConformanceConfig()); err != nil {
+				t.Error(err)
+			}
+		})
+	}
 }

@@ -6,7 +6,7 @@ package evaluate_test
 // The design specifies that both fields must be populated at BOTH return sites
 // in evaluate.go: the normal return path and the spawn-failed early return path
 // (~line 37). This mirrors the identical carry-through pattern already used for
-// SubjectVersion, SubjectModel, StubModel, HarnessID, and RetainedSandboxPath.
+// SubjectVersion, SubjectModel, HarnessID, and RetainedSandboxPath.
 //
 // These tests compile against the current code (Version and NumericID fields
 // exist on domain.TestResult after the Stage 2 contract additions) but FAIL

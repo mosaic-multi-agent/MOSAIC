@@ -34,14 +34,22 @@ func (a *Adapter) SpawnPlan(ctx context.Context, subject domain.SubjectUnderTest
 	if subject.Model == "" {
 		return domain.SpawnPlan{}, fmt.Errorf("%s: %w", "claudecode", domain.ErrNoSubjectModel)
 	}
+	definitionPath := filepath.Join(p.Sandbox.SubjectDir, filepath.FromSlash(subject.DefinitionPath))
+	allowed, err := allowedToolRules(definitionPath, p.Sandbox.SubjectDir)
+	if err != nil {
+		return domain.SpawnPlan{}, fmt.Errorf("claudecode: %w", err)
+	}
 	spawnReq := commonharness.SpawnRequest{
 		Agent: commonharness.AgentRef{
 			Identifier:     subject.Identity,
-			DefinitionPath: filepath.Join(p.Sandbox.SubjectDir, filepath.FromSlash(subject.DefinitionPath)),
+			DefinitionPath: definitionPath,
 		},
-		Prompt:             subject.OpeningMessage,
-		Model:              subject.Model,
-		AllowedTools:       subject.AllowedTools,
+		Prompt: subject.OpeningMessage,
+		Model:  subject.Model,
+		// The tools come from the deployed definition. ToolsDerived keeps
+		// dontAsk mode when the definition grants none.
+		DerivedTools:       allowed,
+		ToolsDerived:       true,
 		OutputFormat:       "json",
 		WorkingDir:         p.Sandbox.SubjectDir,
 		SessionPersistence: true,
@@ -51,6 +59,9 @@ func (a *Adapter) SpawnPlan(ctx context.Context, subject domain.SubjectUnderTest
 		// definition's model field, so the run never depends on the harness
 		// default. BuildArgs does not emit --model for this harness.
 		ExtraArgs: []string{"--model", subject.Model},
+	}
+	if modInstalled(p) {
+		spawnReq.ExtraArgs = append(spawnReq.ExtraArgs, "--plugin-dir", modRoot(p.Sandbox))
 	}
 
 	args, stdin, err := commonharness.BuildArgs(spawnReq)

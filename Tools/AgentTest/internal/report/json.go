@@ -3,6 +3,7 @@ package report
 import (
 	"encoding/json"
 	"io"
+	"slices"
 	"time"
 
 	"mosaic-agent-test/internal/domain"
@@ -112,8 +113,9 @@ type wireRunReport struct {
 	// subject's source declared no version.
 	SubjectVersion string `json:"subject_version"`
 
-	// SubjectModel and StubModel are the models this repetition actually ran
-	// on. Always present; the literal "unknown" when no model was recorded.
+	// SubjectModel is the model this repetition actually ran on. Always
+	// present; the literal "unknown" when no model was recorded. StubModel is
+	// always empty: the key stays because the format is only extended.
 	SubjectModel string `json:"subject_model"`
 	StubModel    string `json:"stub_model"`
 
@@ -141,6 +143,10 @@ type wireRunReport struct {
 	// TestID (numeric) is the stable numeric identity of the test definition
 	// this run exercised. Zero means the value was not recorded.
 	TestID int `json:"test_id"`
+
+	// FailureClass is "infrastructure" for a run that failed because of the
+	// test tool itself, and omitted otherwise. Additive-only.
+	FailureClass string `json:"failure_class,omitempty"`
 }
 
 // wireSubjectFailure is what a subject that exited non-zero told us.
@@ -295,7 +301,6 @@ func toWireRunReport(r RunReport) wireRunReport {
 		Subject:               subject,
 		SubjectVersion:        subjectVersionOrUnknown(r.SubjectVersion),
 		SubjectModel:          subjectVersionOrUnknown(r.SubjectModel),
-		StubModel:             subjectVersionOrUnknown(r.StubModel),
 		ObservedSubjectModels: observedModels(r.ObservedSubjectModels),
 		ModelVerification:     modelVerification(r.ModelValidity),
 		HarnessID:             subjectVersionOrUnknown(r.HarnessID),
@@ -303,7 +308,15 @@ func toWireRunReport(r RunReport) wireRunReport {
 		TerminationReason:     subjectVersionOrUnknown(r.TerminationReason),
 		TestVersion:           r.TestVersion,
 		TestID:                r.NumericID,
+		FailureClass:          failureClass(r),
 	}
+}
+
+func failureClass(r RunReport) string {
+	if slices.Contains(Classify(r), ClassInfrastructure) {
+		return string(ClassInfrastructure)
+	}
+	return ""
 }
 
 // subjectVersionOrUnknown maps an empty version string to "unknown", so the

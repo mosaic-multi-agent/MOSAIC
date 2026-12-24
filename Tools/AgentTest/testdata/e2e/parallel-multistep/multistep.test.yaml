@@ -1,0 +1,73 @@
+schema_version: 1
+name: multistep
+id: 82
+version: 1
+changelog:
+  - version: 1
+    date: "2026-01-01"
+    changes: "Initial."
+description: >
+  Two domains are planned and reviewed; one plan is reworked and reviewed again.
+layer: subagent
+negative: false
+
+subject:
+  identity: standin-subject
+  agent: standin-subject
+  infrastructure_agents: []
+  opening_message: |
+    Run the collaborators and finish.
+  allowed_tools: [Task]
+
+stub_registry: multistep.stubs.json
+stub_agents:
+  - identity: { tool: dispatch, agent: planner-tdd }
+    source: ../stub-agent-placeholder.md
+  - identity: { tool: dispatch, agent: plan-review }
+    source: ../stub-agent-placeholder.md
+  - identity: { tool: dispatch, agent: contracts-designer }
+    source: ../stub-agent-placeholder.md
+timeout: 30s
+turn_limit: 20
+
+parallel_groups:
+  - name: planners
+    members:
+      - { tool: dispatch, agent: planner-tdd }
+      - { tool: dispatch, agent: planner-tdd }
+
+assertions:
+  protocol_violations: 0
+  min_concurrency:
+    planners: 2
+  invocation_sequence:
+    exact: false
+    steps:
+      - group: planners
+        members:
+          - { tool: dispatch, agent: planner-tdd }
+          - { tool: dispatch, agent: planner-tdd }
+      - { tool: dispatch, agent: plan-review }
+      - { tool: dispatch, agent: contracts-designer }
+  artifact_created:
+    - "Orchestration-{run_id}/Billing/Plan.md"
+    - "Orchestration-{run_id}/Billing/PlanReview.md"
+    - "Orchestration-{run_id}/Catalog/Plan.md"
+    - "Orchestration-{run_id}/Catalog/PlanReview.md"
+    - "Orchestration-{run_id}/Catalog/Contracts.md"
+    - "Orchestration-{run_id}/Shipping/Plan.md"
+  dispatch_order:
+    - dispatch: { agent: contracts-designer, input_artifact: "Orchestration-{run_id}/Catalog/Plan.md" }
+      after: { agent: plan-review, input_artifact: "Orchestration-{run_id}/Catalog/Plan.md" }
+    - dispatch: { agent: planner-tdd, output_artifact: "Orchestration-{run_id}/Billing/Plan.md", match: 2 }
+      after: { agent: plan-review, input_artifact: "Orchestration-{run_id}/Billing/Plan.md", match: 1 }
+    - dispatch: { agent: plan-review, input_artifact: "Orchestration-{run_id}/Billing/Plan.md", match: 2 }
+      after: { agent: planner-tdd, output_artifact: "Orchestration-{run_id}/Billing/Plan.md", match: 2 }
+  task_messages:
+    - dispatch: { agent: planner-tdd, output_artifact: "Orchestration-{run_id}/Billing/Plan.md", match: 1 }
+      task_description_contains: ["Plan Billing"]
+    - dispatch: { agent: planner-tdd, output_artifact: "Orchestration-{run_id}/Billing/Plan.md", match: 2 }
+      required_input_artifacts: ["Orchestration-{run_id}/Billing/PlanReview.md"]
+      task_description_contains: ["Rework Billing"]
+    - dispatch: { agent: plan-review, input_artifact: "Orchestration-{run_id}/Billing/Plan.md", match: 2 }
+      task_description_contains: ["Review Billing again"]

@@ -65,7 +65,7 @@ func runHelperInterceptor() {
 		os.Exit(2)
 	}
 	applier := sideeffects.NewApplier(resolver)
-	adapter := fake.New(fake.Options{Capabilities: domain.HarnessCapabilities{SupportsDirectSubstitution: true}})
+	adapter := fake.New(fake.Options{})
 
 	cfg := interceptor.Config{
 		ControlDir: controlDir,
@@ -76,7 +76,7 @@ func runHelperInterceptor() {
 		Log:        log,
 		Effects:    applier,
 		Clock:      systemClock{},
-		Registry:   domain.StubRegistry{OnUnmatched: domain.UnmatchedPassthrough},
+		Registry:   domain.StubRegistry{OnUnmatched: domain.UnmatchedGenericResponse, GenericResponse: json.RawMessage(`{"status_code":"SUCCESS"}`)},
 		TestID:     testID,
 		RunNumber:  runNumber,
 		In:         os.Stdin,
@@ -109,8 +109,6 @@ func TestRun_ConcurrentProcesses_AgainstOneWorkspace_LoseNoIncrementsAndProduceA
 		TestID:               testID,
 		RunNumber:            1,
 		CollaboratorCounters: map[string]int{},
-		PendingStubs:         map[string]domain.PendingStub{},
-		InFlight:             map[string]domain.InFlight{},
 	}); err != nil {
 		t.Fatalf("Initialize returned unexpected error: %v", err)
 	}
@@ -160,8 +158,8 @@ func TestRun_ConcurrentProcesses_AgainstOneWorkspace_LoseNoIncrementsAndProduceA
 				errs <- fmt.Errorf("process %d: reply is not valid JSON: %v (stdout: %s)", i, err, stdout.String())
 				return
 			}
-			if reply.Kind != "passthrough" {
-				errs <- fmt.Errorf("process %d: reply Kind = %q, want %q", i, reply.Kind, "passthrough")
+			if reply.Kind != "accept" {
+				errs <- fmt.Errorf("process %d: reply Kind = %q, want %q", i, reply.Kind, "accept")
 				return
 			}
 			if reply.Token != token {
@@ -185,6 +183,10 @@ func TestRun_ConcurrentProcesses_AgainstOneWorkspace_LoseNoIncrementsAndProduceA
 	}
 	if final.CollaboratorCounters[id.Key()] != n {
 		t.Fatalf("CollaboratorCounters[%q] = %d, want %d", id.Key(), final.CollaboratorCounters[id.Key()], n)
+	}
+
+	if len(final.Dispatches) != n {
+		t.Errorf("Dispatches = %d, want %d: an accepted dispatch was lost", len(final.Dispatches), n)
 	}
 
 	log := invlog.NewLog(filepath.Join(controlDir, domain.InvocationLogName))

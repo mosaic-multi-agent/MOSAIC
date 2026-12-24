@@ -19,7 +19,6 @@ const (
 	// Distinct values so a leak of any one of them into a heading is visible.
 	selectedModel   = "model-selected-a"
 	observedOther   = "model-observed-b"
-	stubSelection   = "model-stub-c"
 	verifiedLabel   = selectedModel
 	invalidDetailFn = "selected subject model %s, observed %s"
 )
@@ -31,7 +30,6 @@ func verifiedRun(testName string, number int) report.RunReport {
 		Verdict:               domain.VerdictPass,
 		Duration:              time.Second,
 		SubjectModel:          selectedModel,
-		StubModel:             stubSelection,
 		ObservedSubjectModels: []string{selectedModel},
 		ModelValidity:         domain.ModelVerified,
 	}
@@ -46,7 +44,6 @@ func invalidRun(testName string, validity domain.ModelValidity, observed ...stri
 		Reasons:               []domain.FailureReason{domain.ReasonModelUnverified},
 		Duration:              time.Second,
 		SubjectModel:          selectedModel,
-		StubModel:             stubSelection,
 		ObservedSubjectModels: observed,
 		ModelValidity:         validity,
 	}

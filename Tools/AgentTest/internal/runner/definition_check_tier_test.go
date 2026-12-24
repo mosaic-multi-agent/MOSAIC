@@ -19,9 +19,10 @@ const (
 	haikuModel  = "claude-haiku-5-5"
 )
 
-// sonnetHaiku is a selection with distinct subject and stub models.
-func sonnetHaiku() domain.ModelSelection {
-	return domain.ModelSelection{Subject: sonnetModel, Stub: haikuModel}
+// sonnetSubject is the selection of these tests. Their harness supplies
+// haikuModel as the stand-in model, so the two tiers differ.
+func sonnetSubject() domain.ModelSelection {
+	return domain.ModelSelection{Subject: sonnetModel}
 }
 
 // incidentCatalogFiles has the agent set of a status-routing-shaped
@@ -56,14 +57,14 @@ func deployKeys(h *harness, keys ...string) map[string]string {
 // incidentHarness wires the incident catalog and deploys all of its agents.
 func incidentHarness(t *testing.T) (*harness, map[string]string) {
 	t.Helper()
-	h := newHarness(t)
+	h := newTestStandInHarness(t, haikuModel)
 	h.useCatalog(newTestCatalog(t, incidentCatalogFiles()...))
 	paths := deployKeys(h, "orchestrator", "orchestrator-script", "researcher", "reviewer", "coder")
 	return h, paths
 }
 
 func tierRequest(testID string) runner.Request {
-	return catalogueRequestWithModels(testID, "", "", sonnetHaiku())
+	return catalogueRequestWithModels(testID, "", sonnetSubject())
 }
 
 func TestTierExpectation_StatusRoutingShapedDeploymentProceeds(t *testing.T) {

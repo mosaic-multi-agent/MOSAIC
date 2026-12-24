@@ -1,23 +1,26 @@
 package cli_test
 
-// model_flags_test.go covers the --subject-model and --stub-model flags added
-// to the command surface:
+// model_flags_test.go covers the --subject-model flag of the command surface,
+// and that no stub model flag exists:
 //
-//   Flags resolve: both flags reach preflight.Input.Overrides.SubjectModel and
-//   .StubModel, in both the space-separated and equals-separated forms, on both
-//   the run and validate commands.
+//   Flags resolve: the flag reaches preflight.Input.Overrides.SubjectModel, in
+//   both the space-separated and equals-separated forms, on both the run and
+//   validate commands.
 //
 //   Validation: a model value absent from the resolved harness's catalog is a
 //   usage error naming the rejected value and the harness; a model valid for a
 //   different harness is rejected on the same terms; an unsupplied or
 //   harness-less catalog rejects nothing.
 //
-//   Defaults: omitting both flags leaves both override values as the empty string
-//   and never blocks on input.
+//   Defaults: omitting the flag leaves the override empty and never blocks on
+//   input.
+//
+//   Stub model: --stub-model is an unknown flag and no help text mentions it.
 
 import (
 	"bytes"
 	"context"
+	"strings"
 	"testing"
 
 	commonharness "mosaic-common/harness"
@@ -46,7 +49,7 @@ func modelCatalogOptions(stdout, stderr *bytes.Buffer, pf cli.PreflightFunc, sr 
 }
 
 // ---------------------------------------------------------------------------
-// Flag resolution: T11.1
+// Flag resolution
 // ---------------------------------------------------------------------------
 
 // TestRunCommand_SubjectModelFlag_ResolvesIntoOverrides asserts that
@@ -79,35 +82,6 @@ func TestRunCommand_SubjectModelFlag_ResolvesIntoOverrides(t *testing.T) {
 	}
 }
 
-// TestRunCommand_StubModelFlag_ResolvesIntoOverrides asserts that --stub-model,
-// in both the space-separated and equals-separated forms, reaches
-// preflight.Input.Overrides.StubModel and is not rejected as a usage error.
-func TestRunCommand_StubModelFlag_ResolvesIntoOverrides(t *testing.T) {
-	forms := map[string][]string{
-		"space":  {"run", "suite.yaml", "--subject-model", "claude-sonnet-4-5", "--stub-model", "claude-opus-4-5"},
-		"equals": {"run", "suite.yaml", "--subject-model=claude-sonnet-4-5", "--stub-model=claude-opus-4-5"},
-	}
-
-	for name, args := range forms {
-		t.Run(name, func(t *testing.T) {
-			stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-			var captured preflight.Input
-			runner := &fakeSuiteRunner{result: passingResult("stub-model-resolution")}
-			opts := modelCatalogOptions(stdout, stderr, scriptedPreflight(preflight.Plan{}, cleanReport(), &captured), runner)
-
-			got := cli.Execute(context.Background(), args, opts)
-
-			if got == cli.ExitUsage {
-				t.Fatalf("%s form: --stub-model was rejected as a usage error (stderr=%s)", name, stderr.String())
-			}
-			if captured.Overrides.StubModel != "claude-opus-4-5" {
-				t.Errorf("%s form: preflight.Input.Overrides.StubModel = %q, want %q",
-					name, captured.Overrides.StubModel, "claude-opus-4-5")
-			}
-		})
-	}
-}
-
 // TestValidateCommand_SubjectModelFlag_IsRecognised asserts --subject-model is
 // accepted on the validate command. Both commands share one flag parser, so
 // both must accept the flag without a usage error.
@@ -123,22 +97,8 @@ func TestValidateCommand_SubjectModelFlag_IsRecognised(t *testing.T) {
 	}
 }
 
-// TestValidateCommand_StubModelFlag_IsRecognised asserts --stub-model is
-// accepted on the validate command.
-func TestValidateCommand_StubModelFlag_IsRecognised(t *testing.T) {
-	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	runner := &fakeSuiteRunner{}
-	opts := modelCatalogOptions(stdout, stderr, scriptedPreflight(preflight.Plan{}, cleanReport(), nil), runner)
-
-	got := cli.Execute(context.Background(), []string{"validate", "suite.yaml", "--subject-model", "claude-sonnet-4-5", "--stub-model", "claude-opus-4-5"}, opts)
-
-	if got == cli.ExitUsage {
-		t.Errorf("--stub-model on validate was rejected as unknown (stderr=%s)", stderr.String())
-	}
-}
-
 // ---------------------------------------------------------------------------
-// Catalog validation: T11.2
+// Catalog validation
 // ---------------------------------------------------------------------------
 
 // TestRunCommand_UnrecognisedSubjectModel_IsUsageError asserts that a
@@ -165,27 +125,6 @@ func TestRunCommand_UnrecognisedSubjectModel_IsUsageError(t *testing.T) {
 	}
 	if preflightCalled {
 		t.Error("pre-flight was invoked despite invalid --subject-model; model validation must happen before pre-flight")
-	}
-	errOut := stderr.String()
-	if !containsAll(errOut, "not-a-real-model", "claude-code") {
-		t.Errorf("error message does not name both the rejected value and the harness:\n%s", errOut)
-	}
-}
-
-// TestRunCommand_UnrecognisedStubModel_IsUsageError asserts that a --stub-model
-// value absent from the resolved harness's catalog is a usage error naming both
-// the rejected value and the harness.
-func TestRunCommand_UnrecognisedStubModel_IsUsageError(t *testing.T) {
-	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	runner := &fakeSuiteRunner{}
-	opts := modelCatalogOptions(stdout, stderr, scriptedPreflight(preflight.Plan{}, cleanReport(), nil), runner)
-
-	got := cli.Execute(context.Background(),
-		[]string{"run", "suite.yaml", "--subject-model", "claude-sonnet-4-5", "--stub-model", "not-a-real-model"},
-		opts)
-
-	if got != cli.ExitUsage {
-		t.Errorf("exit code = %d, want ExitUsage (%d) for --stub-model value absent from catalog", got, cli.ExitUsage)
 	}
 	errOut := stderr.String()
 	if !containsAll(errOut, "not-a-real-model", "claude-code") {
@@ -285,21 +224,6 @@ func TestRunCommand_SubjectModelEmptyEqualsValue_IsUsageError(t *testing.T) {
 	}
 }
 
-// TestRunCommand_StubModelEmptyEqualsValue_IsUsageError asserts that
-// --stub-model= (equals form with an empty value) is a usage error.
-func TestRunCommand_StubModelEmptyEqualsValue_IsUsageError(t *testing.T) {
-	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	runner := &fakeSuiteRunner{}
-	opts := modelCatalogOptions(stdout, stderr, scriptedPreflight(preflight.Plan{}, cleanReport(), nil), runner)
-
-	got := cli.Execute(context.Background(), []string{"run", "suite.yaml", "--stub-model="}, opts)
-
-	if got != cli.ExitUsage {
-		t.Errorf("exit code = %d, want ExitUsage (%d) for --stub-model= (empty value); stderr=%s",
-			got, cli.ExitUsage, stderr.String())
-	}
-}
-
 // TestRunCommand_SubjectModelMissingValue_IsUsageError asserts that
 // --subject-model supplied as the final argument with no following value is a
 // usage error, consistent with every other value-consuming flag.
@@ -316,28 +240,13 @@ func TestRunCommand_SubjectModelMissingValue_IsUsageError(t *testing.T) {
 	}
 }
 
-// TestRunCommand_StubModelMissingValue_IsUsageError asserts that --stub-model
-// supplied as the final argument with no following value is a usage error.
-func TestRunCommand_StubModelMissingValue_IsUsageError(t *testing.T) {
-	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	runner := &fakeSuiteRunner{}
-	opts := modelCatalogOptions(stdout, stderr, scriptedPreflight(preflight.Plan{}, cleanReport(), nil), runner)
-
-	got := cli.Execute(context.Background(), []string{"run", "suite.yaml", "--stub-model"}, opts)
-
-	if got != cli.ExitUsage {
-		t.Errorf("exit code = %d, want ExitUsage (%d) for --stub-model with no value; stderr=%s",
-			got, cli.ExitUsage, stderr.String())
-	}
-}
-
 // ---------------------------------------------------------------------------
-// Defaults: T11.3
+// Defaults
 // ---------------------------------------------------------------------------
 
 // TestRunCommand_OmittingModelFlags_LeavesOverridesEmpty asserts that when
-// neither --subject-model nor --stub-model is supplied, both override fields
-// are the empty string (the "not chosen" state) and the run proceeds normally.
+// --subject-model is not supplied, the override is the empty string (the "not
+// chosen" state) and the run proceeds normally.
 func TestRunCommand_OmittingModelFlags_LeavesOverridesEmpty(t *testing.T) {
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	var captured preflight.Input
@@ -351,9 +260,6 @@ func TestRunCommand_OmittingModelFlags_LeavesOverridesEmpty(t *testing.T) {
 	}
 	if captured.Overrides.SubjectModel != "" {
 		t.Errorf("SubjectModel = %q when --subject-model was not supplied; want empty string (not chosen)", captured.Overrides.SubjectModel)
-	}
-	if captured.Overrides.StubModel != "" {
-		t.Errorf("StubModel = %q when --stub-model was not supplied; want empty string (not chosen)", captured.Overrides.StubModel)
 	}
 }
 
@@ -379,18 +285,72 @@ func TestRunCommand_OmittingModelFlags_DoesNotBlockOnInput(t *testing.T) {
 // ---------------------------------------------------------------------------
 // Flag surface documentation
 // ---------------------------------------------------------------------------
-
-// TestFlags_IncludesModelFlags asserts the shared flag specification
-// (cli.Flags()) documents both --subject-model and --stub-model, so a user
-// running --help learns they exist.
-func TestFlags_IncludesModelFlags(t *testing.T) {
+// TestFlags_IncludesSubjectModelFlagOnly asserts the shared flag specification
+// (cli.Flags()) documents --subject-model and no stub model flag.
+func TestFlags_IncludesSubjectModelFlagOnly(t *testing.T) {
 	names := map[string]bool{}
 	for _, f := range cli.Flags() {
 		names[f.Name] = true
 	}
-	for _, want := range []string{"--subject-model", "--stub-model"} {
-		if !names[want] {
-			t.Errorf("cli.Flags() does not include %q", want)
-		}
+	if !names["--subject-model"] {
+		t.Error("cli.Flags() does not include --subject-model")
+	}
+	if names["--stub-model"] {
+		t.Error("cli.Flags() still includes --stub-model")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// The stub model flag does not exist
+// ---------------------------------------------------------------------------
+
+func TestStubModelFlag_IsAUsageError(t *testing.T) {
+	cases := map[string][]string{
+		"run, space form":      {"run", "suite.yaml", "--subject-model", "claude-sonnet-4-5", "--stub-model", "claude-opus-4-5"},
+		"run, equals form":     {"run", "suite.yaml", "--subject-model", "claude-sonnet-4-5", "--stub-model=claude-opus-4-5"},
+		"validate, space form": {"validate", "suite.yaml", "--subject-model", "claude-sonnet-4-5", "--stub-model", "claude-opus-4-5"},
+	}
+	for name, args := range cases {
+		t.Run(name, func(t *testing.T) {
+			stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
+			var preflightCalled bool
+			pf := func(in preflight.Input) (preflight.Plan, authoring.Report) {
+				preflightCalled = true
+				return preflight.Plan{}, authoring.Report{}
+			}
+			runner := &fakeSuiteRunner{result: passingResult("stub-model-flag")}
+			opts := modelCatalogOptions(stdout, stderr, pf, runner)
+
+			got := cli.Execute(context.Background(), args, opts)
+
+			if got != cli.ExitUsage {
+				t.Errorf("exit code = %d, want ExitUsage (%d); stderr=%s", got, cli.ExitUsage, stderr.String())
+			}
+			if !containsAll(stderr.String(), "stub-model") {
+				t.Errorf("error message does not name the rejected flag:\n%s", stderr.String())
+			}
+			if preflightCalled || runner.wasCalled() {
+				t.Error("pre-flight or suite runner was reached despite the unknown flag")
+			}
+		})
+	}
+}
+
+func TestHelp_DoesNotMentionStubModelFlag(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"run", "--help"}, {"validate", "--help"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
+			opts := baseOptions(stdout, stderr, scriptedPreflight(preflight.Plan{}, cleanReport(), nil), &fakeSuiteRunner{})
+
+			cli.Execute(context.Background(), args, opts)
+
+			output := stdout.String() + stderr.String()
+			if output == "" {
+				t.Fatal("help printed nothing")
+			}
+			if strings.Contains(output, "stub-model") {
+				t.Errorf("help still mentions the stub model flag:\n%s", output)
+			}
+		})
 	}
 }

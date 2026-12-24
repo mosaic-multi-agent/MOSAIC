@@ -23,6 +23,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"mosaic-agent-test/internal/authoring"
 )
 
 // harnessKeyPattern matches a YAML "harness:" mapping key at any indentation
@@ -52,6 +54,36 @@ func TestNoAuthoredTestDefinitionDeclaresHarnessKey(t *testing.T) {
 	if len(offenders) > 0 {
 		t.Errorf("%d authored test-definition file(s) still declare a removed harness: key:\n  %s",
 			len(offenders), strings.Join(offenders, "\n  "))
+	}
+}
+
+// TestShippedSuites_AllParse parses every suite shipped under tests/ and
+// examples/, so a schema change that rejects a key cannot leave one behind.
+func TestShippedSuites_AllParse(t *testing.T) {
+	root := moduleRoot(t)
+	for _, dir := range []string{"tests", "examples"} {
+		suites := 0
+		err := filepath.Walk(filepath.Join(root, dir), func(path string, info os.FileInfo, err error) error {
+			if err != nil || info.IsDir() || !strings.HasSuffix(path, ".suite.yaml") {
+				return err
+			}
+			suites++
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			_, report := authoring.ParseSuite(authoring.Source{Path: path, Data: data})
+			if report.HasErrors() {
+				t.Errorf("%s does not parse: %v", path, report.Diagnostics)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walking %q: %v", dir, err)
+		}
+		if suites == 0 {
+			t.Errorf("no suite found under %s/; the sweep is not checking anything", dir)
+		}
 	}
 }
 

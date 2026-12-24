@@ -1,0 +1,10 @@
+[
+  {
+    "type": "result",
+    "subtype": "success",
+    "is_error": false,
+    "num_turns": 1,
+    "terminal_reason": "hook_stopped",
+    "result": ""
+  }
+]

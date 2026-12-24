@@ -72,9 +72,9 @@ type recordingApplier struct {
 	log   *eventLog
 }
 
-func (a recordingApplier) Apply(subjectDir string, effects []domain.FileEffect, runID string) (domain.EffectLedger, error) {
+func (a recordingApplier) Apply(subjectDir string, effects []domain.FileEffect, values domain.PlaceholderValues) (domain.EffectLedger, error) {
 	a.log.add("effects.Apply")
-	return a.inner.Apply(subjectDir, effects, runID)
+	return a.inner.Apply(subjectDir, effects, values)
 }
 
 type recordingLog struct {
@@ -110,7 +110,7 @@ func TestRun_PreInvocation_OrdersEffectsAndLogAppendsAfterTheLockAndBeforeTheRep
 			SideEffects: []domain.FileEffect{{Path: "artifact.md", Content: "hello"}},
 		}},
 	}
-	h := newHarness(t, baseState(), registry, domain.HarnessCapabilities{SupportsDirectSubstitution: true}, nil)
+	h := newHarness(t, baseState(), registry)
 
 	events := &eventLog{}
 	cfg := h.Config

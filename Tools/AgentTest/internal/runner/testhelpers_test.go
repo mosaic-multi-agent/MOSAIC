@@ -121,6 +121,12 @@ type definitionModelResult struct {
 }
 
 var _ domain.HarnessAdapter = (*stubAdapter)(nil)
+
+// PluginStatus reports the plugin of the stub adapter as active.
+func (a *stubAdapter) PluginStatus(context.Context, domain.Sandbox) (domain.PluginStatus, error) {
+	return domain.PluginStatus{State: domain.PluginActive}, nil
+}
+
 var _ domain.DefinitionModelReader = (*stubAdapter)(nil)
 
 // DefinitionModel implements domain.DefinitionModelReader.

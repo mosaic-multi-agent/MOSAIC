@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "test_id": "multistep",
+  "on_unmatched": "halt",
+  "stubs": [
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Billing/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Billing planned"
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Billing/Plan.md",
+            "content": "Billing plan 1 by {agent_instance_id}\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Catalog/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Catalog planned"
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Catalog/Plan.md",
+            "content": "Catalog plan 1 by {agent_instance_id}\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Shipping/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Shipping planned"
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Shipping/Plan.md",
+            "content": "Shipping plan 1 by {agent_instance_id}\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd",
+        "invocation": 2,
+        "output_artifact": "Orchestration-{run_id}/Billing/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Billing reworked"
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Billing/Plan.md",
+            "content": "Billing plan 2 by {agent_instance_id}\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "plan-review",
+        "invocation": 1,
+        "input_artifact": "Orchestration-{run_id}/Billing/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "COMPLETED_NEEDS_ACTION",
+        "status_message": "Billing needs rework"
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Billing/PlanReview.md",
+            "content": "Billing review 1 by {agent_instance_id}\n"
+          }
+        ]
+      },
+      "release_when": {
+        "finished": {
+          "agent": "plan-review",
+          "input_artifact": "Orchestration-{run_id}/Catalog/Plan.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "plan-review",
+        "invocation": 1,
+        "input_artifact": "Orchestration-{run_id}/Catalog/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Catalog approved"
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Catalog/PlanReview.md",
+            "content": "Catalog review 1 by {agent_instance_id}\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "plan-review",
+        "invocation": 2,
+        "input_artifact": "Orchestration-{run_id}/Billing/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Billing approved"
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Billing/PlanReview.md",
+            "content": "Billing review 2 by {agent_instance_id}\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "contracts-designer",
+        "invocation": 1,
+        "input_artifact": "Orchestration-{run_id}/Catalog/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Catalog contracts written"
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Catalog/Contracts.md",
+            "content": "Catalog contracts by {agent_instance_id}\n"
+          }
+        ]
+      }
+    }
+  ]
+}

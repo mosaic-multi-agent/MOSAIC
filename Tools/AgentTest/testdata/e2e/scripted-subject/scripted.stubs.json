@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "test_id": "open",
+  "on_unmatched": "halt",
+  "stubs": [
+    {
+      "match": { "tool": "dispatch", "agent": "alpha", "invocation": 1 },
+      "response": {
+        "agent_instance_id": "alpha#1",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "alpha done",
+        "note": "Orchestration-{run_id}/out.md"
+      }
+    },
+    {
+      "match": { "tool": "dispatch", "agent": "beta", "invocation": 1 },
+      "response": { "agent_instance_id": "beta#1", "run_id": "{run_id}", "status_code": "SUCCESS", "status_message": "beta done" }
+    },
+    {
+      "match": { "tool": "dispatch", "agent": "gamma", "invocation": 1 },
+      "response": { "agent_instance_id": "gamma#1", "run_id": "{run_id}", "status_code": "SUCCESS", "status_message": "gamma done" }
+    }
+  ]
+}

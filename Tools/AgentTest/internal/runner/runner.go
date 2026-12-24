@@ -82,6 +82,10 @@ type Deps struct {
 	// which the launcher's sink factory interprets as a discard instruction.
 	// The composition root sets this from ResolveDiagnosticDestination.
 	SandboxDiagnostics bool
+
+	// PluginActivationLimit bounds how long a plugin may take to prove that it
+	// is active. Zero selects DefaultPluginActivationLimit.
+	PluginActivationLimit time.Duration
 }
 
 // Request is what one attempt of one test needs to run.
@@ -113,6 +117,7 @@ func Run(ctx context.Context, d Deps, req Request, eval domain.AttemptEvaluator)
 	// The subject always runs the selected subject model: the authored
 	// Subject.Model is legacy and never reaches provisioning or the launch.
 	req.Test.Definition.Subject.Model = req.Test.Models.Subject
+	req.Test.Models.StandIn = standInModel(d.Adapter)
 
 	var (
 		sb           domain.Sandbox
@@ -167,26 +172,20 @@ func Run(ctx context.Context, d Deps, req Request, eval domain.AttemptEvaluator)
 		plan.DiagnosticLog = sb.DiagnosticLogPath()
 	}
 
-	res, launchErr := superviseExecution(ctx, d, sb, plan, req.Settings)
+	res, pluginFaults, launchErr := superviseWithPlugin(ctx, d, req, sb, plan)
 
 	snap := TakeSnapshot(d, sb, res)
 	// Carry the subject version captured at render time into the snapshot, so
 	// BuildEvidence can place it in RunEvidence. TakeSnapshot has no access to
 	// the ledger, so the copy happens here where both are in scope.
 	snap.SubjectVersion = ledger.SubjectVersion
+	snap.Records = append(snap.Records, pluginFaults...)
+	res = recordUncollectedReplies(d, req, &snap)
+	res = recordHarnessFaults(d, req, sb, &snap)
 
-	// Resolve the runtime model pair: subject tier is taken directly from the
-	// runtime selection; stub tier falls back to the subject tier when absent,
-	// mirroring ModelSelection.TierModels. Only the runtime
-	// values are recorded — not the authored subject.Model / subject.StubModel
-	// fields, which are legacy scaffolding and inert in normal operation —
-	// so the evidence reflects the model the frontend chose, not a definition
-	// artifact that does not appear in the run-time tier-model map sent to Deploy.
+	// Only the runtime selection is recorded, so the evidence reflects the
+	// model the frontend chose.
 	snap.SubjectModel = req.Test.Models.Subject
-	snap.StubModel = req.Test.Models.Stub
-	if snap.StubModel == "" {
-		snap.StubModel = snap.SubjectModel
-	}
 	snap.HarnessID = d.Adapter.ID()
 	if vr, ok := d.Adapter.(domain.HarnessVersionReporter); ok {
 		snap.HarnessVersion = vr.HarnessVersion(ctx)
@@ -220,7 +219,6 @@ func Run(ctx context.Context, d Deps, req Request, eval domain.AttemptEvaluator)
 		result.SubjectResult = evidence.SubjectResult
 		result.SubjectVersion = evidence.SubjectVersion
 		result.SubjectModel = evidence.SubjectModel
-		result.StubModel = evidence.StubModel
 		result.ObservedSubjectModels = append([]string(nil), evidence.ObservedSubjectModels.Models...)
 		result.HarnessVersion = evidence.HarnessVersion
 	}
@@ -413,7 +411,7 @@ func setup(ctx context.Context, d Deps, req Request) (domain.Sandbox, SetupLedge
 
 	// 4. Write the active stub registry and the parallel-group document into
 	// the control directory.
-	if err := writeControlDocument(sb.ActiveRegistryPath(), req.Test.Registry); err != nil {
+	if err := writeControlDocument(sb.ActiveRegistryPath(), expandStubArtifacts(req.Test.Registry, req.Key.RunID)); err != nil {
 		return sb, ledger, fmt.Errorf("runner: writing active registry: %w", err)
 	}
 	ledger.ControlFiles = append(ledger.ControlFiles, domain.ActiveRegistryFileName)
@@ -543,19 +541,6 @@ func resolveSubjectPath(subjectDir, path string) (rel string, full string, err e
 		return "", "", fmt.Errorf("path %q escapes the subject directory", path)
 	}
 	return rel, full, nil
-}
-
-// writeControlDocument marshals v as indented JSON and writes it to path,
-// creating the destination directory if needed.
-func writeControlDocument(path string, v any) error {
-	data, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(path, data, 0o644)
 }
 
 // SetupLedger records exactly what setup created, so teardown removes
@@ -870,13 +855,9 @@ type Snapshot struct {
 	// re-deriving it. Empty when the source declared no version.
 	SubjectVersion string
 
-	// SubjectModel and StubModel are the resolved tier-model map values that
-	// were passed to the deployment port. They are populated in Run from
-	// the selection's tier derivation so BuildEvidence reads the same values the deployer
-	// received — not the raw ModelSelection fields, which do not include the
-	// stub-tier fallback to the subject model when no stub model was selected.
+	// SubjectModel is the selected subject model that was passed to the
+	// deployment port.
 	SubjectModel string
-	StubModel    string
 
 	// ObservedSubjectModels is the observed-model port's answer for this run,
 	// carried unchanged into RunEvidence.
@@ -889,6 +870,9 @@ type Snapshot struct {
 
 	// HarnessVersion is the adapter's reported harness version, or empty.
 	HarnessVersion string
+
+	// Residue is what run state still held when the run ended.
+	Residue domain.StateResidue
 }
 
 // TakeSnapshot captures everything the verdict engine will need, before
@@ -902,6 +886,7 @@ func TakeSnapshot(d Deps, s domain.Sandbox, res domain.SubjectResult) Snapshot {
 		LogsRoot:              logsRoot,
 		LogsProduced:          logRootHasFiles(logsRoot),
 		FallbackBucketPresent: fallbackBucketExists(filepath.Join(logsRoot, unknownRunBucket)),
+		Residue:               heldResidue(d, s),
 	}
 
 	records, report, err := invlog.NewLog(s.InvocationLogPath()).Read()
@@ -954,8 +939,9 @@ func fallbackBucketExists(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-// listSubjectFiles returns every file beneath subjectDir, relative to it,
-// sorted.
+// listSubjectFiles returns every file beneath subjectDir, relative to it and
+// slash-separated on every platform (the form test files author artifact
+// paths in), sorted.
 func listSubjectFiles(subjectDir string) []string {
 	var files []string
 	_ = filepath.WalkDir(subjectDir, func(path string, d fs.DirEntry, err error) error {
@@ -966,7 +952,7 @@ func listSubjectFiles(subjectDir string) []string {
 		if relErr != nil {
 			return nil
 		}
-		files = append(files, rel)
+		files = append(files, filepath.ToSlash(rel))
 		return nil
 	})
 	sort.Strings(files)
@@ -1006,53 +992,18 @@ func BuildEvidence(req Request, snap Snapshot, cost domain.CostReport, dur time.
 
 		SubjectVersion: snap.SubjectVersion,
 
-		// Record the resolved tier-model map values — the same values the
-		// deployment port received — so the report reflects what was actually
-		// deployed. When no stub model was selected, ModelSelection.TierModels falls back
-		// to the subject tier, so snap.StubModel matches what ran rather than
-		// reporting an empty string. The "" → "unknown" display mapping is the
-		// report layer's responsibility; the runner carries the resolved string.
+		// The same value the deployment port received, so the report reflects
+		// what was actually deployed. The "" -> "unknown" display mapping is
+		// the report layer's responsibility.
 		SubjectModel: snap.SubjectModel,
-		StubModel:    snap.StubModel,
 
 		ObservedSubjectModels: snap.ObservedSubjectModels,
 
 		HarnessID:      snap.HarnessID,
 		HarnessVersion: snap.HarnessVersion,
+
+		Residue: snap.Residue,
 	}
-}
-
-// collaboratorProtocolViolations checks every collaborator response recorded
-// in records — the text a stub or a rewrite-prompt echo actually produced —
-// against the Communication Protocol, tallied by class. Each response's
-// context comes from the invocation it answers, correlated by sequence
-// number, per the contract runner is the one component positioned to
-// resolve: it is the only package holding both sides of every message pair.
-func collaboratorProtocolViolations(records []domain.LogRecord) map[domain.ViolationClassKey]int {
-	invocations := make(map[int]domain.TaskMessage, len(records))
-	for _, rec := range records {
-		if rec.Kind == domain.RecordStart && rec.Message != nil {
-			invocations[rec.Seq] = *rec.Message
-		}
-	}
-
-	counts := map[domain.ViolationClassKey]int{}
-	for _, rec := range records {
-		if rec.Kind != domain.RecordEnd || rec.Echo == nil || rec.Echo.Observed == "" {
-			continue
-		}
-
-		ctx := protocolcheck.UnknownRequest
-		if inv, ok := invocations[rec.Seq]; ok {
-			ctx = protocolcheck.ResponseContextFor(inv)
-		}
-
-		result := protocolcheck.CheckResponse(rec.Echo.Observed, ctx)
-		for class, n := range result.CountByClass() {
-			counts[domain.ViolationClassKey(class)] += n
-		}
-	}
-	return counts
 }
 
 // subjectProtocolViolations checks the subject's own final protocol message

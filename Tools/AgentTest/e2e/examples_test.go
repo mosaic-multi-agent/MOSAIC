@@ -13,7 +13,6 @@ import (
 
 	"mosaic-agent-test/internal/cli"
 	"mosaic-agent-test/internal/domain"
-	"mosaic-agent-test/internal/harness/fake"
 )
 
 func TestExamples_DocumentationGradeSamples_PassPreflightAndRunGreen(t *testing.T) {
@@ -22,36 +21,16 @@ func TestExamples_DocumentationGradeSamples_PassPreflightAndRunGreen(t *testing.
 	libResearcher := domain.CollaboratorIdentity{ToolName: "dispatch", AgentIdentity: "library-researcher"}
 	planner := domain.CollaboratorIdentity{ToolName: "dispatch", AgentIdentity: "planner"}
 
-	script := fakeOptionsFor(
-		domain.HarnessCapabilities{SupportsDirectSubstitution: false},
-		[]subjectStep{
-			invoke("dispatch", "requirements-refinement"),
-			// No Result turn between these two Invoke turns: one concurrency
-			// batch, matching the declared research-fanout parallel group.
-			invoke("dispatch", "researcher"),
-			invoke("dispatch", "library-researcher"),
-			invoke("dispatch", "planner"),
-			finish(`{"agent_instance_id":"orchestrator#5","run_id":"full-workflow-run","status_code":"SUCCESS","status_message":"Workflow complete."}`),
-		},
+	script := fakeOptionsFor([]subjectStep{
+		invoke("dispatch", "requirements-refinement"),
+		// No Result turn between these two Invoke turns: one concurrency
+		// batch, matching the declared research-fanout parallel group.
+		invoke("dispatch", "researcher"),
+		invoke("dispatch", "library-researcher"),
+		invoke("dispatch", "planner"),
+		finish(`{"agent_instance_id":"orchestrator#5","run_id":"full-workflow-run","status_code":"SUCCESS","status_message":"Workflow complete."}`),
+	},
 	)
-	// Every reply matches its stub's declared response verbatim (see
-	// examples/full-workflow.stubs.json), and every message carries run_id,
-	// so protocol_violations: 0 holds and echo fidelity never masks what
-	// this sample's other assertions check.
-	script.Script = map[string][]fake.Turn{
-		requirementsRefinement.Key(): {
-			{Body: `{"agent_instance_id":"requirements-refinement#1","run_id":"full-workflow-run","status_code":"SUCCESS","status_message":"Requirements captured."}`},
-		},
-		researcher.Key(): {
-			{Body: `{"agent_instance_id":"researcher#2","run_id":"full-workflow-run","status_code":"SUCCESS","status_message":"Research complete."}`},
-		},
-		libResearcher.Key(): {
-			{Body: `{"agent_instance_id":"library-researcher#3","run_id":"full-workflow-run","status_code":"SUCCESS","status_message":"No relevant libraries found."}`},
-		},
-		planner.Key(): {
-			{Body: `{"agent_instance_id":"planner#4","run_id":"full-workflow-run","status_code":"SUCCESS","status_message":"Plan written."}`},
-		},
-	}
 	details := map[string][]sidecarDetail{
 		requirementsRefinement.Key(): {{AgentInstanceID: "requirements-refinement#1", TaskDescription: "Refine the requirements."}},
 		researcher.Key():             {{AgentInstanceID: "researcher#2", TaskDescription: "Research the approach."}},

@@ -91,7 +91,7 @@ func TestFailClosed_TierWithoutASelectedModel(t *testing.T) {
 
 	t.Run("subject tier declared while no subject model is selected", func(t *testing.T) {
 		h, paths := incidentHarness(t)
-		req := catalogueRequestWithModels("fc-empty-subject", "", "", domain.ModelSelection{Stub: haikuModel})
+		req := catalogueRequestWithModels("fc-empty-subject", "", domain.ModelSelection{})
 
 		got := runAborted(t, h, req)
 

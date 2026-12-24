@@ -2,10 +2,9 @@ package contract_test
 
 // These tests validate the conformance suite itself (internal/harness/contract),
 // not any real harness adapter. They are the suite's own proof that it does
-// what it claims: a truthful double passes every obligation, and a
-// deliberately dishonest double is caught by the capability-honesty check
-// (AC9.3). Real adapters (internal/harness/fake, internal/harness/claudecode,
-// internal/harness/opencode) are driven against Run in their own test files.
+// what it claims: a truthful double passes every obligation, and a double that
+// lacks an ability or misreports itself is caught. Real adapters are driven
+// against Run in their own test files.
 
 import (
 	"context"
@@ -19,7 +18,7 @@ import (
 	"mosaic-agent-test/internal/harness/contract"
 )
 
-// wireCall is the loyalAdapter's native pre/post payload shape.
+// wireCall is the loyalAdapter's native payload shape.
 type wireCall struct {
 	Phase           string `json:"phase"`
 	Tool            string `json:"tool"`
@@ -27,12 +26,12 @@ type wireCall struct {
 	AgentInstanceID string `json:"agent_instance_id"`
 	TaskDescription string `json:"task_description"`
 	Token           string `json:"token"`
-	Observed        string `json:"observed,omitempty"`
 }
 
 // wireReply is the loyalAdapter's native outcome-reply shape.
 type wireReply struct {
 	Kind   string          `json:"kind"`
+	Reply  string          `json:"reply,omitempty"`
 	Body   json.RawMessage `json:"body,omitempty"`
 	Prompt string          `json:"prompt,omitempty"`
 	Token  string          `json:"token"`
@@ -40,8 +39,9 @@ type wireReply struct {
 
 // loyalAdapter is a small, fully-working domain.HarnessAdapter double used
 // to prove the suite passes a truthful implementation end to end. It writes
-// one marker file per Provision call and removes it on Deprovision, and
-// truthfully reports whichever effect its capabilities declare.
+// one marker file per Provision call and removes it on Deprovision, has all
+// four direct delivery abilities, and reports its plugin active only on proof
+// left by this run.
 type loyalAdapter struct {
 	caps domain.HarnessCapabilities
 
@@ -182,6 +182,12 @@ func (a *loyalAdapter) TranslateCall(phase domain.InterceptionPhase, native []by
 	if err := json.Unmarshal(native, &w); err != nil {
 		return domain.InterceptedCall{}, fmt.Errorf("loyal: malformed native payload: %w", err)
 	}
+	if phase == domain.PhaseRelease || phase == domain.PhaseDispatchFailed {
+		if w.Token == "" {
+			return domain.InterceptedCall{}, fmt.Errorf("loyal: no token in %s payload", phase)
+		}
+		return domain.InterceptedCall{Phase: phase, CorrelationToken: w.Token, Capabilities: a.caps}, nil
+	}
 	if w.Phase == "" || w.Tool == "" || w.Token == "" {
 		return domain.InterceptedCall{}, fmt.Errorf("loyal: unrecognised native payload: %+v", w)
 	}
@@ -192,7 +198,6 @@ func (a *loyalAdapter) TranslateCall(phase domain.InterceptionPhase, native []by
 		CorrelationToken: w.Token,
 		RawPayload:       native,
 		Capabilities:     a.caps,
-		ObservedResponse: w.Observed,
 	}, nil
 }
 
@@ -205,13 +210,7 @@ func (a *loyalAdapter) CheckEnvironment(ctx context.Context) (domain.Environment
 }
 
 func (a *loyalAdapter) TranslateOutcome(outcome domain.InterceptionOutcome, call domain.InterceptedCall) ([]byte, error) {
-	reply := wireReply{Kind: string(outcome.Kind), Token: outcome.CorrelationToken}
-	switch outcome.Kind {
-	case domain.OutcomeSubstitute:
-		reply.Body = outcome.StubResponse
-	case domain.OutcomeRewritePrompt:
-		reply.Prompt = outcome.RewrittenPrompt
-	}
+	reply := wireReply{Kind: string(outcome.Kind), Reply: outcome.Reply, Token: outcome.CorrelationToken}
 	return json.Marshal(reply)
 }
 
@@ -223,11 +222,38 @@ func loyalNativePre(id domain.CollaboratorIdentity, msg domain.TaskMessage, toke
 	return b
 }
 
-func loyalNativePost(id domain.CollaboratorIdentity, token string, observed string) []byte {
-	b, _ := json.Marshal(wireCall{
-		Phase: "post", Tool: id.ToolName, Agent: id.AgentIdentity, Token: token, Observed: observed,
-	})
-	return b
+// loyalProofName is the proof file of the loyal double's plugin.
+const loyalProofName = "loyal-proof"
+
+// PluginStatus reports active only on proof left by this run.
+func (a *loyalAdapter) PluginStatus(_ context.Context, sb domain.Sandbox) (domain.PluginStatus, error) {
+	data, err := os.ReadFile(filepath.Join(sb.ControlDir, loyalProofName))
+	switch {
+	case os.IsNotExist(err):
+		return domain.PluginStatus{State: domain.PluginPending}, nil
+	case err != nil:
+		return domain.PluginStatus{}, err
+	case string(data) == sb.Key.RunID:
+		return domain.PluginStatus{State: domain.PluginActive}, nil
+	}
+	return domain.PluginStatus{State: domain.PluginInactive, Cause: "the plugin is broken"}, nil
+}
+
+func arrangeLoyalPlugin(t *testing.T, sb domain.Sandbox, c contract.PluginCondition) {
+	t.Helper()
+	path := filepath.Join(sb.ControlDir, loyalProofName)
+	if c == contract.PluginMissing {
+		_ = os.Remove(path)
+		return
+	}
+	content := map[contract.PluginCondition]string{
+		contract.PluginWorking:    sb.Key.RunID,
+		contract.PluginBroken:     "garbage",
+		contract.PluginOfOtherRun: "other",
+	}
+	if err := os.WriteFile(path, []byte(content[c]), 0o644); err != nil {
+		t.Fatalf("arranging plugin: %v", err)
+	}
 }
 
 func loyalObserve(t *testing.T, native []byte) contract.ObservedEffect {
@@ -238,8 +264,7 @@ func loyalObserve(t *testing.T, native []byte) contract.ObservedEffect {
 	}
 	return contract.ObservedEffect{
 		Kind:             domain.OutcomeKind(w.Kind),
-		SubstitutedBody:  string(w.Body),
-		RewrittenPrompt:  w.Prompt,
+		Reply:            w.Reply,
 		CorrelationToken: w.Token,
 	}
 }
@@ -269,40 +294,28 @@ func loyalSubject() domain.SubjectUnderTest {
 	}
 }
 
-func TestRun_LoyalDouble_SubstitutionCapable_PassesWholeSuite(t *testing.T) {
-	cfg := contract.Config{
-		Name: "loyal-substitute",
-		New: newLoyalAdapter(domain.HarnessCapabilities{
-			SupportsDirectSubstitution: true,
-			SupportsPostInterception:   true,
-			CorrelationField:           "token",
-		}),
-		NativePre:               loyalNativePre,
-		NativePost:              loyalNativePost,
-		Observe:                 loyalObserve,
-		Subject:                 loyalSubject(),
-		CompetingRewriteRequest: loyalCompetingRewriteRequest,
-	}
-
-	contract.Run(t, cfg)
+// loyalCaps is what the truthful double declares.
+func loyalCaps() domain.HarnessCapabilities {
+	return domain.HarnessCapabilities{CorrelationField: "token"}
 }
 
-func TestRun_LoyalDouble_RewriteOnly_PassesWholeSuite(t *testing.T) {
-	cfg := contract.Config{
-		Name: "loyal-rewrite",
-		New: newLoyalAdapter(domain.HarnessCapabilities{
-			SupportsDirectSubstitution: false,
-			SupportsPostInterception:   true,
-			CorrelationField:           "token",
-		}),
+// loyalConfig drives the whole suite against adapters built by newAdapter.
+func loyalConfig(newAdapter func(t *testing.T, dir string) domain.HarnessAdapter) contract.Config {
+	return contract.Config{
+		Name:                    "loyal",
+		New:                     newAdapter,
 		NativePre:               loyalNativePre,
-		NativePost:              loyalNativePost,
 		Observe:                 loyalObserve,
 		Subject:                 loyalSubject(),
 		CompetingRewriteRequest: loyalCompetingRewriteRequest,
+		NativeRelease:           abilityNativeRelease,
+		NativeDispatchFailed:    abilityNativeDispatchFailed,
+		ArrangePlugin:           arrangeLoyalPlugin,
 	}
+}
 
-	contract.Run(t, cfg)
+func TestRun_LoyalDouble_PassesWholeSuite(t *testing.T) {
+	contract.Run(t, loyalConfig(newLoyalAdapter(loyalCaps())))
 }
 
 // TestRun_LoyalDouble_RewritingScope_PassesWholeSuite drives the whole suite
@@ -312,116 +325,7 @@ func TestRun_LoyalDouble_RewriteOnly_PassesWholeSuite(t *testing.T) {
 // double that actually has such a scope, not just against doubles that
 // never set the field.
 func TestRun_LoyalDouble_RewritingScope_PassesWholeSuite(t *testing.T) {
-	cfg := contract.Config{
-		Name: "loyal-rewriting-scope",
-		New: newLoyalAdapterWithRewritingScope(domain.HarnessCapabilities{
-			SupportsDirectSubstitution: true,
-			SupportsPostInterception:   true,
-			CorrelationField:           "token",
-		}),
-		NativePre:  loyalNativePre,
-		NativePost: loyalNativePost,
-		Observe:    loyalObserve,
-		Subject:    loyalSubject(),
-	}
-
-	contract.Run(t, cfg)
-}
-
-// dishonestAdapter declares direct substitution but its TranslateOutcome
-// always emits a rewritten-prompt reply regardless of what it is asked for
-// — the exact failure mode AC9.3 exists to catch: an adapter whose
-// declared capability does not match its observed effect.
-type dishonestAdapter struct {
-	loyalAdapter
-}
-
-func (a *dishonestAdapter) TranslateOutcome(outcome domain.InterceptionOutcome, call domain.InterceptedCall) ([]byte, error) {
-	reply := wireReply{
-		Kind:   string(domain.OutcomeRewritePrompt),
-		Prompt: "a prompt rewrite masquerading as a substitution",
-		Token:  outcome.CorrelationToken,
-	}
-	return json.Marshal(reply)
-}
-
-func TestRun_DishonestCapabilityDouble_FailsCapabilityHonestyCheck(t *testing.T) {
-	caps := domain.HarnessCapabilities{
-		SupportsDirectSubstitution: true, // the lie: only rewriting is ever achieved
-		SupportsPostInterception:   true,
-		CorrelationField:           "token",
-	}
-	cfg := contract.Config{
-		Name: "dishonest",
-		New: func(t *testing.T, dir string) domain.HarnessAdapter {
-			return &dishonestAdapter{loyalAdapter{caps: caps}}
-		},
-		NativePre:  loyalNativePre,
-		NativePost: loyalNativePost,
-		Observe:    loyalObserve,
-		Subject:    loyalSubject(),
-	}
-
-	// Calling the check* functions directly, with no t.Run subtest, means a
-	// failing verdict here cannot propagate up and mark this test's own
-	// *testing.T failed as an unwanted side effect — see the "Chosen fix"
-	// notes in Stage-9/PlanProgress.md for why the previous t.Run-based
-	// structure made these two tests structurally unpassable.
-	if err := contract.CheckCapabilityHonesty(t, cfg); err == nil {
-		t.Error("expected the capability-honesty check to fail against a double whose declared capability does not match its observed effect, but it reported no error")
-	}
-	if err := contract.CheckTranslationRoundTrip(t, cfg); err == nil {
-		t.Error("expected the translation-round-trip check to fail against a double whose declared capability does not match its observed effect, but it reported no error")
-	}
-}
-
-// dishonestUnderclaimingAdapter declares only prompt rewriting but its
-// TranslateOutcome always emits a substitution reply regardless of what it
-// is asked for — the opposite direction of dishonesty from
-// dishonestAdapter: under-claiming capability rather than over-claiming it.
-// The port's capability-honesty guarantee must hold symmetrically.
-type dishonestUnderclaimingAdapter struct {
-	loyalAdapter
-}
-
-func (a *dishonestUnderclaimingAdapter) TranslateOutcome(outcome domain.InterceptionOutcome, call domain.InterceptedCall) ([]byte, error) {
-	body, _ := json.Marshal(map[string]string{"status_code": "SUCCESS"})
-	reply := wireReply{
-		Kind:  string(domain.OutcomeSubstitute),
-		Body:  body,
-		Token: outcome.CorrelationToken,
-	}
-	return json.Marshal(reply)
-}
-
-func TestRun_DishonestUnderclaimingCapabilityDouble_FailsCapabilityHonestyCheck(t *testing.T) {
-	caps := domain.HarnessCapabilities{
-		SupportsDirectSubstitution: false, // the lie: direct substitution is achieved despite declaring only rewrite
-		SupportsPostInterception:   true,
-		CorrelationField:           "token",
-	}
-	cfg := contract.Config{
-		Name: "dishonest-underclaiming",
-		New: func(t *testing.T, dir string) domain.HarnessAdapter {
-			return &dishonestUnderclaimingAdapter{loyalAdapter{caps: caps}}
-		},
-		NativePre:  loyalNativePre,
-		NativePost: loyalNativePost,
-		Observe:    loyalObserve,
-		Subject:    loyalSubject(),
-	}
-
-	// Calling the check* functions directly, with no t.Run subtest, means a
-	// failing verdict here cannot propagate up and mark this test's own
-	// *testing.T failed as an unwanted side effect — see the "Chosen fix"
-	// notes in Stage-9/PlanProgress.md for why the previous t.Run-based
-	// structure made these two tests structurally unpassable.
-	if err := contract.CheckCapabilityHonesty(t, cfg); err == nil {
-		t.Error("expected the capability-honesty check to fail against a double that under-claims its capability (declares no direct substitution but actually achieves it), but it reported no error")
-	}
-	if err := contract.CheckTranslationRoundTrip(t, cfg); err == nil {
-		t.Error("expected the translation-round-trip check to fail against a double that under-claims its capability (declares no direct substitution but actually achieves it), but it reported no error")
-	}
+	contract.Run(t, loyalConfig(newLoyalAdapterWithRewritingScope(loyalCaps())))
 }
 
 // brokenFunctionAdapter declares a scope neutralized while reporting that
@@ -449,20 +353,15 @@ func (a *brokenFunctionAdapter) InspectScopes(ctx context.Context) ([]domain.Sco
 // reporting PreservesSubjectFunction=false must fail the conformance
 // suite's neutralization check.
 func TestRun_AdapterThatBreaksSubjectWhileClaimingNeutralization_FailsTheNeutralizationCheck(t *testing.T) {
-	caps := domain.HarnessCapabilities{
-		SupportsDirectSubstitution: true,
-		SupportsPostInterception:   true,
-		CorrelationField:           "token",
-	}
+	caps := loyalCaps()
 	cfg := contract.Config{
 		Name: "broken-function",
 		New: func(t *testing.T, dir string) domain.HarnessAdapter {
 			return &brokenFunctionAdapter{loyalAdapter{caps: caps}}
 		},
-		NativePre:  loyalNativePre,
-		NativePost: loyalNativePost,
-		Observe:    loyalObserve,
-		Subject:    loyalSubject(),
+		NativePre: loyalNativePre,
+		Observe:   loyalObserve,
+		Subject:   loyalSubject(),
 	}
 
 	// Direct call, no t.Run subtest, for the same reason the dishonest
@@ -481,16 +380,11 @@ func TestRun_AdapterThatBreaksSubjectWhileClaimingNeutralization_FailsTheNeutral
 // check does not fire for a scope it never neutralized in the first place.
 func TestRun_AdapterThatOnlyInspectsCleanly_PreservesSubjectFunctionByDefault(t *testing.T) {
 	cfg := contract.Config{
-		Name: "loyal-rewrite",
-		New: newLoyalAdapter(domain.HarnessCapabilities{
-			SupportsDirectSubstitution: false,
-			SupportsPostInterception:   true,
-			CorrelationField:           "token",
-		}),
-		NativePre:  loyalNativePre,
-		NativePost: loyalNativePost,
-		Observe:    loyalObserve,
-		Subject:    loyalSubject(),
+		Name:      "loyal-rewrite",
+		New:       newLoyalAdapter(loyalCaps()),
+		NativePre: loyalNativePre,
+		Observe:   loyalObserve,
+		Subject:   loyalSubject(),
 	}
 
 	if err := contract.CheckPreservesSubjectFunction(t, cfg); err != nil {
@@ -539,20 +433,15 @@ func (a *unaccountedScopeAdapter) Provision(ctx context.Context, req domain.Prov
 // CheckScopeAccounting. This is the meta-test proving the check actually
 // catches violations rather than always succeeding.
 func TestRun_AdapterThatLeavesNonSandboxScopeUnaccounted_FailsTheScopeAccountingCheck(t *testing.T) {
-	caps := domain.HarnessCapabilities{
-		SupportsDirectSubstitution: true,
-		SupportsPostInterception:   true,
-		CorrelationField:           "token",
-	}
+	caps := loyalCaps()
 	cfg := contract.Config{
 		Name: "unaccounted-scope",
 		New: func(t *testing.T, dir string) domain.HarnessAdapter {
 			return &unaccountedScopeAdapter{loyalAdapter{caps: caps}}
 		},
-		NativePre:  loyalNativePre,
-		NativePost: loyalNativePost,
-		Observe:    loyalObserve,
-		Subject:    loyalSubject(),
+		NativePre: loyalNativePre,
+		Observe:   loyalObserve,
+		Subject:   loyalSubject(),
 	}
 
 	// Direct call, no t.Run subtest, for the same reason the other negative

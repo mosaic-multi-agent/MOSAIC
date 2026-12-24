@@ -33,7 +33,7 @@ func degradedStartRecord(seq, ordinal int, id domain.CollaboratorIdentity, at ti
 		Ordinal:   ordinal,
 		Identity:  id,
 		Timestamp: at,
-		Outcome:   domain.OutcomeRewritePrompt,
+		Outcome:   domain.OutcomeAccept,
 		Message:   &msg,
 	}
 }

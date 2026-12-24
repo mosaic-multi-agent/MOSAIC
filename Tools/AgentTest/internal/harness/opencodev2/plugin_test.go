@@ -3,9 +3,8 @@ package opencodev2_test
 // Tests for the generated interceptor plugin. The plugin runs inside the V2
 // server and cannot be executed here, so its shape and wiring are checked on
 // the generated file Provision writes: the V2 plugin form (a default export
-// {id, setup} registering tool hooks; a V1-form plugin is dropped by V2), the
-// dispatch tool it filters on, what it forwards, and the way it rejects or
-// rewrites a call.
+// {id, setup}; a V1-form plugin is dropped by V2), what it imports and that it
+// is deterministic. Its behaviour is tested by running it (plugin_*_test.go).
 
 import (
 	"os"
@@ -80,18 +79,7 @@ func TestGeneratedPlugin_HasNoV1HookMapKeys(t *testing.T) {
 	}
 }
 
-func TestGeneratedPlugin_RegistersBothToolHooksThroughTheHostContext(t *testing.T) {
-	content, _, _ := generatedInterceptor(t)
-
-	for _, hook := range []string{"execute.before", "execute.after"} {
-		re := regexp.MustCompile(`tool\.hook\(\s*["']` + regexp.QuoteMeta(hook) + `["']`)
-		if !re.MatchString(content) {
-			t.Errorf("plugin does not register ctx.tool.hook(%q); content=\n%s", hook, content)
-		}
-	}
-}
-
-func TestGeneratedPlugin_ImportsOnlyNodeChildProcess(t *testing.T) {
+func TestGeneratedPlugin_ImportsOnlyNodeBuiltins(t *testing.T) {
 	content, _, _ := generatedInterceptor(t)
 
 	specifier := regexp.MustCompile(`(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)["']([^"']+)["']`)
@@ -100,8 +88,8 @@ func TestGeneratedPlugin_ImportsOnlyNodeChildProcess(t *testing.T) {
 		t.Fatalf("plugin imports nothing; it must start the interceptor through node:child_process; content=\n%s", content)
 	}
 	for _, m := range matches {
-		if m[1] != "node:child_process" {
-			t.Errorf("plugin imports %q, want only node:child_process", m[1])
+		if !strings.HasPrefix(m[1], "node:") {
+			t.Errorf("plugin imports %q, want only Node built-ins: the sandbox installs no packages", m[1])
 		}
 	}
 }

@@ -11,8 +11,7 @@ package claudecode_test
 // a handleable error, never a panic.
 //
 // Outbound: every domain.InterceptionOutcome kind maps to a defined native
-// reply, except OutcomeSubstitute, which this adapter's capabilities make
-// unreachable and which must fail loudly rather than emit a wrong reply.
+// reply.
 
 import (
 	"encoding/json"
@@ -71,24 +70,6 @@ func TestTranslateCall_PreSubagentDispatch_ProducesCompositeIdentity(t *testing.
 	}
 }
 
-// TestTranslateCall_Post_NormalizesNativeToolNameToDispatch is the same
-// normalization obligation on the post-invocation translation path: a native
-// payload reporting the harness's own dispatch-tool name must still yield
-// the normalized neutral identity.
-func TestTranslateCall_Post_NormalizesNativeToolNameToDispatch(t *testing.T) {
-	a := newTestAdapter()
-
-	call, err := a.TranslateCall(domain.PhasePost, payloadFixture(t, "post_valid.json"))
-	if err != nil {
-		t.Fatalf("TranslateCall: %v", err)
-	}
-
-	want := domain.CollaboratorIdentity{ToolName: domain.DispatchToolName, AgentIdentity: "Worker"}
-	if call.Identity != want {
-		t.Errorf("TranslateCall(post): Identity = %+v, want %+v (the normalized identity, not the harness's native tool name)", call.Identity, want)
-	}
-}
-
 // TestTranslateCall_Pre_UnrecognisedNativeDispatchToolName_IsHandleableError
 // pins the failure mode named in ContractsDesign.md's normalization
 // contract: an unrecognised native dispatch-tool name must be returned as a
@@ -100,17 +81,6 @@ func TestTranslateCall_Pre_UnrecognisedNativeDispatchToolName_IsHandleableError(
 	call, err := a.TranslateCall(domain.PhasePre, payloadFixture(t, "pre_unknown_dispatch_tool.json"))
 	if err == nil {
 		t.Errorf("TranslateCall: expected an error for an unrecognised native dispatch-tool name, got call=%+v", call)
-	}
-}
-
-// TestTranslateCall_Post_UnrecognisedNativeDispatchToolName_IsHandleableError
-// is the same obligation on the post-invocation path.
-func TestTranslateCall_Post_UnrecognisedNativeDispatchToolName_IsHandleableError(t *testing.T) {
-	a := newTestAdapter()
-
-	call, err := a.TranslateCall(domain.PhasePost, payloadFixture(t, "post_unknown_dispatch_tool.json"))
-	if err == nil {
-		t.Errorf("TranslateCall(post): expected an error for an unrecognised native dispatch-tool name, got call=%+v", call)
 	}
 }
 
@@ -208,35 +178,12 @@ func TestTranslateCall_CarriesCapabilityFlags(t *testing.T) {
 	}
 }
 
-func TestTranslateCall_Post_CapturesObservedResponse(t *testing.T) {
-	a := newTestAdapter()
-
-	call, err := a.TranslateCall(domain.PhasePost, payloadFixture(t, "post_valid.json"))
-	if err != nil {
-		t.Fatalf("TranslateCall: %v", err)
-	}
-
-	if call.Phase != domain.PhasePost {
-		t.Errorf("TranslateCall: Phase = %q, want %q", call.Phase, domain.PhasePost)
-	}
-	if call.ObservedResponse == "" {
-		t.Errorf("TranslateCall: ObservedResponse is empty; the post-invocation payload's tool_response must be captured")
-	}
-}
-
 func TestTranslateCall_UnrecognisedEvent_IsHandleableError(t *testing.T) {
 	a := newTestAdapter()
 
-	for _, phase := range []domain.InterceptionPhase{domain.PhasePre, domain.PhasePost} {
-		name := "pre_unrecognised_event.json"
-		if phase == domain.PhasePost {
-			name = "post_unrecognised_event.json"
-		}
-
-		call, err := a.TranslateCall(phase, payloadFixture(t, name))
-		if err == nil {
-			t.Errorf("TranslateCall(%s, unrecognised event): expected an error, got call=%+v", phase, call)
-		}
+	call, err := a.TranslateCall(domain.PhasePre, payloadFixture(t, "pre_unrecognised_event.json"))
+	if err == nil {
+		t.Errorf("TranslateCall(unrecognised event): expected an error, got call=%+v", call)
 	}
 }
 
@@ -252,7 +199,7 @@ func TestTranslateCall_MissingIdentityFields_IsHandleableError(t *testing.T) {
 func TestTranslateCall_MalformedPayload_IsHandleableErrorNeverPanic(t *testing.T) {
 	a := newTestAdapter()
 
-	for _, phase := range []domain.InterceptionPhase{domain.PhasePre, domain.PhasePost} {
+	for _, phase := range []domain.InterceptionPhase{domain.PhasePre, domain.PhaseRelease, domain.PhaseDispatchFailed} {
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
@@ -303,33 +250,6 @@ func decodeHookReply(t *testing.T, native []byte) claudecode.HookReply {
 	return reply
 }
 
-func TestTranslateOutcome_RewritePrompt_AllowsWithUpdatedInput(t *testing.T) {
-	a := newTestAdapter()
-	call := preCall(t, a)
-
-	outcome := domain.InterceptionOutcome{
-		Kind:             domain.OutcomeRewritePrompt,
-		RewrittenPrompt:  "please respond with the scripted stub content",
-		CorrelationToken: "c-some-opaque-token",
-	}
-
-	native, err := a.TranslateOutcome(outcome, call)
-	if err != nil {
-		t.Fatalf("TranslateOutcome: %v", err)
-	}
-
-	reply := decodeHookReply(t, native)
-	if reply.HookSpecificOutput == nil {
-		t.Fatalf("TranslateOutcome(RewritePrompt): no hookSpecificOutput in reply %q", native)
-	}
-	if reply.HookSpecificOutput.PermissionDecision != "allow" {
-		t.Errorf("TranslateOutcome(RewritePrompt): PermissionDecision = %q, want %q", reply.HookSpecificOutput.PermissionDecision, "allow")
-	}
-	if len(reply.HookSpecificOutput.UpdatedInput) == 0 {
-		t.Errorf("TranslateOutcome(RewritePrompt): UpdatedInput is empty; the rewritten call input must replace the tool's arguments")
-	}
-}
-
 func TestTranslateOutcome_Halt_DeniesWithReason(t *testing.T) {
 	a := newTestAdapter()
 	call := preCall(t, a)
@@ -371,43 +291,6 @@ func TestTranslateOutcome_Passthrough_ChangesNothing(t *testing.T) {
 	reply := decodeHookReply(t, native)
 	if reply.HookSpecificOutput != nil {
 		t.Errorf("TranslateOutcome(Passthrough): hookSpecificOutput = %+v, want none — passthrough must change nothing", reply.HookSpecificOutput)
-	}
-}
-
-func TestTranslateOutcome_Substitute_IsUnreachableAndFailsLoudly(t *testing.T) {
-	a := newTestAdapter()
-	call := preCall(t, a)
-
-	outcome := domain.InterceptionOutcome{
-		Kind:         domain.OutcomeSubstitute,
-		StubResponse: json.RawMessage(`{"status_code":"SUCCESS"}`),
-	}
-
-	if _, err := a.TranslateOutcome(outcome, call); err == nil {
-		t.Errorf("TranslateOutcome(Substitute): expected an error — this adapter cannot achieve direct substitution and must not emit a plausible-looking wrong reply")
-	}
-}
-
-func TestTranslateOutcome_Post_AlwaysPassesThroughNeverDenies(t *testing.T) {
-	a := newTestAdapter()
-
-	postCall, err := a.TranslateCall(domain.PhasePost, payloadFixture(t, "post_valid.json"))
-	if err != nil {
-		t.Fatalf("TranslateCall(post): %v", err)
-	}
-
-	// Even an outcome that would deny at the pre-invocation point must never
-	// deny once the real call has already executed.
-	outcome := domain.InterceptionOutcome{Kind: domain.OutcomeHalt, HaltReason: domain.HaltUnmatched, Message: "would have halted"}
-
-	native, err := a.TranslateOutcome(outcome, postCall)
-	if err != nil {
-		t.Fatalf("TranslateOutcome(post): %v", err)
-	}
-
-	reply := decodeHookReply(t, native)
-	if reply.HookSpecificOutput != nil && reply.HookSpecificOutput.PermissionDecision == "deny" {
-		t.Errorf("TranslateOutcome(post): reply denied (%+v); the post-invocation reply must never deny, the real call already ran", reply.HookSpecificOutput)
 	}
 }
 

@@ -4,7 +4,8 @@ package runner_test
 // path. After the deploy step and before the harness starts, every definition
 // the deployment port reported is read back through the adapter and its model
 // field is compared with the model selected for the tier its test catalog
-// file declares (the stub selection defaults to the subject selection). A missing, empty or
+// file declares (the stub tier
+// carries the stand-in model, or else the subject selection). A missing, empty or
 // different value aborts the run before spawn, through the setup-failure path.
 
 import (
@@ -20,7 +21,7 @@ import (
 
 const (
 	selectedSubjectModel = "selected-subject-model"
-	selectedStubModel    = "selected-stub-model"
+	standInModel         = "stand-in-model"
 )
 
 // twoAgentDeploy makes the deploy double report the subject ("orchestrator")
@@ -39,12 +40,11 @@ func twoAgentDeploy(h *harness) (subjectPath, stubPath *string) {
 	return subjectPath, stubPath
 }
 
-// definitionCheckRequest is a catalogue-path request with distinct subject and
-// stub selections.
+// definitionCheckRequest is a catalogue-path request with a subject selection.
+// Tests wanting a distinct stub tier use a harness supplying standInModel.
 func definitionCheckRequest(testID string) runner.Request {
-	return catalogueRequestWithModels(testID, "", "", domain.ModelSelection{
+	return catalogueRequestWithModels(testID, "", domain.ModelSelection{
 		Subject: selectedSubjectModel,
-		Stub:    selectedStubModel,
 	})
 }
 
@@ -93,7 +93,7 @@ func runProceeds(t *testing.T, h *harness, req runner.Request) {
 }
 
 func TestDefinitionCheck_CorrectDefinitionsLetTheRunProceed(t *testing.T) {
-	h := newHarness(t)
+	h := newTestStandInHarness(t, standInModel)
 	twoAgentDeploy(h)
 
 	runProceeds(t, h, definitionCheckRequest("check-correct"))
@@ -111,11 +111,11 @@ func TestDefinitionCheck_SubjectDefinitionWithoutItsSelectedModelAbortsBeforeSpa
 		{"model changed", domain.DefinitionModelField{Present: true, Value: "other-model"}, runner.DefinitionModelMismatch, "other-model"},
 		{"case differs", domain.DefinitionModelField{Present: true, Value: "Selected-Subject-Model"}, runner.DefinitionModelMismatch, "Selected-Subject-Model"},
 		{"suffix differs", domain.DefinitionModelField{Present: true, Value: selectedSubjectModel + "-latest"}, runner.DefinitionModelMismatch, selectedSubjectModel + "-latest"},
-		{"stub model instead of subject model", domain.DefinitionModelField{Present: true, Value: selectedStubModel}, runner.DefinitionModelMismatch, selectedStubModel},
+		{"stand-in model instead of subject model", domain.DefinitionModelField{Present: true, Value: standInModel}, runner.DefinitionModelMismatch, standInModel},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newHarness(t)
+			h := newTestStandInHarness(t, standInModel)
 			subjectPath, _ := twoAgentDeploy(h)
 			overrideDefinition(h, "orchestrator.md", tc.field, nil)
 
@@ -147,11 +147,11 @@ func TestDefinitionCheck_StubDefinitionWithoutItsSelectedModelAbortsBeforeSpawn(
 		{"model line removed", domain.DefinitionModelField{}, runner.DefinitionModelMissing, ""},
 		{"model value empty", domain.DefinitionModelField{Present: true, Value: ""}, runner.DefinitionModelMissing, ""},
 		{"model changed", domain.DefinitionModelField{Present: true, Value: "other-model"}, runner.DefinitionModelMismatch, "other-model"},
-		{"subject model instead of stub model", domain.DefinitionModelField{Present: true, Value: selectedSubjectModel}, runner.DefinitionModelMismatch, selectedSubjectModel},
+		{"subject model instead of stand-in model", domain.DefinitionModelField{Present: true, Value: selectedSubjectModel}, runner.DefinitionModelMismatch, selectedSubjectModel},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newHarness(t)
+			h := newTestStandInHarness(t, standInModel)
 			_, stubPath := twoAgentDeploy(h)
 			overrideDefinition(h, "researcher.md", tc.field, nil)
 
@@ -160,8 +160,8 @@ func TestDefinitionCheck_StubDefinitionWithoutItsSelectedModelAbortsBeforeSpawn(
 			if got.Path != *stubPath {
 				t.Errorf("Path = %q, want the stub definition %q", got.Path, *stubPath)
 			}
-			if got.Expected != selectedStubModel {
-				t.Errorf("Expected = %q, want the stub selection %q", got.Expected, selectedStubModel)
+			if got.Expected != standInModel {
+				t.Errorf("Expected = %q, want the stand-in model %q", got.Expected, standInModel)
 			}
 			if got.Found != tc.wantFound {
 				t.Errorf("Found = %q, want %q", got.Found, tc.wantFound)
@@ -173,7 +173,7 @@ func TestDefinitionCheck_StubDefinitionWithoutItsSelectedModelAbortsBeforeSpawn(
 	}
 }
 
-func TestDefinitionCheck_StubExpectationFollowsTheSubjectSelectionWhenNoStubWasSelected(t *testing.T) {
+func TestDefinitionCheck_StubExpectationFollowsTheSubjectSelectionWhenNoStandInIsSupplied(t *testing.T) {
 	sel := domain.ModelSelection{Subject: selectedSubjectModel}
 
 	t.Run("stub carrying the subject model proceeds", func(t *testing.T) {
@@ -181,18 +181,18 @@ func TestDefinitionCheck_StubExpectationFollowsTheSubjectSelectionWhenNoStubWasS
 		twoAgentDeploy(h)
 		overrideDefinition(h, "researcher.md", domain.DefinitionModelField{Present: true, Value: selectedSubjectModel}, nil)
 
-		runProceeds(t, h, catalogueRequestWithModels("check-follow-ok", "", "", sel))
+		runProceeds(t, h, catalogueRequestWithModels("check-follow-ok", "", sel))
 	})
 
 	t.Run("stub carrying another model aborts", func(t *testing.T) {
 		h := newHarness(t)
 		twoAgentDeploy(h)
-		overrideDefinition(h, "researcher.md", domain.DefinitionModelField{Present: true, Value: selectedStubModel}, nil)
+		overrideDefinition(h, "researcher.md", domain.DefinitionModelField{Present: true, Value: standInModel}, nil)
 
-		got := runAborted(t, h, catalogueRequestWithModels("check-follow-bad", "", "", sel))
+		got := runAborted(t, h, catalogueRequestWithModels("check-follow-bad", "", sel))
 
 		if got.Expected != selectedSubjectModel {
-			t.Errorf("Expected = %q, want the subject selection %q (the stub selection defaults to it)", got.Expected, selectedSubjectModel)
+			t.Errorf("Expected = %q, want the subject selection %q (the stub tier follows it)", got.Expected, selectedSubjectModel)
 		}
 	})
 }
@@ -313,7 +313,7 @@ func TestDefinitionCheck_NoRenderedDefinitionsPassesWithoutAnyBypass(t *testing.
 	h := newHarness(t)
 	h.Deps.Adapter = struct{ domain.HarnessAdapter }{h.Adapter}
 	req := newRequest("check-zero-renders")
-	req.Test.Models = domain.ModelSelection{Subject: selectedSubjectModel, Stub: selectedStubModel}
+	req.Test.Models = domain.ModelSelection{Subject: selectedSubjectModel}
 
 	runProceeds(t, h, req)
 }

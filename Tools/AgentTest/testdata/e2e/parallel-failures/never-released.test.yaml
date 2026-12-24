@@ -1,0 +1,32 @@
+schema_version: 1
+name: never-released
+id: 83
+version: 1
+changelog:
+  - version: 1
+    date: "2026-01-01"
+    changes: "Initial."
+description: >
+  A reply waits for a dispatch the subject never makes.
+layer: subagent
+negative: false
+
+subject:
+  identity: standin-subject
+  agent: standin-subject
+  infrastructure_agents: []
+  opening_message: |
+    Run the collaborators and finish.
+  allowed_tools: [Task]
+
+stub_registry: never-released.stubs.json
+stub_agents:
+  - identity: { tool: dispatch, agent: planner-tdd }
+    source: ../stub-agent-placeholder.md
+  - identity: { tool: dispatch, agent: plan-review }
+    source: ../stub-agent-placeholder.md
+timeout: 30s
+turn_limit: 20
+
+assertions:
+  protocol_violations: 0

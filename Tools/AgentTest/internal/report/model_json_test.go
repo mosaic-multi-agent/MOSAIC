@@ -1,16 +1,12 @@
 package report_test
 
-// Tests for the subject model and stub model appearing in the machine-readable
-// (JSON) report, including the absent-model case and the additive-only schema
-// guarantee (TDD RED phase).
+// Tests for the subject model in the machine-readable (JSON) report, including
+// the absent-model case and the extend-only schema guarantee.
 //
 // The JSON wire type carries "subject_model" and "stub_model" in every run
-// object. When RunReport.SubjectModel or RunReport.StubModel is empty the wire
-// value is "unknown" — never an empty string that would read like a real
-// value. When it is non-empty the wire value is that exact string.
-//
-// The fields are additive: every field present before this change keeps its
-// name, position in the model, and meaning.
+// object. When RunReport.SubjectModel is empty the wire value is "unknown";
+// otherwise it is that exact string. "stub_model" is no longer filled: the key
+// stays, so old readers keep working, and its value is empty.
 
 import (
 	"encoding/json"
@@ -30,7 +26,7 @@ import (
 func TestRenderJSON_SubjectModelAppearsInRunReport(t *testing.T) {
 	// Arrange
 	const wantModel = "claude-opus-4-5"
-	result := fixtureResultWithModels(wantModel, "claude-haiku-4-5")
+	result := fixtureResultWithModels(wantModel)
 
 	// Act
 	out, err := renderJSON(t, result)
@@ -48,37 +44,13 @@ func TestRenderJSON_SubjectModelAppearsInRunReport(t *testing.T) {
 	}
 }
 
-// TestRenderJSON_StubModelAppearsInRunReport asserts that when a RunReport
-// carries a non-empty StubModel, the machine-readable output includes a
-// "stub_model" field in the per-run object with that exact value.
-func TestRenderJSON_StubModelAppearsInRunReport(t *testing.T) {
-	// Arrange
-	const wantStubModel = "claude-haiku-4-5"
-	result := fixtureResultWithModels("claude-opus-4-5", wantStubModel)
-
-	// Act
-	out, err := renderJSON(t, result)
-	if err != nil {
-		t.Fatalf("RenderJSON returned an error: %v", err)
-	}
-
-	// Assert: stub_model field present with correct value
-	gotModel := decodeJSONRunStubModel(t, out)
-	if gotModel != wantStubModel {
-		t.Errorf("stub_model in JSON run = %q, want %q; "+
-			"the machine-readable report must carry the stub model so a "+
-			"result can be attributed to the models the stubs ran on",
-			gotModel, wantStubModel)
-	}
-}
-
 // TestRenderJSON_AbsentSubjectModelRendersAsUnknown asserts that when a
 // RunReport's SubjectModel is empty — meaning no model was recorded for this
 // run — the machine-readable output carries "unknown" rather than an empty
 // string. An empty string reads like a real value and must never appear.
 func TestRenderJSON_AbsentSubjectModelRendersAsUnknown(t *testing.T) {
 	// Arrange
-	result := fixtureResultWithModels("", "") // no model recorded
+	result := fixtureResultWithModels("") // no model recorded
 
 	// Act
 	out, err := renderJSON(t, result)
@@ -96,64 +68,21 @@ func TestRenderJSON_AbsentSubjectModelRendersAsUnknown(t *testing.T) {
 	}
 }
 
-// TestRenderJSON_AbsentStubModelRendersAsUnknown asserts that when a
-// RunReport's StubModel is empty the machine-readable output carries "unknown"
-// rather than an empty string.
-func TestRenderJSON_AbsentStubModelRendersAsUnknown(t *testing.T) {
-	// Arrange
-	result := fixtureResultWithModels("", "") // no model recorded
+// TestRenderJSON_StubModelKeyKeptWithEmptyValue asserts that every run object
+// keeps the "stub_model" key, as a string, with an empty value.
+func TestRenderJSON_StubModelKeyKeptWithEmptyValue(t *testing.T) {
+	for _, subject := range []string{"claude-opus-4-5", ""} {
+		out, err := renderJSON(t, fixtureResultWithModels(subject))
+		if err != nil {
+			t.Fatalf("RenderJSON returned an error: %v", err)
+		}
 
-	// Act
-	out, err := renderJSON(t, result)
-	if err != nil {
-		t.Fatalf("RenderJSON returned an error: %v", err)
-	}
-
-	// Assert: absent stub model must render as "unknown", not as empty string
-	gotModel := decodeJSONRunStubModel(t, out)
-	if gotModel != "unknown" {
-		t.Errorf("stub_model in JSON run = %q, want %q; "+
-			"an absent stub model must render as 'unknown' in the JSON report, "+
-			"never as an empty string that reads like a real model identifier",
-			gotModel, "unknown")
-	}
-}
-
-// TestRenderJSON_ModelFieldsAlwaysPresent asserts that both "subject_model"
-// and "stub_model" keys are present in every run object, whether models were
-// recorded or not. A caller cannot distinguish "field absent" from "this tool
-// version did not include the field" without schema metadata.
-func TestRenderJSON_ModelFieldsAlwaysPresent(t *testing.T) {
-	for _, tc := range []struct {
-		name         string
-		subjectModel string
-		stubModel    string
-	}{
-		{"both models recorded", "claude-opus-4-5", "claude-haiku-4-5"},
-		{"no models recorded", "", ""},
-		{"only subject model", "claude-opus-4-5", ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange
-			result := fixtureResultWithModels(tc.subjectModel, tc.stubModel)
-
-			// Act
-			out, err := renderJSON(t, result)
-			if err != nil {
-				t.Fatalf("RenderJSON returned an error: %v", err)
-			}
-
-			// Assert: both keys must always be present
-			jsonStr := string(out)
-			for _, key := range []string{`"subject_model"`, `"stub_model"`} {
-				if !strings.Contains(jsonStr, key) {
-					t.Errorf("JSON output has no %s key for case %q; "+
-						"model fields must always be present so a caller does not have to "+
-						"distinguish absence from an old schema version",
-						key, tc.name)
-				}
-			}
-		})
+		if !strings.Contains(string(out), `"stub_model"`) {
+			t.Errorf("subject %q: JSON output has no stub_model key", subject)
+		}
+		if got := decodeJSONRunStubModel(t, out); got != "" {
+			t.Errorf("subject %q: stub_model = %q, want an empty value", subject, got)
+		}
 	}
 }
 
@@ -164,7 +93,7 @@ func TestRenderJSON_ModelFieldsAlwaysPresent(t *testing.T) {
 // schema.
 func TestRenderJSON_ModelFieldsAreAdditive_ExistingRunFieldsPreserved(t *testing.T) {
 	// Arrange
-	result := fixtureResultWithModels("claude-opus-4-5", "claude-haiku-4-5")
+	result := fixtureResultWithModels("claude-opus-4-5")
 
 	// Act
 	out, err := renderJSON(t, result)
@@ -199,9 +128,8 @@ func TestRenderJSON_ModelFieldsAreAdditive_ExistingRunFieldsPreserved(t *testing
 // --- helpers ---
 
 // fixtureResultWithModels builds a minimal report.Result containing exactly
-// one test with one run whose SubjectModel and StubModel are set to the given
-// values. It is the minimal fixture needed to exercise the model rendering path.
-func fixtureResultWithModels(subjectModel, stubModel string) report.Result {
+// one test with one run whose SubjectModel is set to the given value. It is the minimal fixture needed to exercise the model rendering path.
+func fixtureResultWithModels(subjectModel string) report.Result {
 	return report.Result{
 		SchemaVersion: report.SchemaVersion,
 		SuiteID:       "model-attribution-test-suite",
@@ -229,7 +157,6 @@ func fixtureResultWithModels(subjectModel, stubModel string) report.Result {
 						Verdict:      domain.VerdictPass,
 						Duration:     1 * time.Second,
 						SubjectModel: subjectModel,
-						StubModel:    stubModel,
 						Cost: domain.CostReport{
 							TotalUSD:    0.01,
 							Attribution: domain.AttributionAttributed,

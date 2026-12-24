@@ -1,7 +1,7 @@
 # AgentTest — Design
 
 **Status:** Active
-**Scope:** What AgentTest is, how its pieces connect, and what full-control orchestrator testing requires. All external dependencies (deploy tool `--catalog-folder`) are resolved; remaining work is AgentTest-internal wiring and test catalogue creation.
+**Scope:** What AgentTest is, how its pieces connect, and what full-control orchestrator testing requires.
 
 ---
 
@@ -11,9 +11,9 @@ AgentTest is a Go CLI/TUI tool that answers one question:
 
 > Does this orchestrator, run under this harness, actually make the routing decisions its workflow says it should?
 
-It exercises a **real LLM orchestrator** through a **real agent harness** (Claude Code, OpenCode, etc.), replacing every collaborator invocation with a **declarative stub** at the harness's interception layer, then evaluates the resulting invocation sequence and orchestration state against declarative assertions.
+It exercises a **real LLM orchestrator** through a **real agent harness** (Claude Code or OpenCode V2), replacing every collaborator invocation with a **declarative stub** at the harness's interception layer, then evaluates the resulting invocation sequence and orchestration state against declarative assertions.
 
-The orchestrator under test is a real LLM making real judgement calls. The collaborators it dispatches are intercepted before they reach any model — the interception pipeline catches each dispatch, consults a stub registry, and returns the declared response. The orchestrator never knows its collaborators are stubbed. This is what makes the test measure the orchestrator's routing behaviour in isolation.
+The orchestrator under test is a real LLM making real judgement calls. The collaborators it dispatches are intercepted before they reach any model — the interception pipeline catches each dispatch, consults a stub registry, and has the harness deliver the declared response as the collaborator's answer (§5). The orchestrator never knows its collaborators are stubbed. This is what makes the test measure the orchestrator's routing behaviour in isolation.
 
 ### 1.1 What It Does Not Do (Yet)
 
@@ -38,35 +38,33 @@ These use cases all require full control over every variable: which orchestrator
 
 | Piece | Status | Where |
 |-------|--------|-------|
-| **Interception Pipeline** | Complete | `internal/intercept`, `internal/interceptor`, `internal/stubmatch`, `internal/runstate`, `internal/invlog`, `internal/sideeffects` |
-| **Harness Adapters** | `claudecode` complete, `opencode` directory exists, `fake` (scripted, no-LLM) complete | `internal/harness/` |
+| **Interception Pipeline** | Complete | `internal/intercept`, `internal/interceptor`, `internal/stubmatch`, `internal/dispatches`, `internal/runstate`, `internal/invlog`, `internal/sideeffects` |
+| **Harness Adapters** | `claudecode`, `opencodev2`, `fake` (scripted, no-LLM) | `internal/harness/` |
 | **Conformance Suite** | Complete — every adapter must pass it unchanged | `internal/harness/contract/` |
 | **Authoring & Preflight** | Complete — `.test.yaml`, `.stubs.json`, `.suite.yaml` parsing, `$ref` fixture resolution, cross-validation | `internal/authoring/`, `internal/fixtures/`, `internal/preflight/` |
 | **Execution & Evaluation** | Complete — sandbox lifecycle, evidence assembly, pure verdict engine, repetitions, pass-rate aggregation | `internal/runner/`, `internal/suite/`, `internal/evaluate/`, `internal/concurrency/`, `internal/protocolcheck/`, `internal/orchstate/`, `internal/cost/` |
 | **Reporting** | Complete — single `report.Result` model, text + JSON renderings | `internal/report/` |
 | **Frontends** | CLI + TUI (bubbletea) | `internal/cli/`, `internal/tui/` |
-| **Deploy Integration** | Partial — `domain.AgentDeployer` port delegates to `mosaic-deploy render` subprocess (works for single-agent rendering). Port needs `--catalog-folder` wiring and a `Deploy` method for single-call catalogue deployment (§7) | `internal/agentdeploy/` |
+| **Deploy Integration** | Complete — `domain.AgentDeployer` port delegates to the `mosaic-deploy` subprocess (`deploy` and `render`, §8) | `internal/agentdeploy/` |
 | **Architecture Enforcement** | Complete — static import-layer checker | `tools/importcheck/` |
-| **Stub Agent Definitions** | 4 generic-form stubs | `agents/` |
-| **Example Suites** | `examples/` (fake harness, exercised by Go e2e tests), `tests/first-run/` (real claude-code harness) | `examples/`, `tests/first-run/` |
+| **Test Catalogue** | Orchestrator, workflows and stub agent definitions (§3) | `catalog/` |
+| **Example Suites** | `examples/` (fake harness, exercised by Go e2e tests), `tests/` (real harnesses) | `examples/`, `tests/` |
 
 ### 2.2 Wiring That Is Complete
 
 These connections are implemented, tested, and working end-to-end:
 
-**Subject agent rendering.** The `.test.yaml` field `subject.agent` names a catalogue agent key. During setup, the runner calls `Deploy.Render` with that key, the harness ID, and the sandbox as workspace. The deploy tool renders the generic-form agent into the harness's expected location inside the sandbox. The runner records the rendered path in the setup ledger for teardown.
+**Subject agent rendering.** The `.test.yaml` field `subject.agent` names a catalogue agent key. During setup, the runner has the deploy tool render that agent for the harness, with the sandbox as workspace (by `Deploy.Deploy` or `Deploy.Render`, see below). The deploy tool renders the generic-form agent into the harness's expected location inside the sandbox. The runner records the rendered path in the setup ledger for teardown.
 
-**Workflow selection.** The `.test.yaml` field `subject.workflows` carries a list of workflow IDs. It is parsed by `authoring`, passed through `runner.setup` into `Deploy.Render` as `RenderAgentRequest.Workflows`, and forwarded to the deploy tool as `--workflows <ids>`. The deploy tool injects exactly those workflows into the orchestrator's `<AvailableWorkflows type="managed">` region. Three-way nil/empty/populated semantics are preserved: nil = unspecified (deploy tool injects all catalogue workflows), `[]` = explicitly none, `[id, ...]` = exactly these.
+**Workflow selection.** The `.test.yaml` field `subject.workflows` carries a list of workflow IDs. It is parsed by `authoring`, passed through `runner.setup` into the deploy request, and forwarded to the deploy tool as `--workflows <ids>`. The deploy tool injects exactly those workflows into the orchestrator's `<AvailableWorkflows type="managed">` region. Three-way nil/empty/populated semantics are preserved: nil = unspecified (deploy tool injects all catalogue workflows), `[]` = explicitly none, `[id, ...]` = exactly these.
 
-**Stub agent rendering (current path).** The `.test.yaml` field `stub_agents` lists collaborator identities and source paths to generic-form definitions in `agents/`. During setup, the runner calls `Deploy.Render` for each, with `SourcePath` set. The deploy tool renders them into the sandbox's agent directory. This makes the dispatch legal from the harness's perspective — the actual stub *response* comes from the interception layer, not from these files. Under the test catalogue design (§3), this per-stub rendering is superseded by the `deploy` subcommand, which deploys all referenced agents in one call. The `stub_agents` mechanism remains for subagent-layer tests and edge cases.
+**Catalogue deployment.** A catalogue-based test deploys the subject and every workflow-referenced agent with one `Deploy.Deploy` call, using the test catalogue named by `--catalog-folder` (§3).
+
+**Stub agent rendering.** A test that declares `stub_agents` instead renders the subject and each listed source file with its own `Deploy.Render` call. This makes the dispatch legal from the harness's perspective; the stub *reply* comes from the interception layer, not from these files.
 
 **Seed files.** The `.test.yaml` field `seed_files` places files into the sandbox before the subject runs, with `{run_id}` expansion in paths and `$ref` resolution for content.
 
 **MOSAIC root override.** AgentTest's CLI accepts `--mosaic-root <dir>`, wired through `WiringConfig.MosaicRoot` into `agentdeploy.Options.MosaicRoot`, forwarded as `--mosaic-root <dir>` to the deploy tool.
-
-### 2.3 What Is Not Yet Wired
-
-**Test catalogue and deployment integration.** No test-specific catalogue tree exists inside `Tools/AgentTest/`. The current deployment path uses `render` (single-agent rendering) for each agent individually. The deploy tool now supports `--catalog-folder` on all subcommands, so the remaining work is AgentTest-side: wiring `--catalog-folder` into the `agentdeploy` port's `Options`, adding a `Deploy` method that calls the `deploy` subcommand, creating the test catalogue tree, and updating the runner's setup phase to use the single-call deployment path.
 
 ---
 
@@ -110,7 +108,7 @@ Tools/AgentTest/
 
 The test author puts the orchestrator under test into the catalogue tree as the orchestrator. The deploy tool resolves it by its standard path, renders it with the test workflows, and the result is a properly transformed orchestrator with exactly the workflows the test needs. No `--source`, no `--mosaic-root` — just `--catalog-folder` pointing at the test tree.
 
-**This dissolves the `subject.agent` vs `subject.source` question (§5.3 in the previous draft).** There is no need for an arbitrary source path in the test definition. The orchestrator variant goes into the test catalogue as `Orchestrator/orchestrator.md`. The test definition uses `subject.agent: orchestrator` as normal. If the test author wants to compare five variants, they either:
+**This dissolves the `subject.agent` vs `subject.source` question (an open question in an earlier draft).** There is no need for an arbitrary source path in the test definition. The orchestrator variant goes into the test catalogue as `Orchestrator/orchestrator.md`. The test definition uses `subject.agent: orchestrator` as normal. If the test author wants to compare five variants, they either:
 - Run the same test five times, swapping the orchestrator file in the catalogue between runs
 - Or maintain five catalogue trees, one per variant (cheap — the only file that differs is the orchestrator)
 
@@ -118,9 +116,7 @@ The second is heavier but fully parallel and automatable. The first is the commo
 
 ### 3.3 What This Means for AgentTest
 
-AgentTest's `agentdeploy` port needs two additions: a `CatalogFolder` field in `Options` (emitting `--catalog-folder` to the subprocess), and a `Deploy` method that calls the `deploy` subcommand instead of `render`. The wiring through `WiringConfig` is identical to the existing `MosaicRoot` pattern.
-
-The net effect: the test author recreates the agents/workflows directory structure, puts their orchestrator and test workflows there, and points the tool at it. Protocol injection, bundle loading and the built-in harnesses' injections come from the same catalogue stack, so the test catalogue carries its own copies; harness transformation itself is the tool's.
+The test author recreates the agents/workflows directory structure, puts their orchestrator and test workflows there, and points the tool at it with `--catalog-folder`. Protocol injection, bundle loading and the built-in harnesses' injections come from the same catalogue stack, so the test catalogue carries its own copies; harness transformation itself is the deploy tool's.
 
 **Maintenance obligation.** The copies of `CommunicationProtocol.md`, `DeployedSections.md`, `HarnessInjections/` and `Orchestrator/orchestrator-script.md` in `Tools/AgentTest/catalog` (and in `Tools/Runner/TestCatalog`) must be synced when the default ones in `Catalog/` change. The synced `Orchestrator/orchestrator-script.md` must keep `recommended_tier: TEST-SUBJECT` (the default declares `HIGH`); preflight rejects any catalogue agent whose tier is outside `TEST-SUBJECT` / `TEST-STUB`. The frozen golden fixture `Tools/Deployment/testdata/frozen-catalog/Catalog` is a deliberate snapshot and is not synced. `Tools/AgentTest/catalog` uses agent ids 1-25, which overlap the default catalogue's ids, so a stack of the default layer plus the AgentTest catalogue fails composition with a numeric-id collision. This is correct behaviour: the test catalogue is meant to deploy standalone, without the default-layer flag, and is not a defect.
 
@@ -150,7 +146,7 @@ To test whether an orchestrator handles a specific routing condition correctly:
 
 2. **A test workflow** (`catalog/Workflows/AgentTest/<id>.md`) — a workflow definition whose routing table sets up the condition. Agent names in the routing table must match the stub agent definitions and the stub registry entries. Standard workflow schema (frontmatter with `id`, `referenced_agents`, `<Workflow type="core" name="<id>">` block).
 
-3. **Stub agent definitions** (`catalog/Subagents/TestStubs/<name>.md`) — generic-form placeholder files for each collaborator the workflow references. These are empty stubs (content is just a `# stub: <name>` comment) — all actual behaviour comes from the stub registry. They exist solely to pass the deploy tool's agent-exists validation. Common stubs are shared across tests.
+3. **Stub agent definitions** (`catalog/Subagents/TestStubs/<name>.md`) — generic-form placeholder files for each collaborator the workflow references. Their content is never used, because no collaborator model runs; all behaviour comes from the stub registry. They exist solely to pass the deploy tool's agent-exists validation. Common stubs are shared across tests.
 
 4. **A stub registry** (`tests/<suite>/<test>.stubs.json`) — declares what each collaborator returns when intercepted. This is where the routing condition is created.
 
@@ -192,12 +188,12 @@ To test whether an orchestrator handles a specific routing condition correctly:
         │               each dispatch
         │                   │
         ├──── dispatch ────►│
-        │                   ├── match stub
-        │◄── stub resp ────┤   registry
+        │                   ├── accept, number,
+        │                   │   choose stub
+        │                   ├── release when
+        │◄── stub reply ────┤   allowed
         │                   ├── append to
-        ├──── dispatch ────►│   invocation log
-        │                   │
-        │◄── stub resp ────┤
+        │                   │   invocation log
         │                   │
         ▼                   ▼
     subject completes   evidence snapshot
@@ -216,10 +212,10 @@ To test whether an orchestrator handles a specific routing condition correctly:
 2. **Setup** creates a fresh sandbox, deploys the orchestrator and all referenced agents into it via a single `mosaic-deploy deploy --catalog-folder <test-catalogue>` call (or via per-agent `render` calls when using the `stub_agents` path), seeds declared files, provisions the interception hooks. The deploy tool resolves agents, workflows, protocol, bundle and harness injections from the test catalogue (a stack of that one folder), not from the real MOSAIC root.
 3. **Launch** starts the orchestrator through the harness CLI. The orchestrator sees a real harness environment with its workflow(s) baked into its system prompt.
 
-**Model pinning.** The subject runs the selected subject model by explicit launch argument (`--model <selected>` for Claude Code, `--model provider/model` for OpenCode), never a harness default. The launch-time argument takes precedence over the definition's `model` field in both harnesses (versions, evidence and the Claude Code subagent order for stubs are recorded in `HarnessKnowledge/KnownIssues/CrossHarnessComparison.md`, section 10). Between setup and launch the runner also reads every deployed definition (subject and stubs) back through the adapter and aborts the run as an infrastructure failure if its `model` field is missing or differs from the model selected for its tier. The tier is the one each agent declares (`recommended_tier`) in the test catalogue files the deployer is given, joined to the deployed agent by agent key (the file name without `.md`), never taken from the deploy tool's output and never inferred from which agent is the subject. A deployed agent with no catalogue file, no declared tier, a tier without a selected model, or a key matching more than one catalogue file fails the check (fail closed). Every `stub_agents` entry is treated as declaring the stub tier.
-4. **Interception** — every time the orchestrator dispatches a collaborator, the harness routes the call through the interception pipeline. The pipeline matches the collaborator identity against the stub registry and returns the declared response. The orchestrator receives it as if a real collaborator produced it.
+**Model pinning.** The subject runs the selected subject model by explicit launch argument (`--model <selected>` for Claude Code, `--model provider/model` for OpenCode V2), never a harness default. The launch-time argument takes precedence over the definition's `model` field in both harnesses (versions, evidence and the Claude Code subagent order for stubs are recorded in `HarnessKnowledge/KnownIssues/CrossHarnessComparison.md`, section 10). Between setup and launch the runner also reads every deployed definition (subject and stubs) back through the adapter and aborts the run as an infrastructure failure if its `model` field is missing or differs from the model selected for its tier. The tier is the one each agent declares (`recommended_tier`) in the test catalogue files the deployer is given, joined to the deployed agent by agent key (the file name without `.md`), never taken from the deploy tool's output and never inferred from which agent is the subject. A deployed agent with no catalogue file, no declared tier, a tier without a selected model, or a key matching more than one catalogue file fails the check (fail closed). Every `stub_agents` entry is treated as declaring the stub tier. Stubs call no model: their definitions carry the subject's model, or the adapter's stand-in model where it names one (§5.6).
+4. **Interception** — every time the orchestrator dispatches a collaborator, the harness routes the call through the interception pipeline. The pipeline numbers the dispatch, chooses its stub reply and releases it to the harness, which hands it to the orchestrator as if a real collaborator had produced it. No collaborator model runs (§5).
 5. **Snapshot** captures the invocation log, the orchestration document the orchestrator wrote, and any side effects, while the sandbox still exists.
-6. **Evaluate** is a pure function from evidence to verdict: did the orchestrator dispatch the right agents in the right order? Did it reach the expected final state? Did the invocation sequence match? Did echo fidelity hold?
+6. **Evaluate** is a pure function from evidence to verdict: did the orchestrator dispatch the right agents in the right order? Did it reach the expected final state? Did the invocation sequence match? Did one dispatch wait for another? Did the tool itself fail?
 7. **Teardown** removes exactly the sandbox the setup ledger records.
 
 ### 4.3 What the Test Author Asserts
@@ -228,7 +224,8 @@ Available assertion classes, all evaluated from the evidence snapshot:
 
 | Assertion | What It Checks |
 |-----------|---------------|
-| `invocation_sequence` | The order of collaborator dispatches (exact or subsequence) |
+| `invocation_sequence` | The order of collaborator dispatches (exact or subsequence), including parallel group steps (§4.6) |
+| `dispatch_order` | One dispatch started only after another had finished (§4.5) |
 | `final_state` | The orchestration document's final phase and last status |
 | `execution_log` | Agent instance IDs and/or uniform status across the log |
 | `protocol_violations` | Count of Communication Protocol violations in intercepted messages |
@@ -237,11 +234,11 @@ Available assertion classes, all evaluated from the evidence snapshot:
 | `min_concurrency` | Minimum observed simultaneous invocations per parallel group |
 | `task_messages` | Content assertions on individual task invocation messages |
 
-Plus **echo fidelity** — evaluated unconditionally on every run, never declared, never invertible. Every stubbed collaborator's observed response must match the declared stub response exactly.
+Two further checks are made on every run without being declared, and are never inverted by a negative test: a reply still held for a release condition when the run should have delivered it (`REPLY_HELD`, §5.3), and a failure of the tool itself (`INFRASTRUCTURE`, §5.8).
 
 ### 4.4 Task Message Assertions and Artifact Set Semantics
 
-The `task_messages` assertion class inspects individual task invocation messages recorded by the interception pipeline. Each entry targets a specific dispatch (by ordinal position) and can assert on several fields:
+The `task_messages` assertion class inspects individual task invocation messages recorded by the interception pipeline. Each entry targets a specific dispatch, either by ordinal position (`at`) or by a `dispatch` selector naming the agent and one input or output artifact it carries (with `match: n` for the n-th such dispatch). A selector that fits no dispatch, or several without `match`, fails the entry and lists what was seen. Each entry can assert on several fields:
 
 | Field | What it checks |
 |-------|---------------|
@@ -263,7 +260,21 @@ This means a test author must anticipate every artifact the orchestrator might r
 
 **When neither list is declared** for a given direction (input or output), the evaluator skips that check entirely -- no artifact assertion is produced for that direction, and the orchestrator may pass whatever it wants.
 
-### 4.5 Report Fields for Test Identity and Versioning
+### 4.5 Dispatch Order
+
+`dispatch_order` entries name two dispatches by selector, `dispatch` and `after`. The entry passes when `dispatch` started at or after the moment `after` finished. Recorded times are compared, never positions in the log. It fails when `dispatch` started earlier, when `after` never finished, or when either selector does not single out one dispatch.
+
+### 4.6 Parallel Groups
+
+In a parallel step of a sequence without `exact`, each dispatch of the group gets one of three roles:
+
+- **Member:** fills a declared place of its agent that is still open. Places fill in dispatch order.
+- **Follow-up:** has no open place and started at or after the finish of a member that had overlapped another member. This is correct behaviour: an orchestrator may continue as soon as one member of a burst is done.
+- **Extra:** any other dispatch without an open place.
+
+The step passes when the members fill all places. An extra fails it when it started before any member had finished, or when it directly follows the group's other dispatches. Members must be contiguous; follow-ups do not break that, and after overlapping members neither do other dispatches started once one of them had finished. `min_concurrency` leaves out non-members that started after a member had finished. With `exact: true` the step allows no extra dispatch at all.
+
+### 4.7 Report Fields for Test Identity and Versioning
 
 The report JSON emitted after a suite run carries the test identity and versioning fields through all levels:
 
@@ -278,60 +289,114 @@ The report JSON emitted after a suite run carries the test identity and versioni
 - `test_id` (integer) — the test definition's numeric `id`
 
 **Model fields (additive):**
-- Per-run `observed_subject_models` — the subject model(s) the run's logs show (always an array) — and `model_verification` (`verified`, `mismatch`, `no_evidence`, `not_assessed`). `subject_model` and `stub_model` keep their names and meaning: they are the **selected** models, not labels.
+- Per-run `observed_subject_models` — the subject model(s) the run's logs show (always an array) — and `model_verification` (`verified`, `mismatch`, `no_evidence`, `not_assessed`). `subject_model` is the **selected** model, not a label. The `stub_model` key stays because the format is only extended, and is always empty.
 - Top-level `model_verdict` (`MODEL_VERIFIED` only when at least one run exists and every run is verified, `MODEL_UNVERIFIED` otherwise), `model_label` (the runs' common observed model when verified, `""` otherwise) and `unverified_runs` (count of runs that are not verified). The verdict is derived once in the report model and rendered by the JSON and text reports, the CLI progress line and the TUI results and detail screens.
-- Labels are by the observed model only. An invalid run or suite carries no model label in any heading or summary, only the `MODEL UNVERIFIED` verdict; the selected and observed values appear only in the exclusion detail. The text report prints `observed subject model:` and `selected stub model:` lines for verified runs only. The CLI exit code is unchanged: an invalid run already fails its test as an infrastructure failure. The report file name never carries the selected model.
+- Labels are by the observed model only. An invalid run or suite carries no model label in any heading or summary, only the `MODEL UNVERIFIED` verdict; the selected and observed values appear only in the exclusion detail. The text report prints an `observed subject model:` line for verified runs only. The CLI exit code is unchanged: an invalid run already fails its test as an infrastructure failure. The report file name never carries the selected model.
 
 These fields feed the results storage and summary system. The numeric `test_id` allows the summary generator to track a test across renames (when `test_name` changes but `test_id` stays the same). The `test_version` allows the summary generator to flag stored results that were collected against an older version of a test's assertions.
 
 ---
 
-## 5. Cutoff Semantics and Evidence Boundaries
+## 5. Answering a Dispatch
 
-### 5.1 What N Counts
+A stubbed dispatch is answered by AgentTest itself: the harness hands the stub reply to the orchestrator and no collaborator model runs.
 
-`stop_after_invocations: N` counts **completed collaborator dispatches** — specifically, the number of times the interception pipeline has both started and finished handling a collaborator call, delivering the stub reply to the subject. Each call the subject makes and receives a response for increments the counter by one. A call the subject begins but that terminates before reply delivery (because the subject process was already stopped) is not counted.
+### 5.1 What a Harness Must Be Able to Do
 
-### 5.2 The Termination Moment
+| Ability | How an adapter provides it |
+|---------|----------------------------|
+| Supply the reply | `TranslateOutcome` renders a `deliver` answer with the exact reply text |
+| Link it to its dispatch | The pre-invocation, release and dispatch-failed calls of one dispatch carry the same non-empty, run-unique correlation token |
+| Choose the moment of release | It understands the release call and renders `wait` distinctly from `deliver` |
+| Detect an inactive plugin | `PluginStatus` reports `pending`, `active` or `inactive` for this run |
 
-Termination is **immediate on delivery of the Nth reply**. The interception pipeline delivers the Nth stub reply to the subject, then writes the early-exit sentinel file. The supervisor observes the sentinel on its next poll (every 250 ms) and cancels the subject's launch context, ending the subject's process.
+All four are part of the `domain.HarnessAdapter` port and are checked on every adapter by the conformance suite.
 
-There is no grace period. The subject process ends as soon as the supervisor observes the sentinel. It does not wait for the subject to perform any further action — the subject is terminated in the middle of whatever it was doing next.
+### 5.2 Direct Delivery and Release
 
-**Asynchronous completion.** On harnesses whose completion event fires asynchronously (i.e. the harness fires the post-invocation hook at launch time, not when the collaborator finishes), the subject may issue an (N+1)th dispatch before the Nth completion event arrives at the interception pipeline. When that happens:
+A dispatch is answered in two steps, each by a short-lived interceptor process:
 
-1. The (N+1)th pre-invocation hook fires first. The pipeline processes it normally — it does not refuse the call or write the sentinel here. The reply for the (N+1)th dispatch is delivered to the subject.
-2. The Nth completion event then arrives. The pipeline detects `seq >= threshold`, writes the sentinel, and records `RunEventEarlyExitTriggered` in the invocation log.
-3. The supervisor observes the sentinel and terminates the subject process.
+1. **Accept (pre-invocation).** The dispatch is numbered and tracked in run state, its stub is chosen and the stub's declared files are written. A dispatch with no stub under `on_unmatched: halt`, with an unreadable message, or with several equally fitting stubs is numbered and refused.
+2. **Release.** The harness plugin asks repeatedly. The answer is `wait`, `deliver` with the reply, or a refusal. A delivery is recorded as the end of that dispatch; asking again returns the same reply.
 
-Termination is therefore guaranteed even under asynchronous completion: the sentinel is written at step 2, not at pre-invocation of the (N+1)th call. The (N+1)th dispatch will appear in the evidence (its start record is written at step 1), but its own completion and any subject bookkeeping it triggers may be absent — the subject is terminated before either can complete.
+A dispatch the harness itself rejects after acceptance, such as one naming an unknown agent, is reported back and finished as `harness_failed`. The reply is the stub's `response` (or the generic response) with `{run_id}` and `{agent_instance_id}` replaced, otherwise byte for byte as written.
 
-**Completion point on Claude Code.** On Claude Code 2.1.271+ in auto mode a collaborator delivers its result through a `SubagentHandback` tool call, and the caller receives it just before the hand-back's `PostToolUse` fires. The pipeline therefore treats that `PostToolUse` (its `tool_input.message`) as the completion event: echo comparison, the completion record and the `stop_after_invocations` cutoff all happen there. A later `SubagentStop` (whose `last_assistant_message` is only post-hand-back commentary) and any second hand-back from the same agent are ignored. Without a hand-back (older CLI, non-auto mode, or Haiku as the main model, which silently falls back from auto to default) `SubagentStop` remains the completion event. Each run's report also records the harness version (`harness_version`).
+A stub is chosen by agent and artifact where its `match` names an `input_artifact` or `output_artifact` (`invocation` then counts only the dispatches carrying that artifact), and by agent and call number otherwise.
 
-**No refusal of over-threshold calls.** The interception pipeline never refuses a call at or beyond the threshold at the pre-invocation point solely because the threshold was reached. Refusing at the pre-invocation point would cause the harness to observe a failed hook rather than a valid reply, damaging the run this tool is measuring. The only refusals that occur are those the registered stubs or the unmatched-halt policy already specify, and those fire for the same reasons they would without a threshold. The sentinel, written after the Nth reply is delivered, is the only mechanism that stops the subject — no call is refused for being over-threshold.
+### 5.3 Release Conditions
 
-### 5.3 What the Evidence Contains
+A stub may hold its reply until another dispatch has `started` or `finished` (`release_when`). A dispatch is started once numbered, and finished once delivered, failed or refused. Time passing never releases a held reply. This lets a test fix the order in which the members of a burst finish.
+
+A reply still waiting for its condition when the run ends fails the run with `REPLY_HELD`, except after an early stop, where it is only reported. In a run that ended normally, an uncollected reply that waited for nothing is an infrastructure fault.
+
+### 5.4 Linking
+
+Every finish is attributed by the dispatch's own correlation token (Claude Code's `tool_use_id`, the tool call id on OpenCode V2), never by start order or reply text. The harness's own post-invocation and completion events are attributed to no dispatch.
+
+### 5.5 How Each Harness Delivers
+
+- **Claude Code:** a hook on the dispatch tool accepts or denies, and a generated plugin loaded with `--plugin-dir` answers the subagent's model requests with the released reply.
+- **OpenCode V2:** a generated plugin replaces what the `subagent` tool executes. It makes the native agent checks, returns "working in the background" at once, keeps the parent session open while replies are outstanding, and sends each reply as a `<background-result>` message.
+
+The behaviour these rest on was verified in live tests: [Claude Code](../../../Development/Analysis/LiveTest-DirectStubbing-ClaudeCode.md) and [OpenCode V2](../../../Development/Analysis/LiveTest-DirectStubbing-OpenCodeV2.md).
+
+### 5.6 Plugin Detection
+
+Without its plugin a harness would run real collaborators, so the plugin must prove itself with a marker file naming the run:
+
+- Before a dispatch is answered, a status other than `active` refuses it and stops the run.
+- While the subject runs, the runner stops it when the plugin is `inactive`, when the interceptor left a stop file, or when there is still no proof after 60 seconds.
+- On OpenCode V2 the proof exists before the subject's first output line, so the status is also checked at that line.
+- On OpenCode V2 every other agent able to run as a subagent is given a model no provider serves (`unavailable/unavailable`), so a native dispatch fails before reaching a model.
+
+**Known limit (OpenCode V2):** a native dispatch that passes its own `model`, or a session started through `execute`, escapes the stand-in model. Only the start check covers it, and that depends on timing. The run is still an infrastructure failure.
+
+### 5.7 Claude Code Permission Mode
+
+Claude Code tests run in `dontAsk`, allowing the tools the deployed definition grants.
+
+**Accepted limit:** real MOSAIC runs use `auto`, which delivers subagent replies to the orchestrator in a different format. Tests do not cover that format.
+
+### 5.8 Failures of the Tool
+
+The interceptor fails closed: a call it cannot process that could start a collaborator or deliver a reply is refused. Such failures, plugin faults and the fault files a plugin leaves become `infrastructure_fault` records. Any of them fails the run with `INFRASTRUCTURE`, also for a negative test, and excludes it from the pass rate.
+
+---
+
+## 6. Cutoff Semantics and Evidence Boundaries
+
+### 6.1 What N Counts
+
+`stop_after_invocations: N` stops the run when dispatches 1 to N have **all finished**, in whatever order. A dispatch finishes when its reply is delivered, when the harness fails it, or when it is refused. Dispatches numbered above N neither trigger nor delay the stop.
+
+### 6.2 The Termination Moment
+
+The interceptor writes the early-exit sentinel right after the answer that completes the condition. The supervisor observes it on its next poll (every 250 ms) and cancels the subject's launch context. There is no grace period: the subject is terminated in the middle of whatever it was doing next.
+
+Until the sentinel exists, no dispatch is refused because of the threshold, so dispatches beyond N may be accepted. Once it exists, a new dispatch is refused without being numbered, and held replies stay held.
+
+### 6.3 What the Evidence Contains
 
 When a run exits via `stop_after_invocations: N`, the evidence snapshot contains:
 
-- **At least N and at most N+1 invocation start records.** On harnesses with synchronous completion, exactly N start records are present. On harnesses with asynchronous completion, the subject may have issued an (N+1)th dispatch before the sentinel was written; that dispatch's start record is present but its end record and any subject bookkeeping for it may be absent.
+- **At least N invocation start records.** Dispatches beyond N that were accepted before the stop also appear; in a burst there can be several. They need not have an end record.
 - **The orchestration document as it existed when the subject process was terminated** — which may be mid-update if the subject was writing it when the supervisor cancelled it.
-- **Any files the stub side effects created** — these are written by the interception pipeline before the reply is delivered, so they are always present regardless of the cutoff.
-- **No events the subject would have emitted after receiving the Nth reply** — the subject is terminated before it can write output artifacts for that dispatch, log the Nth agent in its execution log, or dispatch a subsequent collaborator (except on asynchronous harnesses where the (N+1)th dispatch may have been issued, as described in §5.2).
+- **Any files the stub side effects created** — these are written when the dispatch is accepted, before its reply can be delivered, so they are always present regardless of the cutoff.
+- **Nothing reliable that the subject did after the last reply** — the subject is terminated before it can be counted on to write output artifacts for that dispatch or log that agent in its execution log.
 
-### 5.4 Post-Reply Bookkeeping Caveat
+### 6.4 Post-Reply Bookkeeping Caveat
 
-Because the subject is terminated immediately after the Nth reply is delivered, any **bookkeeping the subject performs after receiving dispatch N** — writing the Nth dispatch's result to the orchestration document, recording the Nth agent in the execution log, writing the Nth output artifact — may be absent from the evidence. This is expected behaviour, not evidence corruption.
+Because the subject is terminated immediately after the reply that completes dispatches 1 to N is delivered, any **bookkeeping the subject performs after receiving dispatch N** — writing the Nth dispatch's result to the orchestration document, recording the Nth agent in the execution log, writing the Nth output artifact — may be absent from the evidence. This is expected behaviour, not evidence corruption.
 
 **Practical consequence for test authors:** Do not assert on the subject's own post-reply state for the final dispatch (dispatch N). For a single-dispatch test (`stop_after_invocations: 1`), do not assert `final_state`, `execution_log`, or `artifact_created` for artifacts the subject writes after receiving the reply — these assertions observe the subject's own bookkeeping, which may be incomplete when the cutoff fires. The `invocation_sequence` assertion observes the interception pipeline's own log and is always reliable regardless of cutoff.
 
-### 5.5 What Each Assertion Class Observes
+### 6.5 What Each Assertion Class Observes
 
 | Assertion | Source | Reliable after cutoff? |
 |-----------|--------|------------------------|
 | `invocation_sequence` | Interception pipeline log | Always reliable — written by the pipeline before the reply is delivered |
 | `task_messages` | Interception pipeline log | Always reliable — messages are recorded when intercepted, before the reply |
-| `echo_fidelity` | Interception pipeline log | Always reliable |
+| `dispatch_order` | Interception pipeline log | Always reliable |
 | `min_concurrency` | Interception pipeline log | Always reliable |
 | `final_state` | Subject's orchestration document | Unreliable for dispatch N — the subject may not have updated it yet |
 | `execution_log` | Subject's orchestration document | Unreliable for dispatch N — same reason |
@@ -339,7 +404,7 @@ Because the subject is terminated immediately after the Nth reply is delivered, 
 
 The reliable group all observe data the interception pipeline records independently of the subject's own activity. The unreliable group observe the subject's own output, which the cutoff may have interrupted mid-write.
 
-### 5.6 Protocol-Envelope Precondition for Run Identity and Cost Attribution
+### 6.6 Protocol-Envelope Precondition for Run Identity and Cost Attribution
 
 AgentTest's evidence bucketing and per-run cost attribution depend on the subject being identifiable by the MOSAIC run ID that AgentTest injects at launch. The logger bundle resolves this identity by two mechanisms:
 
@@ -357,7 +422,7 @@ A subject that **never dispatches a collaborator using the documented protocol e
 
 ---
 
-### 5.7 Observed-Model Verification and Run Validity
+### 6.7 Observed-Model Verification and Run Validity
 
 The evidence carries two things for the subject model: the **selected** model (what the run was configured to use) and the **observed** model(s) (what the run's logs say the subject session used). After the subject finishes and before teardown, the runner asks the observed-model port, which delegates to `mosaic-log-analyzer report`, for the observed models. A missing port or a port error is recorded as "no evidence"; the selection is never substituted for an observation. Models used by stub invocations are neither verified nor recorded.
 
@@ -366,21 +431,21 @@ A run is **valid** only when every observed subject model equals the selected su
 - **Mismatch:** an observed model differs from the selection.
 - **No evidence:** the subject model could not be determined (missing, empty, unparseable, tool failure, or a harness whose logs carry no subject model).
 
-An invalid run fails with the `MODEL_UNVERIFIED` reason, is excluded from pass rates (`model_mismatch` or `model_evidence_missing`), and marks the test as an infrastructure failure on its own, with a detail naming both the selected and the observed values. Precedence between exclusions: a mismatch outranks every other reason; state integrity and spawn failure outrank missing evidence; missing evidence outranks echo mismatch and infrastructure.
+An invalid run fails with the `MODEL_UNVERIFIED` reason, is excluded from pass rates (`model_mismatch` or `model_evidence_missing`), and marks the test as an infrastructure failure on its own, with a detail naming both the selected and the observed values. Precedence between exclusions: a mismatch outranks every other reason; state integrity, spawn failure and a run the tool itself stopped outrank missing evidence; missing evidence outranks other infrastructure faults.
 
 Invalid-model runs are **not retried**: they are reported immediately. The state-integrity and spawn-failure retry rules for other exclusion reasons are unchanged.
 
-## 6. Design Decisions
+## 7. Design Decisions
 
-### 6.1 Test Workflow ↔ Stub Consistency
+### 7.1 Test Workflow ↔ Stub Consistency
 
 A test workflow references agent names in its routing table. Those same names must appear in the stub registry (what they return) and in the stub agent definitions (the files that make the dispatch legal). This is a three-way coupling the test author maintains manually.
 
-Preflight validates the deploy calls (agent key exists, workflow ID resolves) but does not cross-check that every agent named in the workflow has a stub entry. A missing stub entry surfaces at runtime as an unmatched invocation, handled per the configured policy (halt, passthrough, or generic response).
+Preflight validates the deploy calls (agent key exists, workflow ID resolves) but does not cross-check that every agent named in the workflow has a stub entry. A missing stub entry surfaces at runtime as an unmatched invocation, handled per the configured policy (halt or generic response).
 
 **Current position:** Manual consistency is acceptable. The error paths are well-defined and diagnosable. Cross-validation could be added later without changing the authoring format.
 
-### 6.2 Orchestrator Variant Lifecycle
+### 7.2 Orchestrator Variant Lifecycle
 
 Orchestrator variants are experimental files placed in the test catalogue. They have no lifecycle beyond git. After a fix ships, the test should switch to the production orchestrator. Keeping stale variants is the same forking problem the transformation architecture exists to prevent.
 
@@ -388,74 +453,39 @@ Orchestrator variants are experimental files placed in the test catalogue. They 
 
 **Deferred: workbench folder concept.** A possible future enhancement: a `workbench/` folder alongside the test catalogue, holding named orchestrator variants. The test tool could offer a picker dialog letting the user select which variant to test. This would avoid manual file-swapping for interactive variant comparison. Not designed — noted as a direction.
 
-### 6.3 Multiple Variants in One Test Run — Resolved
+### 7.3 Multiple Variants in One Test Run — Resolved
 
 The core use case (§1.2) involves comparing variants. Running the same test against five variants means five test runs, each with a different orchestrator in the catalogue.
 
 **Decision: manual swap.** The test author replaces `catalog/.../orchestrator.md` between runs. Simple, interactive, no tooling needed. Parallelisation is achievable via workspace copies — duplicate the catalogue, put a different variant in each, run simultaneously. Not elegant, but variant comparison is an infrequent interactive activity, not a hot path.
 
-### 6.4 Stub Agents — Resolved
+### 7.4 Stub Agents — Resolved
 
 **Decision: stubs live in the test catalogue.** Placeholder stub agent definitions live at `catalog/Subagents/TestStubs/<name>.md` within the test catalogue. This lets the deploy tool's `deploy` subcommand resolve all agents referenced by the test workflow in a single call — no separate `--source` rendering needed per stub.
 
-Stub files are empty placeholders (a `# stub: <name>` comment and minimal frontmatter). All actual stub behaviour comes from the stub registry (`.stubs.json`). This means the existing `stub_agents` field in `.test.yaml` becomes unnecessary for catalogue-deployed tests — the deploy tool handles stub agent rendering as part of the full deployment.
+Stub files are placeholders whose content no model ever reads. All actual stub behaviour comes from the stub registry (`.stubs.json`). This means the existing `stub_agents` field in `.test.yaml` becomes unnecessary for catalogue-deployed tests — the deploy tool handles stub agent rendering as part of the full deployment.
 
-The existing `agents/` folder and `stub_agents` mechanism remain available for edge cases or subagent-layer tests that don't use the test catalogue path.
+The `stub_agents` mechanism remains available for edge cases or subagent-layer tests that don't use the test catalogue path.
 
 ---
 
-## 7. Deploy Tool Dependency
+## 8. Deploy Tool Dependency
 
 AgentTest uses the deploy tool as a subprocess, through the `domain.AgentDeployer` port. This is a binary dependency, not a library import — the harness isolation boundary forbids importing `mosaic-deploy` directly.
 
-### 7.1 Primary Interface: `deploy` Subcommand
+### 8.1 Primary Interface: `deploy` Subcommand
 
-The primary deployment mechanism is the `deploy` subcommand, which deploys an orchestrator and all agents referenced by selected workflows into a workspace in a single call. This matches the test setup need exactly: one call produces a fully-wired sandbox with the orchestrator and all its stub collaborators.
+The `deploy` subcommand deploys an orchestrator and all agents referenced by the selected workflows into a workspace in a single call: one call produces a fully-wired sandbox with the orchestrator and all its stub collaborators. The port passes `--catalog-folder`, `--workspace`, `--workflows`, `--harness` and `--output json`, and preflight uses `--dry-run`.
 
-All required deploy tool capabilities exist:
+### 8.2 Secondary Interface: `render` Subcommand
 
-| Capability | Flag | Status |
-|-----------|------|--------|
-| Redirect catalogue resolution | `deploy --catalog-folder` | Implemented |
-| Deploy orchestrator + agents for workflows | `deploy --workflows` | Implemented |
-| Workspace destination | `deploy --workspace` | Implemented |
-| Dry-run validation | `deploy --dry-run` | Implemented |
-| JSON output | `deploy --output json` | Implemented |
-
-The remaining work is AgentTest-side: wiring `--catalog-folder` into the `agentdeploy` port and adding a `Deploy` method that calls the `deploy` subcommand.
-
-### 7.2 Secondary Interface: `render` Subcommand
-
-The `render` subcommand (single-agent rendering) remains available for edge cases: subagent-layer tests, rendering from an arbitrary source path, or any test that needs an agent not covered by the workflow-driven deployment. AgentTest's existing `agentdeploy` port already uses `render` — the migration to `deploy` is additive, not a replacement.
-
-| Capability | Flag | Status |
-|-----------|------|--------|
-| Render arbitrary source file | `render --source` | Exists |
-| Render catalogue agent | `render --source-agent` | Exists |
-| Workflow selection | `render --workflows` | Exists |
-| Workspace destination | `render --workspace` | Exists |
-| Overwrite existing | `render --overwrite` | Exists |
-| Dry-run validation | `render --dry-run` | Exists |
-| JSON output | `render --output json` | Exists |
-
-### 7.3 Implementation Path
-
-The deploy tool's `--catalog-folder` is implemented. With it, the catalogue stack (here the test catalogue alone) supplies the protocol, bundle and harness injections as well as agents and workflows.
-
-AgentTest's `agentdeploy` port needs:
-1. A `CatalogFolder` field in `Options`, emitting `--catalog-folder` when non-empty.
-2. A `Deploy` method on the `AgentDeployer` interface that calls the `deploy` subcommand with `--catalog-folder`, `--workspace`, `--workflows`, `--harness`, `--dry-run`, and `--output json`.
-3. The runner's setup phase must call `Deploy` (single call) for catalogue-based tests, falling back to per-agent `Render` for `stub_agents`-based tests.
-
-See `Requirements-agentTest.md` for the full requirement set.
+The `render` subcommand (single-agent rendering) serves tests declaring `stub_agents`: subagent-layer tests, rendering from an arbitrary source path, or any test that needs an agent not covered by the workflow-driven deployment.
 
 ---
 
----
+## 9. Concurrent Execution Model
 
-## 8. Concurrent Execution Model
-
-### 8.1 What the Bound Governs
+### 9.1 What the Bound Governs
 
 `MaxConcurrentRuns` is a single bound over the full (test × repetition) matrix produced by a suite run. It limits how many test attempts — each being a unique (test, repetition) pair — execute simultaneously across the entire suite. There is no separate bound per test and no separate bound per repetition level; one number controls both.
 
@@ -463,7 +493,7 @@ The scheduling unit is one repetition of one test. Each unit occupies exactly on
 
 Within a slot, the two raw attempts of one repetition (the initial attempt and, if `NeedsRetry` fires, its retry) execute strictly in order — they are serialised inside their slot regardless of the suite-level bound. Concurrency only applies across slots, never within one.
 
-### 8.2 What a Bound of 1 Guarantees
+### 9.2 What a Bound of 1 Guarantees
 
 A bound of `1` is the sequential degenerate case: only one attempt is ever in progress at any moment. The suite processes each (test, repetition) pair in declared plan order, one at a time, completing each attempt's full lifecycle before beginning the next. This reproduces the pre-concurrency behaviour exactly and is guaranteed never to create a second sandbox while the first exists.
 
@@ -475,7 +505,7 @@ A bound of `1` therefore guarantees:
 
 This is the right choice for inspecting a single run's diagnostic output interactively, for running on a machine with very limited resources, or for comparing against a concurrent run to verify identical behaviour.
 
-### 8.3 How Ordering and Identity Are Preserved Under Concurrency
+### 9.3 How Ordering and Identity Are Preserved Under Concurrency
 
 **Report ordering.** `suite.Run` schedules attempts in declared plan order and collects results into the same fixed-length slice. Concurrent completion of results does not affect the order in which they appear in the report — each result is written to its pre-allocated position in the plan-ordered slice regardless of when it finished. The report always reflects the declared suite order.
 
@@ -485,11 +515,11 @@ This is the right choice for inspecting a single run's diagnostic output interac
 
 ---
 
-## 9. Resource Cost of a Chosen Bound
+## 10. Resource Cost of a Chosen Bound
 
 The concurrency bound directly multiplies the resources AgentTest holds simultaneously. This section states what each resource is, how many exist at a given bound, and how sandbox retention changes the figures.
 
-### 9.1 Per-Attempt Resources
+### 10.1 Per-Attempt Resources
 
 Each attempt in flight — one slot of the bound — creates and holds:
 
@@ -498,13 +528,13 @@ Each attempt in flight — one slot of the bound — creates and holds:
 | **Sandbox directory** | Root directory under `<workspaceRoot>/`; named `<suiteRunID>-<testID>-<runNumber>` | 1 entry in the filesystem; the container for everything below |
 | **Deployed agent tree** (`subject/`) | The subject orchestrator and all its stub collaborators, as rendered by the deploy tool into the sandbox's `subject/` subdirectory | Proportional to the catalogue agents referenced by the test — typically a few hundred KB of text files |
 | **Relocated harness configuration tree** (`subject/<harness-config-dir>/`) | The harness's own configuration directory (e.g. `.claude/` for `claude-code`), relocated into the sandbox so the harness process sees per-run configuration rather than the user's real configuration | Session transcript tree plus hook files; on an observed live run this was several MB including the transcript |
-| **Interception control directory** (`control/`) | The stub registry file, the parallel-group document, the run-state lock file, the early-exit sentinel file, and the invocation log, all written by the interception pipeline during the run | A few KB per attempt; the invocation log grows with each intercepted dispatch but stays small for typical test suites |
+| **Interception control directory** (`control/`) | The stub registry and parallel-group documents, the run state and its lock, the invocation log, the early-exit sentinel, the plugin marker, the stop file and fault files, and on Claude Code the generated plugin | A few KB per attempt; the invocation log grows with each intercepted dispatch but stays small for typical test suites |
 | **Deploy log** | One log file written by the deploy tool subprocess during sandbox setup, capturing the rendering trace for the attempt's agents | Tens of KB per attempt; captured in the run's own log folder outside the sandbox |
 | **Diagnostic capture** | The subject process's stdout and stderr, captured to a file by the harness adapter during supervised execution | Tens of KB per attempt for a typical run; grows with the number of dispatches and the verbosity of the subject's output |
 | **Harness process** | The harness CLI process (`claude` or equivalent) running the subject agent | One OS process per slot; each process holds its own open file handles and memory for the session |
-| **Interceptor processes** | Short-lived processes spawned by the harness for each dispatch, converging on the slot's lock file | Several per dispatch; they exit immediately after delivering the stub reply |
+| **Interceptor processes** | Short-lived processes spawned by the harness for each dispatch, converging on the slot's lock file | Several per dispatch; each answers one call and exits |
 
-### 9.2 Total Resources at a Given Bound N
+### 10.2 Total Resources at a Given Bound N
 
 At a bound of N, at steady state (all N slots occupied):
 
@@ -518,7 +548,7 @@ At a bound of N, at steady state (all N slots occupied):
 
 All of these are released when a slot completes teardown. Teardown always runs, so resources do not accumulate beyond the bound under normal operation.
 
-### 9.3 Multiplication Under Sandbox Retention
+### 10.3 Multiplication Under Sandbox Retention
 
 When retention is set to `OnFailure` or `Always`, teardown deliberately skips sandbox removal for the matching runs. This breaks the resource-release guarantee:
 

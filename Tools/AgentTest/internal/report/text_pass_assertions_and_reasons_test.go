@@ -368,14 +368,14 @@ func TestRenderText_Reasons_MultipleReasonsAllRendered(t *testing.T) {
 				Aggregate: domain.AggregateResult{
 					TestName:  "multi-reason-failure",
 					Verdict: domain.VerdictFail,
-					Reasons: []domain.FailureReason{domain.ReasonAssertion, domain.ReasonEchoMismatch},
+					Reasons: []domain.FailureReason{domain.ReasonAssertion, domain.FailureReason("ECHO_MISMATCH")},
 					Counted: 1,
 				},
 				Runs: []report.RunReport{
 					{
 						Key:     domain.RunKey{RunID: "run-001", TestName: "multi-reason-failure", RunNumber: 1},
 						Verdict: domain.VerdictFail,
-						Reasons: []domain.FailureReason{domain.ReasonAssertion, domain.ReasonEchoMismatch},
+						Reasons: []domain.FailureReason{domain.ReasonAssertion, domain.FailureReason("ECHO_MISMATCH")},
 						Duration: time.Second,
 					},
 				},
@@ -389,7 +389,7 @@ func TestRenderText_Reasons_MultipleReasonsAllRendered(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RenderText returned an error: %v", err)
 	}
-	for _, reason := range []domain.FailureReason{domain.ReasonAssertion, domain.ReasonEchoMismatch} {
+	for _, reason := range []domain.FailureReason{domain.ReasonAssertion, domain.FailureReason("ECHO_MISMATCH")} {
 		if !strings.Contains(out, string(reason)) {
 			t.Errorf("text report does not mention run.Reasons value %q; all failure reasons must be surfaced.\ngot:\n%s", reason, out)
 		}

@@ -8,7 +8,22 @@ import "context"
 //
 // The conformance suite (internal/harness/contract) is the authority on its
 // obligations; this port answers exactly the questions the suite asks.
+//
+// For replies to reach the subject directly, without a real collaborator
+// repeating them, a harness needs four abilities:
+//
+//  1. Supply the reply: TranslateOutcome renders OutcomeDeliver with the exact
+//     InterceptionOutcome.Reply.
+//  2. Link it to its dispatch: the pre, release and dispatch-failed calls of
+//     one dispatch carry the same non-empty, run-unique CorrelationToken.
+//  3. Choose the moment of release: TranslateCall understands PhaseRelease and
+//     TranslateOutcome renders OutcomeWait distinctly from OutcomeDeliver.
+//  4. Detect an inactive plugin: PluginStatusReporter, part of this port.
+//
+// The conformance suite checks all four on every adapter.
 type HarnessAdapter interface {
+	PluginStatusReporter
+
 	// ID returns the stable harness identifier used to select a variant of a
 	// hook bundle and to name the adapter in reports. Example: "claude-code".
 	ID() string
@@ -51,10 +66,9 @@ type HarnessAdapter interface {
 	SpawnPlan(ctx context.Context, subject SubjectUnderTest, p Provisioning) (SpawnPlan, error)
 
 	// TranslateCall converts a native interception payload into the
-	// normalized model. phase distinguishes the pre-invocation from the
-	// post-invocation interception point. An unrecognised or malformed
-	// payload MUST be returned as an error, never a panic and never a
-	// zero-valued call.
+	// normalized model. phase names the interception phase the payload came
+	// from. An unrecognised or malformed payload MUST be returned as an error,
+	// never a panic and never a zero-valued call.
 	TranslateCall(phase InterceptionPhase, native []byte) (InterceptedCall, error)
 
 	// TranslateOutcome converts a decision back into whatever the harness's
@@ -324,4 +338,10 @@ type RenderAgentResult struct {
 	SourceVersion string
 	// AgentKey is the slug the definition was rendered under.
 	AgentKey string
+}
+
+// StandInModelSource is optional: the model name an adapter wants in stand-in
+// agent definitions. It is never a user setting and never called.
+type StandInModelSource interface {
+	StandInModel() string
 }

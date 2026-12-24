@@ -22,26 +22,21 @@ package e2e
 // fake.Options.SubjectTurns (encoded into Stdin by the adapter) says only
 // which collaborator identity the subject invokes next, or that it is
 // finished — enough to drive sequencing, but not enough to give an invoked
-// call a task message worth asserting on, and not enough to reconstruct
-// fake.Options.Script (the collaborator responses that drive echo fidelity)
-// across the process boundary a real subprocess spawn creates. Both are
-// supplied out of band, over an environment variable naming a JSON sidecar
+// call a task message worth asserting on. That, and the settings the
+// stand-in needs, are supplied out of band, over an environment variable naming a JSON sidecar
 // file (standinScript, below) that RunScenario writes before the run starts.
 // This is test-only wiring invented for this suite; it changes no
 // production contract and is invisible to everything under test.
 //
-// For each invocation the script names, the stand-in performs the identical
-// pre/post interception sequence a real harness's hooks would trigger,
+// For each invocation the script names, the stand-in performs the
+// accept/release interception sequence a real harness's hooks would trigger,
 // through the real internal/interceptor shell, against a fresh
 // internal/harness/fake.Adapter reconstructed from the sidecar — the same
 // package, and the same conformance-suite-passing translation logic, that
 // governs every other scripted run in this module.
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -83,12 +78,11 @@ func TestMain(m *testing.M) {
 // SpawnPlan's Stdin does not, plus the per-invocation task message content a
 // task-message assertion needs.
 type standinScript struct {
-	Capabilities domain.HarnessCapabilities `json:"capabilities"`
-	// CollaboratorTurns mirrors fake.Options.Script: keyed by
-	// domain.CollaboratorIdentity.Key(), consumed in order.
-	CollaboratorTurns map[string][]sidecarTurn `json:"collaborator_turns"`
+	// Plugin mirrors fake.Options.Plugin.
+	Plugin fake.PluginMode `json:"plugin,omitempty"`
 	// InvocationDetails supplies the task message content for each Invoke
-	// turn, keyed and consumed the same way.
+	// turn that carries none of its own, keyed by
+	// domain.CollaboratorIdentity.Key() and consumed in order.
 	InvocationDetails map[string][]sidecarDetail `json:"invocation_details"`
 	// SleepBeforeExit, when non-zero, blocks runStandin before it processes
 	// any turn — this suite's own way of making a scripted subject genuinely
@@ -161,14 +155,6 @@ type standinScript struct {
 // dependency on what PIDs happen to be free on the machine running the test.
 const deadLockPID = -1
 
-// sidecarTurn mirrors fake.Turn in a JSON-safe shape (error values do not
-// marshal).
-type sidecarTurn struct {
-	Body   string          `json:"body,omitempty"`
-	Raw    json.RawMessage `json:"raw,omitempty"`
-	ErrMsg string          `json:"err_msg,omitempty"`
-}
-
 // sidecarDetail carries the fields the fake adapter's own native wire shape
 // accepts for a call (see wireCallOut below) — the subset of TaskMessage
 // this test double can populate.
@@ -185,6 +171,12 @@ type sidecarDetail struct {
 type wireSubjectTurn struct {
 	Invoke *wireIdentity `json:"invoke,omitempty"`
 	Result *wireResult   `json:"result,omitempty"`
+
+	Message      *domain.TaskMessage `json:"message,omitempty"`
+	Label        string              `json:"label,omitempty"`
+	Background   bool                `json:"background,omitempty"`
+	HarnessFails bool                `json:"harness_fails,omitempty"`
+	Collect      []string            `json:"collect,omitempty"`
 }
 
 type wireIdentity struct {
@@ -198,28 +190,12 @@ type wireResult struct {
 	ExitCode        int    `json:"exit_code"`
 }
 
-// wireCallOut is the native payload this stand-in sends into
-// fake.Adapter.TranslateCall, matching that package's own private wireCall
-// field names exactly (phase, tool, agent, agent_instance_id,
-// task_description, token). AgentID is only populated for the completion
-// phase, where fake.Adapter expects an agent_id field instead of a token.
-type wireCallOut struct {
-	Phase           string `json:"phase"`
-	Tool            string `json:"tool"`
-	Agent           string `json:"agent"`
-	AgentInstanceID string `json:"agent_instance_id"`
-	TaskDescription string `json:"task_description"`
-	Token           string `json:"token"`
-	AgentID         string `json:"agent_id,omitempty"`
-}
-
 // wireReplyIn decodes what fake.Adapter.TranslateOutcome writes back,
 // matching that package's own private wireReply field names.
 type wireReplyIn struct {
-	Kind   string          `json:"kind"`
-	Body   json.RawMessage `json:"body,omitempty"`
-	Prompt string          `json:"prompt,omitempty"`
-	Token  string          `json:"token"`
+	Kind  string          `json:"kind"`
+	Body  json.RawMessage `json:"body,omitempty"`
+	Token string          `json:"token"`
 }
 
 // standinClock is the real wall clock. It is a distinct type from any other
@@ -294,10 +270,7 @@ func runStandin() int {
 		return printFallbackResult()
 	}
 
-	adapter := fake.New(fake.Options{
-		Capabilities: sc.Capabilities,
-		Script:       reconstructScript(sc.CollaboratorTurns),
-	})
+	adapter := fake.New(fake.Options{Plugin: sc.Plugin})
 
 	clock := standinClock{}
 	registry, regErr := interceptor.LoadRegistry(controlDir)
@@ -318,62 +291,15 @@ func runStandin() int {
 	}
 	effects := sideeffects.NewApplier(resolver)
 
-	detailIdx := map[string]int{}
-	seq := 0
-	var lastResult *wireResult
-	var halted bool
-	probeResults := map[string]bool{}
-
 	currentTestID, currentRunNumber := readTestIdentity(store)
 	skipInvoke := intInSlice(sc.SkipInvokeOnRuns, currentRunNumber) || stringInSlice(sc.SkipInvokeForTestIDs, currentTestID)
 
-	i := 0
-	for i < len(turns) && !halted {
-		t := turns[i]
-		switch {
-		case t.Invoke != nil:
-			// A run of consecutive Invoke turns (no Result turn between
-			// them) is one concurrency batch: every member's pre-invocation
-			// interception runs before any member's post-invocation
-			// interception does, so their recorded start/end intervals
-			// genuinely overlap — see concurrencyBatch's own doc comment for
-			// why this needs no goroutines to be honest evidence about
-			// concurrency.
-			batchStart := i
-			for i < len(turns) && turns[i].Invoke != nil {
-				i++
-			}
-			if skipInvoke {
-				// SkipInvokeOnRuns names this run: the scripted subject
-				// "decides" not to dispatch any collaborator in this batch —
-				// no interception call is made, so no stub is matched and no
-				// side effect fires. Used to make repetitions of one test
-				// produce different observable outcomes from one fixed
-				// subject-turn script.
-				continue
-			}
-			batch := turns[batchStart:i]
-			if !concurrencyBatch(adapter, store, log, effects, clock, registry, groups,
-				controlDir, subjectDir, sc.InvocationDetails, detailIdx, &seq, sc.ProbeFiles, probeResults, batch) {
-				halted = true
-			}
-
-		case t.Result != nil:
-			lastResult = t.Result
-			i++
-
-		default:
-			i++
-		}
+	subject := newDirectSubject(adapter, sc, store, log, effects, registry, groups, controlDir, subjectDir)
+	if !skipInvoke {
+		subject.run(turns)
 	}
-
-	if probePath := os.Getenv(probeEnvVar); probePath != "" && len(sc.ProbeFiles) > 0 {
-		if data, err := json.Marshal(probeResults); err == nil {
-			if err := os.WriteFile(probePath, data, 0o644); err != nil {
-				fmt.Fprintln(os.Stderr, "fake-subject: writing probe results:", err)
-			}
-		}
-	}
+	subject.writeObservations()
+	lastResult := scriptedResult(turns)
 
 	if lastResult == nil {
 		// If the early-exit sentinel was written by a cutoff during this run,
@@ -391,6 +317,17 @@ func runStandin() int {
 	out, _ := json.Marshal(lastResult)
 	fmt.Fprintln(os.Stdout, string(out))
 	return 0
+}
+
+// scriptedResult returns the last result turn of the script, or nil.
+func scriptedResult(turns []wireSubjectTurn) *wireResult {
+	var last *wireResult
+	for _, t := range turns {
+		if t.Result != nil {
+			last = t.Result
+		}
+	}
+	return last
 }
 
 // intInSlice reports whether n appears in xs.
@@ -411,199 +348,6 @@ func stringInSlice(xs []string, s string) bool {
 		}
 	}
 	return false
-}
-
-// concurrencyBatch drives the pre-invocation interception for every member
-// of batch, in order, before driving any member's post-invocation
-// interception — also in order. A batch of one behaves exactly as the
-// previous turn-at-a-time loop did (pre immediately followed by post),
-// so every existing scenario's behaviour is unchanged.
-//
-// A batch of two or more is what makes a genuine, honest overlap
-// reconstructible from the invocation log: internal/concurrency.Peaks
-// derives overlap from each invocation's recorded start and end timestamps
-// alone, so two invocations whose starts both precede either one's end are,
-// by that same evidence, concurrent — regardless of whether the process
-// that produced them used real goroutines. A single-process stand-in
-// cannot honestly claim OS-level concurrency for a scripted subject in the
-// first place (there is no real second collaborator process to overlap
-// with); reordering when each interception point fires is the whole of what
-// "the subject dispatched two collaborators in parallel" can mean here, and
-// it is exactly what internal/concurrency.Peaks is defined to read off the
-// log.
-//
-// When the adapter declares SupportsReplyRecovery, concurrencyBatch
-// additionally drives a completion-phase interception for every dispatch
-// that did not terminate at the pre-invocation point. The completion event
-// is driven after all post-phase events for the batch, in the same order
-// the post events were driven. The synthetic agent_id is stable for a
-// given sequence number, so the decision core's sole-outstanding fallback
-// can correlate it back to its dispatch when exactly one is in flight.
-//
-// Returns false when a member's pre-invocation interception halts the run,
-// in which case the caller stops the whole script rather than continuing
-// with a partial batch.
-func concurrencyBatch(
-	adapter *fake.Adapter,
-	store runstate.Store,
-	log invlog.Log,
-	effects sideeffects.Applier,
-	clock domain.Clock,
-	registry domain.StubRegistry,
-	groups []domain.ParallelGroup,
-	controlDir, subjectDir string,
-	details map[string][]sidecarDetail,
-	detailIdx map[string]int,
-	seq *int,
-	probeFiles []string,
-	probeResults map[string]bool,
-	batch []wireSubjectTurn,
-) bool {
-	type pending struct {
-		id      domain.CollaboratorIdentity
-		token   string
-		agentID string // synthetic agent_id for the completion phase
-		needsPost bool // true for OutcomeRewritePrompt dispatches
-	}
-	var toProcess []pending // all non-terminating dispatches
-
-	replyRecovery := adapter.Capabilities().SupportsReplyRecovery
-
-	for _, t := range batch {
-		id := domain.CollaboratorIdentity{ToolName: t.Invoke.Tool, AgentIdentity: t.Invoke.Agent}
-		key := id.Key()
-		idx := detailIdx[key]
-		detailIdx[key] = idx + 1
-		var detail sidecarDetail
-		if ds := details[key]; idx < len(ds) {
-			detail = ds[idx]
-		}
-		*seq++
-		token := fmt.Sprintf("standin-%d", *seq)
-		agentID := fmt.Sprintf("fake-agent-%d", *seq)
-		testID, runNumber := readTestIdentity(store)
-
-		reply, ok := runInterception(adapter, store, log, effects, clock, registry, groups,
-			controlDir, subjectDir, testID, runNumber, domain.PhasePre,
-			wireCallOut{Phase: "pre", Tool: id.ToolName, Agent: id.AgentIdentity,
-				AgentInstanceID: detail.AgentInstanceID, TaskDescription: detail.TaskDescription, Token: token})
-		if !ok {
-			return false
-		}
-		switch reply.Kind {
-		case string(domain.OutcomeHalt):
-			return false
-		case string(domain.OutcomeSubstitute):
-			// Substitution terminates at the pre-invocation point: no post or
-			// completion event follows. TerminatesAtPre(OutcomeSubstitute) = true.
-		case string(domain.OutcomeRewritePrompt):
-			// OutcomeRewritePrompt always needs a post-phase close; when reply
-			// recovery is enabled it also needs a completion event.
-			toProcess = append(toProcess, pending{
-				id: id, token: reply.Token, agentID: agentID, needsPost: true,
-			})
-		default:
-			// OutcomePassthrough and anything else: the collaborator runs without
-			// interception. With reply recovery, a completion event still follows
-			// so the decision core can apply the cutoff rule.
-			if replyRecovery {
-				toProcess = append(toProcess, pending{
-					id: id, token: token, agentID: agentID, needsPost: false,
-				})
-			}
-		}
-	}
-
-	// Every declared side effect from this batch's stub matches has already
-	// been applied (internal/interceptor.Run applies side effects during the
-	// pre-invocation phase, before writing its reply — see interceptor.go's
-	// own ordering doc comment), so this is the point at which a probed
-	// file's existence genuinely predates the collaborator's reply being
-	// delivered to the subject.
-	for _, path := range probeFiles {
-		_, statErr := os.Stat(filepath.Join(subjectDir, filepath.FromSlash(path)))
-		probeResults[path] = statErr == nil
-	}
-
-	// Drive the post-phase for all dispatches that need it.
-	for _, p := range toProcess {
-		if !p.needsPost {
-			continue
-		}
-		testID, runNumber := readTestIdentity(store)
-		runInterception(adapter, store, log, effects, clock, registry, groups,
-			controlDir, subjectDir, testID, runNumber, domain.PhasePost,
-			wireCallOut{Phase: "post", Tool: p.id.ToolName, Agent: p.id.AgentIdentity, Token: p.token})
-	}
-
-	// When reply recovery is declared, drive a completion-phase event for
-	// every non-terminating dispatch after all post events for the batch. This
-	// mirrors what a real reply-recovery harness does: its SubagentStop hook
-	// fires once per completed collaborator, after the collaborator finishes,
-	// and is what the decision core applies the cutoff rule to.
-	if replyRecovery {
-		for _, p := range toProcess {
-			testID, runNumber := readTestIdentity(store)
-			runInterception(adapter, store, log, effects, clock, registry, groups,
-				controlDir, subjectDir, testID, runNumber, domain.PhaseCompletion,
-				wireCallOut{Phase: "completion", Tool: p.id.ToolName, Agent: p.id.AgentIdentity, AgentID: p.agentID})
-		}
-	}
-
-	return true
-}
-
-// runInterception drives one interceptor.Run call and decodes its reply. The
-// second return is false when the reply could not be decoded, in which case
-// the caller stops the script rather than guessing.
-func runInterception(
-	adapter *fake.Adapter,
-	store runstate.Store,
-	log invlog.Log,
-	effects sideeffects.Applier,
-	clock domain.Clock,
-	registry domain.StubRegistry,
-	groups []domain.ParallelGroup,
-	controlDir, subjectDir, testID string,
-	runNumber int,
-	phase domain.InterceptionPhase,
-	call wireCallOut,
-) (wireReplyIn, bool) {
-	native, err := json.Marshal(call)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "fake-subject: encoding native call:", err)
-		return wireReplyIn{}, false
-	}
-
-	var out bytes.Buffer
-	interceptor.Run(context.Background(), interceptor.Config{
-		ControlDir: controlDir,
-		SubjectDir: subjectDir,
-		Phase:      phase,
-
-		Adapter: adapter,
-		State:   store,
-		Log:     log,
-		Effects: effects,
-		Clock:   clock,
-
-		Registry: registry,
-		Groups:   groups,
-
-		TestID:    testID,
-		RunNumber: runNumber,
-
-		In:   bytes.NewReader(native),
-		Out:  &out,
-		Diag: os.Stderr,
-	})
-
-	var reply wireReplyIn
-	if err := json.Unmarshal(out.Bytes(), &reply); err != nil {
-		fmt.Fprintln(os.Stderr, "fake-subject: decoding interceptor reply:", err)
-		return wireReplyIn{}, false
-	}
-	return reply, true
 }
 
 // seedDeadLock overwrites the run-state lock runner.setup already
@@ -635,27 +379,6 @@ func readTestIdentity(store runstate.Store) (string, int) {
 		return s.TestID, s.RunNumber
 	}
 	return "", 0
-}
-
-// reconstructScript converts the sidecar's JSON-safe turns back into
-// fake.Options.Script.
-func reconstructScript(in map[string][]sidecarTurn) map[string][]fake.Turn {
-	if in == nil {
-		return nil
-	}
-	out := make(map[string][]fake.Turn, len(in))
-	for key, turns := range in {
-		converted := make([]fake.Turn, 0, len(turns))
-		for _, t := range turns {
-			ft := fake.Turn{Body: t.Body, Raw: t.Raw}
-			if t.ErrMsg != "" {
-				ft.Err = errors.New(t.ErrMsg)
-			}
-			converted = append(converted, ft)
-		}
-		out[key] = converted
-	}
-	return out
 }
 
 // loadStandinScript reads and decodes the sidecar RunScenario wrote.

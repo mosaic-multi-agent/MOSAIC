@@ -1,7 +1,6 @@
 // Package opencodev2 is the OpenCode V2 harness adapter: identity, spawn
 // planning, envelope decoding, configuration-scope inspection and
-// provisioning. It sits beside the V1 opencode package and imports nothing
-// from it.
+// provisioning.
 package opencodev2
 
 import (

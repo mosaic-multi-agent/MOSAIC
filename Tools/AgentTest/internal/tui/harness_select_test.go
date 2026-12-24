@@ -96,11 +96,11 @@ func TestNavigation_HarnessSelect_DownEnter_MovesToModelSelectAndRecordsSelectio
 // selection — not silently fall back to the initial Options.Harness the
 // invocation started with.
 //
-// Stage 12 inserts a model-selection screen between harness selection and
-// suite selection, so the flow is now: harness-select → model-select (subject
-// phase, Enter) → model-select (stub phase, Enter) → suite-select → start.
+// A model-selection screen sits between harness selection and suite
+// selection, so the flow is: harness-select → model-select (Enter) →
+// suite-select → start.
 // This test navigates through model-select with default selections (no model
-// catalog is wired, so both phases accept an empty choice) to reach the suite.
+// catalog is wired, so the screen accepts an empty choice) to reach the suite.
 func TestHarnessSelect_SelectionReachesPreflightInput(t *testing.T) {
 	catalog := twoHarnessCatalog()
 
@@ -121,12 +121,11 @@ func TestHarnessSelect_SelectionReachesPreflightInput(t *testing.T) {
 	m, _ = safeUpdate(t, m, keyType(tea.KeyDown))
 	m, _ = safeUpdate(t, m, keyMsg("\r")) // choose the harness → model-select
 
-	// Navigate through model-select (empty catalog: both phases accept Enter).
+	// Navigate through model-select (empty catalog: Enter advances).
 	if m.Screen() != ScreenModelSelect {
 		t.Fatalf("Screen() after harness selection = %q, want %q", m.Screen(), ScreenModelSelect)
 	}
-	m, _ = safeUpdate(t, m, keyMsg("\r")) // model-select subject phase
-	m, _ = safeUpdate(t, m, keyMsg("\r")) // model-select stub phase
+	m, _ = safeUpdate(t, m, keyMsg("\r")) // model-select
 
 	if m.Screen() != ScreenSuiteSelect {
 		t.Fatalf("Screen() after model-select = %q, want %q", m.Screen(), ScreenSuiteSelect)

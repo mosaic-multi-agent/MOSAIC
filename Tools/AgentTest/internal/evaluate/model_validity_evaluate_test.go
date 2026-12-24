@@ -36,7 +36,6 @@ func TestEvaluate_ObservedEqualsSelection_RunIsEvaluatedNormally(t *testing.T) {
 func TestEvaluate_CarriesObservedModelsAlongsideSelection(t *testing.T) {
 	ev := baseEvidence()
 	ev.SubjectModel = "anthropic/model-a"
-	ev.StubModel = "anthropic/model-stub"
 	ev.ObservedSubjectModels = observedModel("anthropic/model-a")
 
 	got := evaluate.Evaluate(ev)
@@ -44,27 +43,11 @@ func TestEvaluate_CarriesObservedModelsAlongsideSelection(t *testing.T) {
 	if len(got.ObservedSubjectModels) != 1 || got.ObservedSubjectModels[0] != "anthropic/model-a" {
 		t.Errorf("ObservedSubjectModels = %v, want [anthropic/model-a]", got.ObservedSubjectModels)
 	}
-	if got.SubjectModel != "anthropic/model-a" || got.StubModel != "anthropic/model-stub" {
-		t.Errorf("selection = (%q, %q), want it carried unchanged next to the observed models", got.SubjectModel, got.StubModel)
+	if got.SubjectModel != "anthropic/model-a" {
+		t.Errorf("selection = %q, want it carried unchanged next to the observed models", got.SubjectModel)
 	}
 	if got.ModelValidity != domain.ModelVerified {
 		t.Errorf("ModelValidity = %q, want %q for a provider-qualified observation equal to the selection", got.ModelValidity, domain.ModelVerified)
-	}
-}
-
-func TestEvaluate_StubModelDifferingFromObservedSubject_DoesNotAffectValidity(t *testing.T) {
-	ev := baseEvidence()
-	ev.SubjectModel = "model-a"
-	ev.StubModel = "model-stub-never-observed"
-	ev.ObservedSubjectModels = observedModel("model-a")
-
-	got := evaluate.Evaluate(ev)
-
-	if got.ModelValidity != domain.ModelVerified {
-		t.Errorf("ModelValidity = %q, want %q; the stub model is neither verified nor compared with the subject observation", got.ModelValidity, domain.ModelVerified)
-	}
-	if len(got.ObservedSubjectModels) != 1 || got.ObservedSubjectModels[0] != "model-a" {
-		t.Errorf("observed subject models = %v, want only model-a", got.ObservedSubjectModels)
 	}
 }
 

@@ -20,6 +20,10 @@ var stubRegistryKnownFields = map[string]bool{
 	"stubs":            true,
 }
 
+// removedPassthroughPolicy is a policy stubs files may still declare; it is
+// rejected with a message naming what to use instead.
+const removedPassthroughPolicy = "passthrough"
+
 type wireStubMatch struct {
 	Tool       string `json:"tool"`
 	Agent      string `json:"agent"`
@@ -83,6 +87,16 @@ func ParseStubRegistry(src Source) (domain.StubRegistry, Report) {
 	}
 
 	policy := domain.UnmatchedPolicy(wire.OnUnmatched)
+	if wire.OnUnmatched == removedPassthroughPolicy {
+		report.Add(Diagnostic{
+			Severity: SeverityError,
+			Code:     "removed-policy-passthrough",
+			Path:     src.Path,
+			Pointer:  "on_unmatched",
+			Message: `on_unmatched "passthrough" is no longer supported because it lets a real subagent run; ` +
+				`use "halt" or "generic-response" instead`,
+		})
+	}
 	if policy == domain.UnmatchedGenericResponse && len(wire.GenericResponse) == 0 {
 		report.Add(Diagnostic{
 			Severity: SeverityError,
@@ -123,6 +137,8 @@ func ParseStubRegistry(src Source) (domain.StubRegistry, Report) {
 		}
 		reg.Stubs = append(reg.Stubs, stub)
 	}
+	parseStubMatchArtifacts(src, src.Data, reg.Stubs, &report)
+	parseReleaseConditions(src, src.Data, reg.Stubs, &report)
 
 	return reg, report
 }

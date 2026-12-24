@@ -68,6 +68,10 @@ The precedence is not "first signal observed wins" in the naive sense — it is 
 - The buffered (`capacity 1`) result channel means the launch goroutine never blocks trying to deliver its result even if the sentinel path already won and nothing is actively receiving at that instant — it is drained once, right after `sentinelWon` is set, specifically so the goroutine can exit.
 - When the sentinel wins, the supervisor still waits for the launch goroutine's result (`out = <-resultCh`) before proceeding — it only overwrites the disposition and error on that result, it does not skip waiting for the goroutine to actually finish. This guarantees the launch goroutine has fully exited before `superviseExecution` returns, so no goroutine outlives the attempt.
 
+## Plugin supervision around the race
+
+`superviseWithPlugin` wraps the race for adapters that report plugin status. A watcher goroutine checks the stop file and the status on each sentinel poll, and, when the spawn plan sets `PluginProofAtFirstOutput`, at the subject's first output line. It cancels the run when the plugin is inactive, is not proven within `DefaultPluginActivationLimit` (60 s), or a stop file exists. A run it stops, or whose plugin proved faulty after the run ended, gets disposition `DispositionInfrastructureStop` and an `infrastructure_fault` record; a subject that never started stays `DispositionSpawnFailed`.
+
 ## Contract
 
 - **Input:** a context, the sandbox, the adapter's `SpawnPlan`, and `domain.RunSettings` (which may or may not declare a timeout).

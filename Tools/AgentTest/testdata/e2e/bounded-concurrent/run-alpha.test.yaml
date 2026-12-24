@@ -8,7 +8,7 @@ changelog:
     changes: "Initial."
 description: >
   First test in the bounded-concurrent scenario. Two repetitions, one
-  collaborator ("worker") dispatched per repetition and substituted directly.
+  collaborator ("worker") dispatched per repetition and answered directly.
   Both repetitions must pass so the aggregate verdict is PASS, confirming the
   concurrent scheduler preserves correctness under a bound above 1.
 layer: subagent

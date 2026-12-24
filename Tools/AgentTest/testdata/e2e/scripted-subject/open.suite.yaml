@@ -1,0 +1,12 @@
+schema_version: 1
+id: scripted-subject-open-e2e
+description: >
+  The scripted subject dispatches collaborators in the order its script
+  chooses; only the run's completion is asserted.
+defaults:
+  timeout: 30s
+  turn_limit: 20
+  repetitions: 1
+  pass_rate: 1.0
+tests:
+  - path: open.test.yaml

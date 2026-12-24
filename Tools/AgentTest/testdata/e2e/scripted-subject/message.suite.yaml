@@ -1,0 +1,12 @@
+schema_version: 1
+id: scripted-subject-message-e2e
+description: >
+  The scripted subject sends a task message with artifacts and the
+  human-in-the-loop flag.
+defaults:
+  timeout: 30s
+  turn_limit: 20
+  repetitions: 1
+  pass_rate: 1.0
+tests:
+  - path: message.test.yaml

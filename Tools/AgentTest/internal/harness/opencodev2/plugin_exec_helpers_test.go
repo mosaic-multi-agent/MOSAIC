@@ -2,51 +2,84 @@ package opencodev2_test
 
 // Helpers that run the generated interceptor plugin under node. The plugin is
 // provisioned for real, copied next to a driver script, and set up with a fake
-// host context. The interceptor executable in its bridges is a fake script run
-// by node that records the arguments and stdin it receives and prints a
-// scripted reply, so every assertion is about what the plugin actually does.
+// host. The interceptor executable in its bridges is a fake script run by node
+// that records what it receives and prints a scripted reply, so every assertion
+// is about what the plugin actually does.
 
 import (
 	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"mosaic-agent-test/internal/domain"
 )
 
+type obj = map[string]any
+
 type pluginStep struct {
-	Kind     string `json:"kind"`
-	Event    any    `json:"event,omitempty"`
-	Forwards int    `json:"forwards"`
+	Kind       string `json:"kind"`
+	Label      string `json:"label,omitempty"`
+	Input      obj    `json:"input,omitempty"`
+	SessionID  string `json:"sessionID,omitempty"`
+	ID         string `json:"id,omitempty"`
+	Answer     string `json:"answer,omitempty"`
+	Deliveries int    `json:"deliveries,omitempty"`
+	MS         int    `json:"ms,omitempty"`
 }
 
 type pluginScenario struct {
-	LogPath     string       `json:"logPath"`
-	NoSubscribe bool         `json:"noSubscribe,omitempty"`
-	NoToolHook  bool         `json:"noToolHook,omitempty"`
-	FailHooks   []string     `json:"failHooks,omitempty"`
-	Steps       []pluginStep `json:"steps"`
+	LogPath          string   `json:"logPath"`
+	Agents           []obj    `json:"agents"`
+	Denied           []string `json:"denied,omitempty"`
+	WrappedAgentList bool     `json:"wrappedAgentList,omitempty"`
+	NoToolHost       bool     `json:"noToolHost,omitempty"`
+	// NoSubagentTool is a host without a tool named subagent.
+	NoSubagentTool bool `json:"noSubagentTool,omitempty"`
+	// TransformNeverRuns is a host that never calls the editor callback.
+	TransformNeverRuns bool         `json:"transformNeverRuns,omitempty"`
+	MarkerPath         string       `json:"markerPath"`
+	ClampMS            int          `json:"clampMs,omitempty"`
+	Steps              []pluginStep `json:"steps"`
 }
 
 type stepResult struct {
-	Kind           string         `json:"kind"`
-	Threw          *string        `json:"threw"`
-	Event          map[string]any `json:"event"`
-	Forwarded      int            `json:"forwarded"`
-	SubscribeCount int            `json:"subscribeCount"`
+	Kind       string `json:"kind"`
+	Resolved   bool   `json:"resolved"`
+	Calls      int    `json:"calls"`
+	Deliveries int    `json:"deliveries"`
+}
+
+type executionResult struct {
+	Threw  *string `json:"threw"`
+	Result obj     `json:"result"`
 }
 
 type driverResult struct {
-	ID             string       `json:"id"`
-	Hooks          []string     `json:"hooks"`
-	SetupError     string       `json:"setupError"`
-	ImportError    string       `json:"importError"`
-	LogAfterSetup  int          `json:"logAfterSetup"`
-	SubscribeCount int          `json:"subscribeCount"`
-	Steps          []stepResult `json:"steps"`
-	Writes         []string     `json:"writes"`
+	ID               string                     `json:"id"`
+	SetupError       string                     `json:"setupError"`
+	ImportError      string                     `json:"importError"`
+	Replaced         bool                       `json:"replaced"`
+	LogAfterSetup    int                        `json:"logAfterSetup"`
+	Steps            []stepResult               `json:"steps"`
+	Executions       map[string]executionResult `json:"executions"`
+	Deliveries       []obj                      `json:"deliveries"`
+	Permissions      []obj                      `json:"permissions"`
+	NativeCalls      int                        `json:"nativeCalls"`
+	DefinitionBefore obj                        `json:"definitionBefore"`
+	DefinitionAfter  obj                        `json:"definitionAfter"`
+	Writes           []string                   `json:"writes"`
+
+	ExecuteToolRuns     []obj  `json:"executeToolRuns"`
+	MarkerBeforeReplace bool   `json:"markerBeforeReplace"`
+	MarkerAtReplace     string `json:"markerAtReplace"`
+
+	ExecuteDefinitionBefore obj `json:"executeDefinitionBefore"`
+	ExecuteDefinitionAfter  obj `json:"executeDefinitionAfter"`
 }
 
 type forwardedCall struct {
@@ -56,11 +89,12 @@ type forwardedCall struct {
 	Payload map[string]any `json:"-"`
 }
 
-// pluginRun configures one execution: scripted replies and exit codes per
-// phase, and the scenario to replay.
+// pluginRun configures one execution. Files are placed in the fake
+// interceptor's scenario directory; a non-empty Program replaces the
+// interceptor executable.
 type pluginRun struct {
-	Replies  map[string]string
-	Exits    map[string]int
+	Files    map[string]string
+	Program  string
 	Scenario pluginScenario
 }
 
@@ -68,8 +102,10 @@ type pluginOutcome struct {
 	driverResult
 	Calls      []forwardedCall
 	ControlDir string
-	ScriptDir  string
+	Sandbox    domain.Sandbox
 }
+
+const acceptReply = `{"decision":"accept"}`
 
 func requireNode(t *testing.T) string {
 	t.Helper()
@@ -80,8 +116,25 @@ func requireNode(t *testing.T) string {
 	return node
 }
 
-// runPlugin executes the scenario against the generated plugin and returns
-// what the driver observed plus every call the fake interceptor received.
+// accepting is a run whose pre calls are all accepted.
+func accepting(steps ...pluginStep) pluginRun {
+	return pluginRun{
+		Files:    map[string]string{"reply-pre": acceptReply, "reply-dispatch_failed": `{}`},
+		Scenario: pluginScenario{Steps: steps},
+	}
+}
+
+func defaultAgents() []obj {
+	return []obj{
+		{"id": "worker", "mode": "subagent"},
+		{"id": "checker", "mode": "all"},
+		{"id": "boss", "mode": "primary"},
+		{"id": "secret", "mode": "subagent"},
+	}
+}
+
+// runPlugin executes the run against the generated plugin and returns what the
+// driver observed plus every call the fake interceptor received.
 func runPlugin(t *testing.T, run pluginRun) pluginOutcome {
 	t.Helper()
 	node := requireNode(t)
@@ -89,18 +142,24 @@ func runPlugin(t *testing.T, run pluginRun) pluginOutcome {
 	sb := newSandbox(t, t.TempDir())
 	req := minimalProvisionRequest(sb)
 	req.InterceptorPath = node
+	if run.Program != "" {
+		req.InterceptorPath = run.Program
+	}
 	req.InterceptorArgs = []string{testdataPath(t, "plugin_driver", "fake_interceptor.mjs"), scriptDir}
-	pluginSrc := provisionInterceptor(t, sb, req)
 
 	pluginPath := filepath.Join(scriptDir, "plugin.mts")
-	writeTestFile(t, pluginPath, pluginSrc)
-	for phase, reply := range run.Replies {
-		writeTestFile(t, filepath.Join(scriptDir, "reply-"+phase), reply)
-	}
-	for phase, code := range run.Exits {
-		writeTestFile(t, filepath.Join(scriptDir, "exit-"+phase), itoa(code))
+	writeTestFile(t, pluginPath, provisionInterceptor(t, sb, req))
+	for name, content := range run.Files {
+		writeTestFile(t, filepath.Join(scriptDir, name), content)
 	}
 	run.Scenario.LogPath = filepath.Join(scriptDir, "log.jsonl")
+	run.Scenario.MarkerPath = filepath.Join(sb.ControlDir, pluginMarkerFile)
+	if run.Scenario.Agents == nil {
+		run.Scenario.Agents = defaultAgents()
+	}
+	if run.Scenario.Steps == nil {
+		run.Scenario.Steps = []pluginStep{} // marshal as [] so the driver can iterate
+	}
 	scenarioJSON, err := json.Marshal(run.Scenario)
 	if err != nil {
 		t.Fatalf("marshal scenario: %v", err)
@@ -117,7 +176,9 @@ func runPlugin(t *testing.T, run pluginRun) pluginOutcome {
 	if runErr != nil {
 		t.Fatalf("driver failed: %v\n%s", runErr, out)
 	}
-	return readOutcome(t, resultPath, scriptDir, sb.ControlDir)
+	outcome := readOutcome(t, resultPath, scriptDir, sb.ControlDir)
+	outcome.Sandbox = sb
+	return outcome
 }
 
 func readOutcome(t *testing.T, resultPath, scriptDir, controlDir string) pluginOutcome {
@@ -136,10 +197,13 @@ func readOutcome(t *testing.T, resultPath, scriptDir, controlDir string) pluginO
 	if res.ImportError != "" {
 		t.Fatalf("generated plugin does not load under node: %s", res.ImportError)
 	}
-	out := pluginOutcome{driverResult: res, ControlDir: controlDir, ScriptDir: scriptDir}
+	out := pluginOutcome{driverResult: res, ControlDir: controlDir}
 	out.Calls = readCalls(t, filepath.Join(scriptDir, "log.jsonl"))
 	if len(res.Writes) != 0 {
 		t.Errorf("plugin wrote to stdout/stderr: %q", res.Writes)
+	}
+	if res.NativeCalls != 0 {
+		t.Errorf("the native subagent tool ran %d times, want never", res.NativeCalls)
 	}
 	return out
 }
@@ -174,11 +238,6 @@ func writeTestFile(t *testing.T, path, content string) {
 	}
 }
 
-func itoa(n int) string {
-	b, _ := json.Marshal(n)
-	return string(b)
-}
-
 // callsForPhase returns the forwarded calls for one phase, in order.
 func (o pluginOutcome) callsForPhase(phase string) []forwardedCall {
 	var out []forwardedCall
@@ -188,4 +247,96 @@ func (o pluginOutcome) callsForPhase(phase string) []forwardedCall {
 		}
 	}
 	return out
+}
+
+// ---- steps ----
+
+func taskInput(agent, description string) obj {
+	return obj{"agent": agent, "description": description, "prompt": "the prompt"}
+}
+
+// dispatch runs the tool once from the parent session ses_p.
+func dispatch(label, id string, input obj) pluginStep {
+	return pluginStep{Kind: "execute", Label: label, ID: id, SessionID: "ses_p", Input: input}
+}
+
+func deliverAnswer(reply string) string {
+	b, _ := json.Marshal(map[string]string{"decision": "deliver", "reply": reply})
+	return string(b)
+}
+
+// release lets the dispatch id go with reply and waits until the session has
+// received deliveries messages.
+func release(id, reply string, deliveries int) pluginStep {
+	return pluginStep{Kind: "release", ID: id, Answer: deliverAnswer(reply), Deliveries: deliveries}
+}
+
+func awaitDeliveries(n int) pluginStep { return pluginStep{Kind: "awaitDeliveries", Deliveries: n} }
+func idle(label, session string) pluginStep {
+	return pluginStep{Kind: "idle", Label: label, SessionID: session}
+}
+func waitIdle(label string, ms int) pluginStep {
+	return pluginStep{Kind: "waitIdle", Label: label, MS: ms}
+}
+func pause(ms int) pluginStep { return pluginStep{Kind: "sleep", MS: ms} }
+
+// ---- assertions ----
+
+// startedSession requires the dispatch to have returned normally and gives the
+// session ID it reported.
+func startedSession(t *testing.T, out pluginOutcome, label string) string {
+	t.Helper()
+	ex, ok := out.Executions[label]
+	if !ok {
+		t.Fatalf("dispatch %q did not run", label)
+	}
+	if ex.Threw != nil {
+		t.Fatalf("dispatch %q failed: %q", label, *ex.Threw)
+	}
+	meta, _ := ex.Result["metadata"].(obj)
+	session, _ := meta["sessionID"].(string)
+	if session == "" {
+		t.Fatalf("dispatch %q returned no session ID: %v", label, ex.Result)
+	}
+	return session
+}
+
+func assertFailed(t *testing.T, out pluginOutcome, label, want string) {
+	t.Helper()
+	ex := out.Executions[label]
+	if ex.Threw == nil || *ex.Threw != want {
+		got := "<no error>"
+		if ex.Threw != nil {
+			got = *ex.Threw
+		}
+		t.Errorf("dispatch %q failed with %q, want %q", label, got, want)
+	}
+}
+
+func backgroundResult(session, description, reply string) string {
+	return `<background-result kind="subagent" sessionID="` + session + `" state="completed" description="` +
+		description + `">` + "\n" + reply + "\n</background-result>"
+}
+
+// assertDelivery requires d to be the genuine reply message of one dispatch.
+func assertDelivery(t *testing.T, d obj, session, agent, description, reply string) {
+	t.Helper()
+	want := obj{
+		"sessionID":   "ses_p",
+		"description": description,
+		"text":        backgroundResult(session, description, reply),
+		"metadata":    obj{"source": "subagent", "childID": session, "agent": agent, "state": "completed"},
+	}
+	if !reflect.DeepEqual(d, want) {
+		t.Errorf("delivery = %#v\nwant %#v", d, want)
+	}
+}
+
+func assertSubset(t *testing.T, want, got obj) {
+	t.Helper()
+	for k, w := range want {
+		if g, ok := got[k]; !ok || !reflect.DeepEqual(w, g) {
+			t.Errorf("payload[%q] = %v, want %v (payload %v)", k, g, w, got)
+		}
+	}
 }

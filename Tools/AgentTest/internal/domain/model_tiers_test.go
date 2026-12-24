@@ -7,17 +7,17 @@ import (
 	"mosaic-agent-test/internal/domain"
 )
 
-// TestModelSelection_EffectiveStub covers the stub fallback: an unselected
-// stub model means the subject's model.
+// TestModelSelection_EffectiveStub covers the stand-in model: the name a
+// harness supplies wins, and without one the subject's model is used.
 func TestModelSelection_EffectiveStub(t *testing.T) {
 	cases := []struct {
 		name string
 		sel  domain.ModelSelection
 		want string
 	}{
-		{"explicit stub wins", domain.ModelSelection{Subject: "subj", Stub: "stub"}, "stub"},
-		{"empty stub falls back to subject", domain.ModelSelection{Subject: "subj"}, "subj"},
-		{"stub without subject keeps stub", domain.ModelSelection{Stub: "stub"}, "stub"},
+		{"stand-in name wins", domain.ModelSelection{Subject: "subj", StandIn: "stand-in"}, "stand-in"},
+		{"no stand-in name falls back to subject", domain.ModelSelection{Subject: "subj"}, "subj"},
+		{"stand-in without subject keeps stand-in", domain.ModelSelection{StandIn: "stand-in"}, "stand-in"},
 		{"zero value stays empty", domain.ModelSelection{}, ""},
 	}
 	for _, tc := range cases {
@@ -30,7 +30,8 @@ func TestModelSelection_EffectiveStub(t *testing.T) {
 }
 
 // TestModelSelection_TierModels pins the one tier-to-model derivation: exactly
-// the two AgentTest tiers, stub falling back to subject.
+// the two AgentTest tiers, the stub tier taking the stand-in name or else the
+// subject model.
 func TestModelSelection_TierModels(t *testing.T) {
 	cases := []struct {
 		name string
@@ -38,12 +39,12 @@ func TestModelSelection_TierModels(t *testing.T) {
 		want map[string]string
 	}{
 		{
-			"distinct subject and stub",
-			domain.ModelSelection{Subject: "subj", Stub: "stub"},
-			map[string]string{domain.TierTestSubject: "subj", domain.TierTestStub: "stub"},
+			"stand-in name reaches the stub tier only",
+			domain.ModelSelection{Subject: "subj", StandIn: "stand-in"},
+			map[string]string{domain.TierTestSubject: "subj", domain.TierTestStub: "stand-in"},
 		},
 		{
-			"stub defaults to subject",
+			"stub tier defaults to subject",
 			domain.ModelSelection{Subject: "subj"},
 			map[string]string{domain.TierTestSubject: "subj", domain.TierTestStub: "subj"},
 		},

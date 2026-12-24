@@ -88,7 +88,7 @@ func placeSubjectViaRender(t *testing.T, h *harness, fixture, relDir string) {
 }
 
 func placementCatalogueRequest(testID string) runner.Request {
-	req := catalogueRequestWithModels(testID, "", "", domain.ModelSelection{Subject: selectedSubjectModel})
+	req := catalogueRequestWithModels(testID, "", domain.ModelSelection{Subject: selectedSubjectModel})
 	req.Test.Definition.Subject.Identity = placementIdentity
 	return req
 }

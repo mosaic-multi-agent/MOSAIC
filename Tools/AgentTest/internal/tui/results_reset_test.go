@@ -223,7 +223,7 @@ func TestResultsReset_RunStateMatchesFreshModel(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // TestResultsReset_RunConfigSettingsAreReset verifies that every
-// run-configuration setting — harness, subject model, stub model, retention,
+// run-configuration setting — harness, subject model, retention,
 // repetitions, catalog folder and maximum concurrent runs — returns to its
 // freshly-constructed value after the back-key reset. The test changes every
 // setting from its initial value before running, so any setting the reset
@@ -246,7 +246,6 @@ func TestResultsReset_RunConfigSettingsAreReset(t *testing.T) {
 	m.retention = domain.RetainAlways
 	m.selectedHarness = "changed-harness"
 	m.selectedSubjectModel = "subject-model-override"
-	m.selectedStubModel = "stub-model-override"
 	m.catalogFolder = "/changed/catalog"
 	m.reportPath = "/changed/report.json"
 
@@ -279,9 +278,6 @@ func TestResultsReset_RunConfigSettingsAreReset(t *testing.T) {
 	}
 	if m.selectedSubjectModel != fresh.selectedSubjectModel {
 		t.Errorf("selectedSubjectModel = %q after reset, want %q", m.selectedSubjectModel, fresh.selectedSubjectModel)
-	}
-	if m.selectedStubModel != fresh.selectedStubModel {
-		t.Errorf("selectedStubModel = %q after reset, want %q", m.selectedStubModel, fresh.selectedStubModel)
 	}
 	if m.catalogFolder != fresh.catalogFolder {
 		t.Errorf("catalogFolder = %q after reset, want %q", m.catalogFolder, fresh.catalogFolder)

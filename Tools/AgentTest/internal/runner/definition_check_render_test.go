@@ -1,10 +1,10 @@
 package runner_test
 
 // Tests for the stub-agents (render) path: the subject and each stub are
-// rendered with their selected models, and the pre-spawn check reads the
-// rendered definitions back. The subject render expects the subject
-// selection; every stub render expects the stub selection, which defaults to
-// the subject selection.
+// rendered with their models, and the pre-spawn check reads the rendered
+// definitions back. The subject render expects the subject selection; every
+// stub render expects the adapter's stand-in model, or else the subject
+// selection.
 
 import (
 	"context"
@@ -26,16 +26,14 @@ func renderPathRequest(testID string, sel domain.ModelSelection) runner.Request 
 		},
 	}
 	req.Test.Definition.Subject.Model = authoredSubjectValue
-	req.Test.Definition.Subject.StubModel = authoredStubValue
 	req.Test.Models = sel
 	return req
 }
 
 // renderedModels runs the request and returns the Model of the subject render
 // and of the stub render.
-func renderedModels(t *testing.T, req runner.Request) (subject, stub string) {
+func renderedModels(t *testing.T, h *harness, req runner.Request) (subject, stub string) {
 	t.Helper()
-	h := newHarness(t)
 	if _, err := runner.Run(context.Background(), h.Deps, req, nil); err != nil {
 		t.Fatalf("Run returned unexpected error: %v", err)
 	}
@@ -49,22 +47,22 @@ func renderedModels(t *testing.T, req runner.Request) (subject, stub string) {
 }
 
 func TestRenderPath_SubjectAndStubAreRenderedWithTheirSelectedModels(t *testing.T) {
-	req := renderPathRequest("render-models", domain.ModelSelection{Subject: selectedSubjectModel, Stub: selectedStubModel})
+	req := renderPathRequest("render-models", domain.ModelSelection{Subject: selectedSubjectModel})
 
-	subject, stub := renderedModels(t, req)
+	subject, stub := renderedModels(t, newTestStandInHarness(t, standInModel), req)
 
 	if subject != selectedSubjectModel {
 		t.Errorf("subject render Model = %q, want the subject selection %q", subject, selectedSubjectModel)
 	}
-	if stub != selectedStubModel {
-		t.Errorf("stub render Model = %q, want the stub selection %q", stub, selectedStubModel)
+	if stub != standInModel {
+		t.Errorf("stub render Model = %q, want the stand-in model %q", stub, standInModel)
 	}
 }
 
-func TestRenderPath_StubIsRenderedWithTheSubjectSelectionWhenNoStubWasSelected(t *testing.T) {
+func TestRenderPath_StubIsRenderedWithTheSubjectSelectionWhenNoStandInIsSupplied(t *testing.T) {
 	req := renderPathRequest("render-stub-follows", domain.ModelSelection{Subject: selectedSubjectModel})
 
-	_, stub := renderedModels(t, req)
+	_, stub := renderedModels(t, newHarness(t), req)
 
 	if stub != selectedSubjectModel {
 		t.Errorf("stub render Model = %q, want the subject selection %q", stub, selectedSubjectModel)
@@ -72,20 +70,20 @@ func TestRenderPath_StubIsRenderedWithTheSubjectSelectionWhenNoStubWasSelected(t
 }
 
 func TestRenderPath_AuthoredModelFieldsNeverReachARender(t *testing.T) {
-	req := renderPathRequest("render-authored-ignored", domain.ModelSelection{Subject: selectedSubjectModel, Stub: selectedStubModel})
+	req := renderPathRequest("render-authored-ignored", domain.ModelSelection{Subject: selectedSubjectModel})
 
-	subject, stub := renderedModels(t, req)
+	subject, stub := renderedModels(t, newTestStandInHarness(t, standInModel), req)
 
 	for name, got := range map[string]string{"subject": subject, "stub": stub} {
-		if got == authoredSubjectValue || got == authoredStubValue {
+		if got == authoredSubjectValue {
 			t.Errorf("%s render Model = %q, an authored value; only the selection may supply render models", name, got)
 		}
 	}
 }
 
 func TestRenderPath_CorrectlyRenderedDefinitionsLetTheRunProceed(t *testing.T) {
-	h := newHarness(t)
-	req := renderPathRequest("render-check-ok", domain.ModelSelection{Subject: selectedSubjectModel, Stub: selectedStubModel})
+	h := newTestStandInHarness(t, standInModel)
+	req := renderPathRequest("render-check-ok", domain.ModelSelection{Subject: selectedSubjectModel})
 
 	runProceeds(t, h, req)
 }
@@ -100,15 +98,15 @@ func TestRenderPath_DefinitionWithoutItsSelectedModelAbortsBeforeSpawn(t *testin
 	}{
 		{"subject model line removed", "orchestrator.md", domain.DefinitionModelField{}, selectedSubjectModel, runner.DefinitionModelMissing},
 		{"subject model changed", "orchestrator.md", domain.DefinitionModelField{Present: true, Value: "other-model"}, selectedSubjectModel, runner.DefinitionModelMismatch},
-		{"stub model line removed", "stub.md", domain.DefinitionModelField{}, selectedStubModel, runner.DefinitionModelMissing},
-		{"stub model changed", "stub.md", domain.DefinitionModelField{Present: true, Value: "other-model"}, selectedStubModel, runner.DefinitionModelMismatch},
-		{"stub carries subject model", "stub.md", domain.DefinitionModelField{Present: true, Value: selectedSubjectModel}, selectedStubModel, runner.DefinitionModelMismatch},
+		{"stub model line removed", "stub.md", domain.DefinitionModelField{}, standInModel, runner.DefinitionModelMissing},
+		{"stub model changed", "stub.md", domain.DefinitionModelField{Present: true, Value: "other-model"}, standInModel, runner.DefinitionModelMismatch},
+		{"stub carries subject model", "stub.md", domain.DefinitionModelField{Present: true, Value: selectedSubjectModel}, standInModel, runner.DefinitionModelMismatch},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newHarness(t)
+			h := newTestStandInHarness(t, standInModel)
 			overrideDefinition(h, tc.file, tc.field, nil)
-			req := renderPathRequest("render-check-bad", domain.ModelSelection{Subject: selectedSubjectModel, Stub: selectedStubModel})
+			req := renderPathRequest("render-check-bad", domain.ModelSelection{Subject: selectedSubjectModel})
 
 			got := runAborted(t, h, req)
 
@@ -123,16 +121,16 @@ func TestRenderPath_DefinitionWithoutItsSelectedModelAbortsBeforeSpawn(t *testin
 }
 
 // A stub-only definition (no subject render) still has every rendered stub
-// checked against the stub selection.
-func TestRenderPath_StubOnlyDefinitionIsCheckedAgainstTheStubSelection(t *testing.T) {
-	h := newHarness(t)
+// checked against the stand-in model.
+func TestRenderPath_StubOnlyDefinitionIsCheckedAgainstTheStandInModel(t *testing.T) {
+	h := newTestStandInHarness(t, standInModel)
 	overrideDefinition(h, "stub.md", domain.DefinitionModelField{Present: true, Value: "other-model"}, nil)
 	req := stubAgentsRenderRequest("render-check-stub-only")
-	req.Test.Models = domain.ModelSelection{Subject: selectedSubjectModel, Stub: selectedStubModel}
+	req.Test.Models = domain.ModelSelection{Subject: selectedSubjectModel}
 
 	got := runAborted(t, h, req)
 
-	if got.Expected != selectedStubModel {
-		t.Errorf("Expected = %q, want the stub selection %q", got.Expected, selectedStubModel)
+	if got.Expected != standInModel {
+		t.Errorf("Expected = %q, want the stand-in model %q", got.Expected, standInModel)
 	}
 }

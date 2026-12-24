@@ -115,7 +115,7 @@ type Options struct {
 	UnsupportedHarnesses []commonharness.CLIHarness
 
 	// Models is the per-harness model catalog, supplied by the composition
-	// root from mosaic-common/harness. --subject-model and --stub-model are
+	// root from mosaic-common/harness. --subject-model is
 	// validated against the entry matching the resolved harness id. The CLI
 	// restates no model identity of its own, so flag validation cannot drift
 	// from the catalog.
@@ -170,7 +170,7 @@ type Options struct {
 // spawns an agent. Both accept, in space-separated and equals-separated
 // forms: --tests (comma-separated subset), --harness, --format (text|json),
 // --fixtures, --workspace-root, --timeout, --repetitions, --logger-bundle,
-// --cost-tool, --subject-model, --stub-model, --report-path, --no-report
+// --cost-tool, --subject-model, --report-path, --no-report
 // and --suites (all pre-scanned and consumed by the composition root; this
 // package only recognises them so it does not reject them as unknown).
 // --tui is recognised and ignored — it too is consumed by the composition

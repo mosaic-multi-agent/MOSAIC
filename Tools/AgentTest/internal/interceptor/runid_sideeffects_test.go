@@ -42,7 +42,7 @@ func TestRun_SideEffectPath_WithRunIDPlaceholder_WritesFileAtExpandedLocation(t 
 			},
 		}},
 	}
-	h := newHarness(t, baseState(), registry, domain.HarnessCapabilities{SupportsDirectSubstitution: true}, nil)
+	h := newHarness(t, baseState(), registry)
 	h.Config.RunID = runID
 
 	native := encodePre(t, id, "corr-1", "researcher#1", "do work")
@@ -86,7 +86,7 @@ func TestRun_SideEffectPath_MultipleRunIDOccurrences_AllOccurrencesExpand(t *tes
 			},
 		}},
 	}
-	h := newHarness(t, baseState(), registry, domain.HarnessCapabilities{SupportsDirectSubstitution: true}, nil)
+	h := newHarness(t, baseState(), registry)
 	h.Config.RunID = runID
 
 	native := encodePre(t, id, "corr-2", "researcher#1", "do work")
@@ -123,7 +123,7 @@ func TestRun_SideEffectPath_WithoutRunIDPlaceholder_WrittenUnchanged(t *testing.
 			},
 		}},
 	}
-	h := newHarness(t, baseState(), registry, domain.HarnessCapabilities{SupportsDirectSubstitution: true}, nil)
+	h := newHarness(t, baseState(), registry)
 	h.Config.RunID = "20260815T111456Z-6b68"
 
 	native := encodePre(t, id, "corr-3", "researcher#1", "do work")
@@ -168,7 +168,7 @@ func TestRun_SideEffectPath_EscapesSubjectDirAfterRunIDExpansion_RefusedButInter
 			},
 		}},
 	}
-	h := newHarness(t, baseState(), registry, domain.HarnessCapabilities{SupportsDirectSubstitution: true}, nil)
+	h := newHarness(t, baseState(), registry)
 	h.Config.RunID = escapingRunID
 
 	native := encodePre(t, id, "corr-4", "researcher#1", "do work")
@@ -231,7 +231,7 @@ func TestRun_SideEffectContent_InlineWithRunIDPlaceholder_IsExpanded(t *testing.
 			},
 		}},
 	}
-	h := newHarness(t, baseState(), registry, domain.HarnessCapabilities{SupportsDirectSubstitution: true}, nil)
+	h := newHarness(t, baseState(), registry)
 	h.Config.RunID = runID
 
 	native := encodePre(t, id, "corr-content-1", "researcher#1", "do work")
@@ -273,7 +273,7 @@ func TestRun_SideEffectContent_WithoutRunIDPlaceholder_IsUnchanged(t *testing.T)
 			},
 		}},
 	}
-	h := newHarness(t, baseState(), registry, domain.HarnessCapabilities{SupportsDirectSubstitution: true}, nil)
+	h := newHarness(t, baseState(), registry)
 	h.Config.RunID = "20260823T210751Z-a854"
 
 	native := encodePre(t, id, "corr-content-2", "researcher#1", "do work")
@@ -336,7 +336,7 @@ func TestRun_SideEffectContent_RefResolvedWithRunIDPlaceholder_IsExpanded(t *tes
 		t.Fatalf("NewResolver: %v", err)
 	}
 	applier := sideeffects.NewApplier(resolver)
-	adapter := fake.New(fake.Options{Capabilities: domain.HarnessCapabilities{SupportsDirectSubstitution: true}})
+	adapter := fake.New(fake.Options{})
 
 	cfg := interceptor.Config{
 		ControlDir: controlDir,
@@ -387,7 +387,7 @@ func TestRun_SideEffectContent_RefResolvedWithRunIDPlaceholder_IsExpanded(t *tes
 func TestRun_RunStateReadFails_WithRunIDPlaceholderStub_InterceptorStillReplies(t *testing.T) {
 	subjectDir, controlDir := newSandboxDirs(t)
 	clock := newFakeClock()
-	adapter := fake.New(fake.Options{Capabilities: domain.HarnessCapabilities{SupportsDirectSubstitution: true}})
+	adapter := fake.New(fake.Options{})
 
 	id := domain.CollaboratorIdentity{ToolName: "Task", AgentIdentity: "researcher"}
 	registry := domain.StubRegistry{
@@ -460,7 +460,7 @@ func TestRun_SideEffectPath_EmptyRunID_PlaceholderExpandsToEmptyString(t *testin
 			}},
 		}},
 	}
-	h := newHarness(t, baseState(), registry, domain.HarnessCapabilities{SupportsDirectSubstitution: true}, nil)
+	h := newHarness(t, baseState(), registry)
 	h.Config.RunID = "" // explicitly empty — the best-effort-miss state
 
 	native := encodePre(t, id, "corr-1", "researcher#1", "do work")

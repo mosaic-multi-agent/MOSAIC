@@ -1,7 +1,5 @@
 package domain
 
-import "strings"
-
 // Assertions is the full assertion vocabulary a test definition can declare.
 // Every class the evaluator supports is expressible here; a nil pointer or
 // nil slice means the class is not evaluated for this test, which is
@@ -19,6 +17,13 @@ type Assertions struct {
 	// concurrency that group must have achieved.
 	MinConcurrency map[string]int
 	TaskMessages   []TaskMessageAssertion
+	DispatchOrder  []DispatchOrderAssertion
+}
+
+// DispatchOrderAssertion: Dispatch started only after After had finished.
+type DispatchOrderAssertion struct {
+	Dispatch DispatchSelector
+	After    DispatchSelector
 }
 
 // SequenceAssertion matches the observed invocation sequence.
@@ -62,6 +67,10 @@ type TaskMessageAssertion struct {
 
 	HumanInTheLoop          *bool
 	TaskDescriptionContains []string
+
+	// Dispatch, when set, finds the dispatch by what it carries. At is then 0
+	// and Identity is nil.
+	Dispatch *DispatchSelector
 }
 
 // ExpandRunID returns a deep copy of a in which every path-bearing field has
@@ -74,6 +83,8 @@ type TaskMessageAssertion struct {
 //   - ArtifactNotCreated
 //   - each TaskMessages entry's RequiredInputArtifacts, OptionalInputArtifacts,
 //     RequiredOutputArtifacts and OptionalOutputArtifacts
+//   - the artifact spellings of each TaskMessages entry's Dispatch
+//   - the artifact spellings of both selectors of each DispatchOrder entry
 //
 // Every other field is copied through unchanged: a non-path field containing
 // the placeholder text is not a path and is not rewritten.
@@ -88,18 +99,7 @@ type TaskMessageAssertion struct {
 // empty set".
 func (a Assertions) ExpandRunID(runID string) Assertions {
 	expandSlice := func(paths []string) []string {
-		if paths == nil {
-			return nil
-		}
-		out := make([]string, len(paths))
-		for i, p := range paths {
-			if runID != "" {
-				out[i] = strings.ReplaceAll(p, RunIDPlaceholder, runID)
-			} else {
-				out[i] = p
-			}
-		}
-		return out
+		return expandRunIDInPaths(paths, runID)
 	}
 
 	result := a
@@ -114,8 +114,23 @@ func (a Assertions) ExpandRunID(runID string) Assertions {
 			tms[i].OptionalInputArtifacts = expandSlice(tm.OptionalInputArtifacts)
 			tms[i].RequiredOutputArtifacts = expandSlice(tm.RequiredOutputArtifacts)
 			tms[i].OptionalOutputArtifacts = expandSlice(tm.OptionalOutputArtifacts)
+			if tm.Dispatch != nil {
+				sel := tm.Dispatch.ExpandRunID(runID)
+				tms[i].Dispatch = &sel
+			}
 		}
 		result.TaskMessages = tms
+	}
+
+	if a.DispatchOrder != nil {
+		order := make([]DispatchOrderAssertion, len(a.DispatchOrder))
+		for i, o := range a.DispatchOrder {
+			order[i] = DispatchOrderAssertion{
+				Dispatch: o.Dispatch.ExpandRunID(runID),
+				After:    o.After.ExpandRunID(runID),
+			}
+		}
+		result.DispatchOrder = order
 	}
 
 	return result
@@ -135,6 +150,5 @@ const (
 	ClassArtifactNotCreated    AssertionClass = "artifact_not_created"
 	ClassMinConcurrency        AssertionClass = "min_concurrency"
 	ClassTaskMessage           AssertionClass = "task_message"
-	// Always evaluated, never declared, never suppressed, never inverted.
-	ClassEchoFidelity AssertionClass = "echo_fidelity"
+	ClassDispatchOrder         AssertionClass = "dispatch_order"
 )

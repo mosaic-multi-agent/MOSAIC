@@ -1,18 +1,8 @@
 package interceptor_test
 
-// Tests for the interceptor shell's handling of PhaseAgentStart:
-//
-//   - The shell always exits 0, always writes a decodable reply, and always
-//     produces OutcomePassthrough — the identical containment obligations the
-//     post and completion phases carry already apply here.
-//   - Malformed or unrecognised agent-start payloads stay fully contained:
-//     exit 0, a decodable reply, and no reach into the run state.
-//   - On a well-formed payload the shell commits the agent-start delta
-//     (DequeueUnclaimed + BindAgent) to the run state so the completion phase
-//     can resolve through it.
-//
-// domain.PhaseAgentStart does not exist until the implementation lands, so
-// every test in this file fails to compile in TDD RED state.
+// Tests for the interceptor shell's handling of PhaseAgentStart. An agent start
+// only observes: the shell exits 0, answers passthrough, leaves every
+// dispatch as it was, and contains a payload it cannot read.
 
 import (
 	"encoding/json"
@@ -27,9 +17,6 @@ import (
 // token.
 func encodeAgentStart(t *testing.T, agentID string) []byte {
 	t.Helper()
-	// The fake adapter will need to accept PhaseAgentStart payloads.  For now
-	// the wire shape is close enough to the existing wireCall that we add an
-	// AgentID field and leave Token empty.
 	type wireAgentStart struct {
 		Phase   string `json:"phase"`
 		AgentID string `json:"agent_id"`
@@ -41,14 +28,12 @@ func encodeAgentStart(t *testing.T, agentID string) []byte {
 	return b
 }
 
-// --- T4.5 / AC4.6: PhaseAgentStart always exits 0 and always replies --------
+// --- PhaseAgentStart always exits 0 and always replies ---
 
 func TestRun_AgentStart_ExitsZero(t *testing.T) {
-	state := baseState()
-	state.UnclaimedDispatches = []string{"corr-token-1"}
-	state.AgentDispatch = map[string]string{}
+	state := waitingState("corr-token-1")
 
-	h := newHarness(t, state, domain.StubRegistry{OnUnmatched: domain.UnmatchedPassthrough}, domain.HarnessCapabilities{SupportsReplyRecovery: true}, nil)
+	h := newHarness(t, state, domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt})
 
 	native := encodeAgentStart(t, "agent-abc")
 	_, exitCode, _ := run(t, h.Config, domain.PhaseAgentStart, native)
@@ -59,11 +44,9 @@ func TestRun_AgentStart_ExitsZero(t *testing.T) {
 }
 
 func TestRun_AgentStart_AlwaysWritesDecodableReply(t *testing.T) {
-	state := baseState()
-	state.UnclaimedDispatches = []string{"corr-token-1"}
-	state.AgentDispatch = map[string]string{}
+	state := waitingState("corr-token-1")
 
-	h := newHarness(t, state, domain.StubRegistry{OnUnmatched: domain.UnmatchedPassthrough}, domain.HarnessCapabilities{SupportsReplyRecovery: true}, nil)
+	h := newHarness(t, state, domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt})
 
 	native := encodeAgentStart(t, "agent-abc")
 	reply, exitCode, _ := run(t, h.Config, domain.PhaseAgentStart, native)
@@ -81,11 +64,9 @@ func TestRun_AgentStart_AlwaysWritesDecodableReply(t *testing.T) {
 }
 
 func TestRun_AgentStart_ReplyIsPassthrough(t *testing.T) {
-	state := baseState()
-	state.UnclaimedDispatches = []string{"corr-token-1"}
-	state.AgentDispatch = map[string]string{}
+	state := waitingState("corr-token-1")
 
-	h := newHarness(t, state, domain.StubRegistry{OnUnmatched: domain.UnmatchedPassthrough}, domain.HarnessCapabilities{SupportsReplyRecovery: true}, nil)
+	h := newHarness(t, state, domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt})
 
 	native := encodeAgentStart(t, "agent-abc")
 	reply, _, _ := run(t, h.Config, domain.PhaseAgentStart, native)
@@ -102,62 +83,38 @@ func TestRun_AgentStart_ReplyIsPassthrough(t *testing.T) {
 	}
 }
 
-// --- T4.5 / AC4.6: failure containment for PhaseAgentStart -----------------
+// --- failure containment for PhaseAgentStart -----------------
 
 func TestRun_AgentStart_MalformedPayload_IsContained(t *testing.T) {
-	original := baseState()
-	original.UnclaimedDispatches = []string{"corr-token-1"}
-	original.AgentDispatch = map[string]string{}
-
-	h := newHarness(t, original, domain.StubRegistry{OnUnmatched: domain.UnmatchedPassthrough}, domain.HarnessCapabilities{SupportsReplyRecovery: true}, nil)
+	h := newHarness(t, waitingState("corr-token-1"), domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt})
 	malformed := []byte(`not json at all`)
 
 	reply, exitCode, diag := run(t, h.Config, domain.PhaseAgentStart, malformed)
 	assertContained(t, exitCode, reply, diag)
 
-	// Malformed payload must not reach run state: no agent binding must be
-	// written, and the unclaimed queue must remain unchanged.
-	committed := readState(t, h.Store)
-	if len(committed.AgentDispatch) != 0 {
-		t.Errorf("Run(PhaseAgentStart, malformed): AgentDispatch = %v, want empty — malformed payload must not create an agent binding", committed.AgentDispatch)
-	}
-	if len(committed.UnclaimedDispatches) != len(original.UnclaimedDispatches) {
-		t.Errorf("Run(PhaseAgentStart, malformed): UnclaimedDispatches = %v, want %v — malformed payload must not dequeue from the unclaimed queue",
-			committed.UnclaimedDispatches, original.UnclaimedDispatches)
-	}
+	assertStillWaiting(t, h)
 }
 
-// --- T4.2 / AC4.5: state is committed on a well-formed agent-start ----------
+func TestRun_AgentStart_LeavesTheOpenDispatchAsItWas(t *testing.T) {
+	h := newHarness(t, waitingState("corr-token-1"), domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt})
 
-func TestRun_AgentStart_CommitsAgentBindingToState(t *testing.T) {
-	agentID := "agent-xyz789"
-	token := "corr-token-1"
-
-	state := baseState()
-	state.UnclaimedDispatches = []string{token}
-	state.AgentDispatch = map[string]string{}
-
-	h := newHarness(t, state, domain.StubRegistry{OnUnmatched: domain.UnmatchedPassthrough}, domain.HarnessCapabilities{SupportsReplyRecovery: true}, nil)
-
-	native := encodeAgentStart(t, agentID)
-	_, exitCode, _ := run(t, h.Config, domain.PhaseAgentStart, native)
+	_, exitCode, _ := run(t, h.Config, domain.PhaseAgentStart, encodeAgentStart(t, "agent-xyz789"))
 
 	if exitCode != 0 {
 		t.Fatalf("Run(PhaseAgentStart) exit code %d", exitCode)
 	}
+	assertStillWaiting(t, h)
+}
 
-	committed := readState(t, h.Store)
-
-	// The unclaimed queue must be emptied: the token was claimed by this agent-start.
-	if len(committed.UnclaimedDispatches) != 0 {
-		t.Errorf("Run(PhaseAgentStart): UnclaimedDispatches = %v after agent-start, want empty", committed.UnclaimedDispatches)
+// assertStillWaiting checks that the one open dispatch was neither finished
+// nor recorded as finished.
+func assertStillWaiting(t *testing.T, h testHarness) {
+	t.Helper()
+	dispatches := readState(t, h.Store).Dispatches
+	if len(dispatches) != 1 || dispatches[0].State != domain.DispatchWaiting {
+		t.Errorf("Dispatches = %+v, want the one dispatch still waiting", dispatches)
 	}
-
-	// The agent binding must be present so the completion phase can resolve it.
-	bound, ok := committed.AgentDispatch[agentID]
-	if !ok {
-		t.Errorf("Run(PhaseAgentStart): AgentDispatch does not contain %q after agent-start", agentID)
-	} else if bound != token {
-		t.Errorf("Run(PhaseAgentStart): AgentDispatch[%q] = %q, want %q", agentID, bound, token)
+	if ends := endsByToken(t, h); len(ends) != 0 {
+		t.Errorf("end records = %+v, want none", ends)
 	}
 }

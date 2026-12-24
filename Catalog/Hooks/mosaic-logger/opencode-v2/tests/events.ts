@@ -65,6 +65,11 @@ export function wrapWakeUp(child: string, state: string, body: string, descripti
   return `<subagent sessionID="${child}" state="${state}" description="${description}">\n${body}\n</subagent>`;
 }
 
+/** The newer wrapper form. The harness does not escape the description. */
+export function wrapBackgroundResult(child: string, state: string, body: string, description = "task"): string {
+  return `<background-result kind="subagent" sessionID="${child}" state="${state}" description="${description}">\n${body}\n</background-result>`;
+}
+
 /** Synthetic inbox item delivered to the parent when a child changes state. */
 export function wakeUp(
   parent: string,

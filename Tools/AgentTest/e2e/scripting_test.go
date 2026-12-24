@@ -40,12 +40,11 @@ func finishAs(protocolMessage string, disposition domain.RunDisposition, exitCod
 	}}
 }
 
-// fakeOptionsFor assembles a fake.Options from capabilities and a step
-// sequence.
-func fakeOptionsFor(caps domain.HarnessCapabilities, steps []subjectStep) fake.Options {
+// fakeOptionsFor assembles a fake.Options from a step sequence.
+func fakeOptionsFor(steps []subjectStep) fake.Options {
 	turns := make([]fake.SubjectTurn, 0, len(steps))
 	for _, s := range steps {
 		turns = append(turns, fake.SubjectTurn(s))
 	}
-	return fake.Options{Capabilities: caps, SubjectTurns: turns}
+	return fake.Options{SubjectTurns: turns}
 }

@@ -13,7 +13,7 @@ import (
 
 	"mosaic-agent-test/internal/domain"
 	"mosaic-agent-test/internal/harness/claudecode"
-	"mosaic-agent-test/internal/harness/opencode"
+	"mosaic-agent-test/internal/harness/opencodev2"
 	"mosaic-agent-test/internal/modelevidence"
 )
 
@@ -35,7 +35,7 @@ func TestRealAdapters_WithRealProvider_YieldObservedModelForSelectedModel(t *tes
 	}{
 		{"claude code reports the bare model id", claudecode.HarnessID,
 			realAdapterReport("anthropic", "claude-sonnet-5-5"), []string{"claude-sonnet-5-5"}},
-		{"opencode reports provider/model", opencode.HarnessID,
+		{"opencode v2 reports provider/model", opencodev2.HarnessID,
 			realAdapterReport("anthropic", "claude-opus-5-5"), []string{"anthropic/claude-opus-5-5"}},
 	}
 	for _, tc := range tests {

@@ -17,34 +17,20 @@ package e2e
 // the layer rule as the only variable: a suite where the orchestrator test
 // merely declared a correct value would prove nothing about suppression.
 //
-// The helper's reply travels the rewrite-prompt path
-// (SupportsDirectSubstitution: false) for the same reason detection_test.go
-// and concurrency_test.go need it: protocol_violations facts come from a
-// post-invocation echo record, and direct substitution never produces one.
+// The invented status code is in the reply the helper's stub declares.
 
 import (
 	"testing"
 
 	"mosaic-agent-test/internal/cli"
 	"mosaic-agent-test/internal/domain"
-	"mosaic-agent-test/internal/harness/fake"
 )
 
 func TestLayerRule_ProtocolValidation_SuppressedForOrchestratorAppliedElsewhere(t *testing.T) {
-	helper := domain.CollaboratorIdentity{ToolName: "dispatch", AgentIdentity: "helper"}
-
-	script := fakeOptionsFor(
-		domain.HarnessCapabilities{SupportsDirectSubstitution: false},
-		[]subjectStep{
-			invoke("dispatch", "helper"),
-			finish(`{"agent_instance_id":"standin-subject#1","run_id":"layer-run","status_code":"SUCCESS","status_message":"Done."}`),
-		},
-	)
-	script.Script = map[string][]fake.Turn{
-		helper.Key(): {
-			{Body: `{"agent_instance_id":"helper#1","run_id":"layer-run","status_code":"MAYBE","status_message":"Helped."}`},
-		},
-	}
+	script := fakeOptionsFor([]subjectStep{
+		invoke("dispatch", "helper"),
+		finish(`{"agent_instance_id":"standin-subject#1","run_id":"layer-run","status_code":"SUCCESS","status_message":"Done."}`),
+	})
 
 	sc := Scenario{
 		Dir:       "testdata/e2e/layer-rule",

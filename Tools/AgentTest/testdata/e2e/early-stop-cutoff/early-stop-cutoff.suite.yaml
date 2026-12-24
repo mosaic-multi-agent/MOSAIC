@@ -1,0 +1,14 @@
+schema_version: 1
+id: early-stop-cutoff-e2e
+description: >
+  End-to-end cutoff scenario: with stop_after_invocations: 2 the run stops at
+  the second dispatch, both when its reply is delivered and when it matches no
+  registered stub and is refused.
+defaults:
+  timeout: 30s
+  turn_limit: 10
+  repetitions: 1
+  pass_rate: 1.0
+tests:
+  - path: cutoff-stubbed.test.yaml
+  - path: cutoff-unmatched.test.yaml

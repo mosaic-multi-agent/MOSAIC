@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "test_id": "never-released",
+  "on_unmatched": "halt",
+  "stubs": [
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Billing/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Billing planned"
+      },
+      "release_when": {
+        "finished": {
+          "agent": "plan-review",
+          "input_artifact": "Orchestration-{run_id}/Billing/Plan.md"
+        }
+      }
+    },
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "plan-review",
+        "invocation": 1,
+        "input_artifact": "Orchestration-{run_id}/Billing/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Billing approved"
+      }
+    }
+  ]
+}

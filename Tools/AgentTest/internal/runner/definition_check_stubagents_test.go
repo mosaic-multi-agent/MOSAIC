@@ -1,9 +1,9 @@
 package runner_test
 
 // Tests that on the stub_agents path every entry is treated as declaring the
-// stub tier: rendered with, expected to carry and checked for the stub model,
+// stub tier: rendered with, expected to carry and checked for the stand-in model,
 // with no tier read from its source file and no catalog folder consulted.
-// Subject and stub models differ throughout.
+// Subject and stand-in models differ throughout.
 
 import (
 	"os"
@@ -24,12 +24,12 @@ func stubAgentsTierRequest(t *testing.T, testID string) runner.Request {
 	}
 	req := stubAgentsRenderRequest(testID)
 	req.Test.Definition.StubAgents[0].SourcePath = source
-	req.Test.Models = sonnetHaiku()
+	req.Test.Models = sonnetSubject()
 	return req
 }
 
-func TestStubAgentsPath_EntryWithoutATierIsRenderedWithAndExpectedTheStubModel(t *testing.T) {
-	h := newHarness(t)
+func TestStubAgentsPath_EntryWithoutATierIsRenderedWithAndExpectedTheStandInModel(t *testing.T) {
+	h := newTestStandInHarness(t, haikuModel)
 	h.Deps.CatalogFolder = ""
 
 	runProceeds(t, h, stubAgentsTierRequest(t, "stubagents-no-tier"))
@@ -44,7 +44,7 @@ func TestStubAgentsPath_EntryWithoutATierIsRenderedWithAndExpectedTheStubModel(t
 }
 
 func TestStubAgentsPath_EntryCarryingTheSubjectModelFailsAsAStubTierMismatch(t *testing.T) {
-	h := newHarness(t)
+	h := newTestStandInHarness(t, haikuModel)
 	h.Deps.CatalogFolder = ""
 	overrideDefinition(h, "stub.md", domain.DefinitionModelField{Present: true, Value: sonnetModel}, nil)
 
@@ -65,7 +65,7 @@ func TestStubAgentsPath_EntryCarryingTheSubjectModelFailsAsAStubTierMismatch(t *
 }
 
 func TestStubAgentsPath_ACatalogFolderTheEntryIsNotInIsNotConsulted(t *testing.T) {
-	h := newHarness(t)
+	h := newTestStandInHarness(t, haikuModel)
 	h.useCatalog(newTestCatalog(t, catalogFile{"Subagents/general/other.md", domain.TierTestSubject}))
 
 	runProceeds(t, h, stubAgentsTierRequest(t, "stubagents-foreign-catalog"))

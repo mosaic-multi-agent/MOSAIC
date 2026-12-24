@@ -14,24 +14,18 @@ const (
 	PhasePost InterceptionPhase = "post"
 
 	// PhaseCompletion is the harness's own completion signal for a dispatched
-	// collaborator — the event at which the real reply exists, on a harness
-	// whose post-invocation point fires at launch.
-	//
-	// A call translated at this phase carries ObservedResponse (the recovered
-	// reply) and CorrelationToken, and nothing else is required of it.
-	// Observation only: an outcome for this phase is never a substitution, a
-	// rewrite or a halt.
+	// collaborator. Observation only: it is attributed to no dispatch.
 	PhaseCompletion InterceptionPhase = "completion"
 
-	// PhaseAgentStart is the harness's in-session agent-start signal, fired
-	// after the dispatch is issued and before the collaborator finishes. On
-	// harnesses whose completion event carries no dispatch identifier, this
-	// phase lets the decision core associate the dispatch's correlation token
-	// with the agent identifier the completion event will later carry.
-	//
-	// Observation only: an outcome for this phase is always OutcomePassthrough.
-	// The decision core never substitutes, rewrites or halts on this phase.
+	// PhaseAgentStart is the harness's in-session agent-start signal.
+	// Observation only: it is attributed to no dispatch.
 	PhaseAgentStart InterceptionPhase = "agent_start"
+
+	// PhaseRelease asks whether an accepted dispatch's reply may be delivered.
+	PhaseRelease InterceptionPhase = "release"
+
+	// PhaseDispatchFailed reports that the harness itself failed a dispatch.
+	PhaseDispatchFailed InterceptionPhase = "dispatch_failed"
 )
 
 // InterceptedCall is the normalized inbound model every harness adapter
@@ -40,21 +34,11 @@ type InterceptedCall struct {
 	Phase            InterceptionPhase
 	Identity         CollaboratorIdentity
 	Message          TaskMessage
-	CorrelationToken string          // opaque, innocuous; survives pre to post/completion
+	CorrelationToken string          // opaque, innocuous; names the dispatch on every later call
 	RawPayload       json.RawMessage // the adapter's native payload, for diagnostics
 	Capabilities     HarnessCapabilities
-	// ObservedResponse is what the collaborator actually produced.
-	// Populated on PhasePost and PhaseCompletion; the input to echo-fidelity
-	// comparison. On PhaseCompletion, an empty CorrelationToken is a
-	// legitimate outcome for an un-stubbed or partially-stubbed dispatch, not
-	// an error: there is nothing pending to compare it against.
-	ObservedResponse string
-
-	// AgentID is the collaborator's runtime agent identifier, populated on
-	// PhaseCompletion and PhaseAgentStart by adapters whose completion event
-	// carries no dispatch identifier. The decision core uses it to correlate a
-	// completion event back to its dispatch through the agent-start association.
-	// Empty on PhasePre and PhasePost, where CorrelationToken is used instead.
+	// AgentID is the collaborator's runtime agent identifier, where a harness
+	// event carries one. No decision reads it.
 	AgentID string
 }
 
@@ -62,10 +46,12 @@ type InterceptedCall struct {
 type OutcomeKind string
 
 const (
-	OutcomeSubstitute    OutcomeKind = "substitute"
-	OutcomeRewritePrompt OutcomeKind = "rewrite_prompt"
-	OutcomePassthrough   OutcomeKind = "passthrough"
-	OutcomeHalt          OutcomeKind = "halt"
+	OutcomePassthrough OutcomeKind = "passthrough"
+	OutcomeHalt        OutcomeKind = "halt"
+
+	OutcomeAccept  OutcomeKind = "accept"
+	OutcomeWait    OutcomeKind = "wait"
+	OutcomeDeliver OutcomeKind = "deliver"
 )
 
 // InterceptionOutcome is the decision made for one intercepted call, plus
@@ -73,18 +59,19 @@ const (
 type InterceptionOutcome struct {
 	Kind OutcomeKind
 
-	// StubResponse is the payload to return directly. Set on OutcomeSubstitute.
-	StubResponse json.RawMessage
-	// RewrittenPrompt replaces the call's input. Set on OutcomeRewritePrompt.
-	RewrittenPrompt string
-	// CorrelationToken is echoed back so the adapter can plant it in whatever
-	// field its harness preserves to the post-invocation point.
+	// CorrelationToken is returned so the adapter can plant it in whatever
+	// field its harness preserves to later calls.
 	CorrelationToken string
 
 	HaltReason HaltReason
 	// Message is surfaced to the harness on a halt. It must be plausible to
 	// the subject and must contain no test vocabulary.
 	Message string
+
+	// Reply is the exact reply text. Set on OutcomeDeliver.
+	Reply string
+	// StopRun asks the adapter to end the run natively where it can.
+	StopRun bool
 }
 
 // HaltReason names why an interception halted a call.
@@ -95,48 +82,16 @@ const (
 	HaltEarlyExit        HaltReason = "early_exit"
 	HaltUnmatched        HaltReason = "unmatched"
 	HaltExtractionFailed HaltReason = "extraction_failed"
+	HaltDispatchClosed   HaltReason = "dispatch_closed"
+	HaltInfrastructure   HaltReason = "infrastructure"
 )
 
-// HarnessCapabilities is what drives outcome selection. No harness name ever
-// reaches a decision — only these flags do.
+// HarnessCapabilities is what a harness declares about itself. No harness name
+// ever reaches a decision.
 type HarnessCapabilities struct {
-	// SupportsDirectSubstitution decides Substitute versus RewritePrompt.
-	// False for a harness whose interception layer can only rewrite a call's
-	// input; flipping it to true is the entire change needed if that gap
-	// closes.
-	SupportsDirectSubstitution bool
-
-	// SupportsPostInterception is false for a harness with no post-invocation
-	// interception point. Echo fidelity for such a harness must be recovered
-	// from the run's residue rather than compared in-flight.
-	SupportsPostInterception bool
-
-	// CorrelationField names the native field the adapter uses for correlation
-	// on PreToolUse and PostToolUse events. Declared so the conformance suite
-	// can verify it.
+	// CorrelationField names the native field the adapter uses to identify a
+	// dispatch. Declared so the conformance suite can verify it.
 	CorrelationField string
-
-	// CompletionCorrelationField names the native field the adapter uses to
-	// correlate a completion event (SubagentStop) back to its dispatch.
-	//
-	// Non-empty when the adapter's completion event carries no dispatch
-	// identifier (i.e. the CorrelationField is absent from that event) and the
-	// adapter instead correlates through an agent-start association. A non-empty
-	// value is the adapter's declaration that it registers an agent-start
-	// interception phase and uses AgentID for completion correlation. Empty
-	// means the adapter uses CorrelationField on the completion event too.
-	CompletionCorrelationField string
-
-	// SupportsReplyRecovery declares that this adapter can observe the
-	// collaborator's real reply through a later completion event, rather than
-	// only whatever its post-invocation point happens to carry.
-	//
-	// It exists because SupportsPostInterception was true in letter and false
-	// in spirit on a harness whose post point fires at launch and carries an
-	// async acknowledgement. Echo fidelity is evaluated against the recovered
-	// reply when this is true, and against the post point's observed response
-	// when it is false. Echo fidelity itself stays unconditional either way.
-	SupportsReplyRecovery bool
 
 	RegistrationModel RegistrationModel
 	BridgeKind        BridgeKind
@@ -296,4 +251,13 @@ type SpawnPlan struct {
 	// DiagnosticLog: per-run data that the launcher's factory needs, carried
 	// on the plan so the launcher itself remains a process-wide singleton.
 	RunID string
+
+	// PluginProofAtFirstOutput is set by an adapter whose plugin is always
+	// proven active before the subject writes its first line to stdout.
+	PluginProofAtFirstOutput bool
+	// OnFirstOutput, when non-nil, is called by the launcher once, when the
+	// subject's first stdout line arrives and while the subject still runs. It
+	// is not called when there is no such line. Set by the runner; it must not
+	// block.
+	OnFirstOutput func()
 }

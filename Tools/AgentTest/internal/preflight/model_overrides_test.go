@@ -1,15 +1,11 @@
 package preflight_test
 
-// Tests that Overrides.SubjectModel and Overrides.StubModel are copied into
-// every ResolvedTest.Models in the plan returned by Validate.
+// Tests that Overrides.SubjectModel is copied into every ResolvedTest.Models in
+// the plan returned by Validate.
 //
 // Model selection is run-level: the same selection applies to every test in
 // the plan. Validate is the only place the override travels from the Overrides
-// struct to the per-test ResolvedTest, so these tests pin that path.
-//
-// Coverage:
-//   - Overrides.SubjectModel reaches every ResolvedTest.Models.Subject.
-//   - Overrides.StubModel reaches every ResolvedTest.Models.Stub.
+// struct to the per-test ResolvedTest, so this test pins that path.
 //
 // A run with no subject model selection is rejected; that rule is covered in
 // subject_selection_test.go.
@@ -148,78 +144,6 @@ func TestValidate_SubjectModelOverride_ReachesAllResolvedTests(t *testing.T) {
 				"so the runtime model reaches the runner's tier-model map through the existing "+
 				"per-attempt channel",
 				i, rt.Models.Subject, "runtime-subject-model")
-		}
-	}
-}
-
-// TestValidate_StubModelOverride_ReachesAllResolvedTests asserts that when
-// Overrides.StubModel is non-empty, every ResolvedTest.Models.Stub in the
-// returned plan carries that value. Both model overrides must propagate;
-// neither is optional.
-func TestValidate_StubModelOverride_ReachesAllResolvedTests(t *testing.T) {
-	root := twoTestTree(t)
-
-	plan, report := preflight.Validate(preflight.Input{
-		SuitePath:   filepath.Join(root, "s.suite.yaml"),
-		FixtureRoot: filepath.Join(root, "fixtures"),
-		HarnessID:   "claude-code",
-		Overrides: preflight.Overrides{
-			SubjectModel: "runtime-subject-model",
-			StubModel:    "runtime-stub-model",
-		},
-	})
-
-	if report.HasErrors() {
-		t.Fatalf("Validate returned unexpected errors: %v", report.Diagnostics)
-	}
-	if len(plan.Tests) == 0 {
-		t.Fatal("Plan contains no tests; want at least one test from the two-test suite")
-	}
-
-	for i, rt := range plan.Tests {
-		if rt.Models.Stub != "runtime-stub-model" {
-			t.Errorf("plan.Tests[%d].Models.Stub = %q, want %q; "+
-				"Overrides.StubModel must be copied into every ResolvedTest.Models.Stub "+
-				"so the runtime stub model reaches the runner's tier-model map",
-				i, rt.Models.Stub, "runtime-stub-model")
-		}
-	}
-}
-
-// TestValidate_BothModelOverrides_ReachEveryResolvedTest asserts that both
-// SubjectModel and StubModel overrides propagate to every test in the plan in
-// a single Validate call, confirming that the copy is unconditional and covers
-// all tests regardless of their position in the plan.
-func TestValidate_BothModelOverrides_ReachEveryResolvedTest(t *testing.T) {
-	root := twoTestTree(t)
-
-	plan, report := preflight.Validate(preflight.Input{
-		SuitePath:   filepath.Join(root, "s.suite.yaml"),
-		FixtureRoot: filepath.Join(root, "fixtures"),
-		HarnessID:   "claude-code",
-		Overrides: preflight.Overrides{
-			SubjectModel: "runtime-subject-model",
-			StubModel:    "runtime-stub-model",
-		},
-	})
-
-	if report.HasErrors() {
-		t.Fatalf("Validate returned unexpected errors: %v", report.Diagnostics)
-	}
-	if len(plan.Tests) < 2 {
-		t.Fatalf("Plan contains %d test(s), want 2; "+
-			"this test needs both tests to verify the override reaches every resolved test",
-			len(plan.Tests))
-	}
-
-	for i, rt := range plan.Tests {
-		if rt.Models.Subject != "runtime-subject-model" {
-			t.Errorf("plan.Tests[%d].Models.Subject = %q, want %q",
-				i, rt.Models.Subject, "runtime-subject-model")
-		}
-		if rt.Models.Stub != "runtime-stub-model" {
-			t.Errorf("plan.Tests[%d].Models.Stub = %q, want %q",
-				i, rt.Models.Stub, "runtime-stub-model")
 		}
 	}
 }

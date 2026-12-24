@@ -25,8 +25,6 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
-
-	"mosaic-agent-test/internal/domain"
 )
 
 // TestCancellation_MidRun_AtBoundAbove1_SuiteReturnsPromptly cancels a suite
@@ -47,12 +45,10 @@ func TestCancellation_MidRun_AtBoundAbove1_SuiteReturnsPromptly(t *testing.T) {
 	sc := Scenario{
 		Dir:       "testdata/e2e/bounded-concurrent",
 		SuitePath: "bounded-concurrent.suite.yaml",
-		Script: fakeOptionsFor(
-			domain.HarnessCapabilities{SupportsDirectSubstitution: true},
-			[]subjectStep{
-				invoke("dispatch", "worker"),
-				finish(`{"agent_instance_id":"standin-subject#1","status_code":"SUCCESS","status_message":"Done."}`),
-			},
+		Script: fakeOptionsFor([]subjectStep{
+			invoke("dispatch", "worker"),
+			finish(`{"agent_instance_id":"standin-subject#1","status_code":"SUCCESS","status_message":"Done."}`),
+		},
 		),
 		MaxConcurrentRuns: 2,
 		SleepBeforeExit:   "30s", // standin blocks for 30s; cancellation must end it sooner
@@ -111,12 +107,10 @@ func TestCancellation_MidRun_AtBoundAbove1_LeavesNoSandboxDirectories(t *testing
 	sc := Scenario{
 		Dir:       "testdata/e2e/bounded-concurrent",
 		SuitePath: "bounded-concurrent.suite.yaml",
-		Script: fakeOptionsFor(
-			domain.HarnessCapabilities{SupportsDirectSubstitution: true},
-			[]subjectStep{
-				invoke("dispatch", "worker"),
-				finish(`{"agent_instance_id":"standin-subject#1","status_code":"SUCCESS","status_message":"Done."}`),
-			},
+		Script: fakeOptionsFor([]subjectStep{
+			invoke("dispatch", "worker"),
+			finish(`{"agent_instance_id":"standin-subject#1","status_code":"SUCCESS","status_message":"Done."}`),
+		},
 		),
 		MaxConcurrentRuns: 2,
 		SleepBeforeExit:   "30s",

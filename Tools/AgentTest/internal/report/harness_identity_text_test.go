@@ -4,7 +4,7 @@ package report_test
 // (TDD RED phase).
 //
 // The text rendering prints a "harness:" line per run, following the same
-// pattern as "subject version:", "subject model:", and "stub model:". When
+// pattern as "subject version:", and "subject model:". When
 // RunReport.HarnessID is empty the text value is "unknown" — the same mapping
 // applied to all other identity fields, so the renderings are consistent and a
 // reader never mistakes an absent value for a real one.

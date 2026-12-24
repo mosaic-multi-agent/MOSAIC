@@ -202,6 +202,16 @@ func TestSpawnPlan_TimeoutIsBackstopAndSentinelMatchesSandbox(t *testing.T) {
 	}
 }
 
+// The plugin proves itself before the subject's first output, so the plan asks
+// for the plugin to be checked at that line.
+func TestSpawnPlan_DeclaresThePluginProofAtFirstOutput(t *testing.T) {
+	_, plan := spawnPlanFor(t, spawnTestSubject())
+
+	if !plan.PluginProofAtFirstOutput {
+		t.Error("PluginProofAtFirstOutput = false, want true")
+	}
+}
+
 func TestSpawnPlan_WithoutModelIsRefused(t *testing.T) {
 	subject := spawnTestSubject()
 	subject.Model = ""

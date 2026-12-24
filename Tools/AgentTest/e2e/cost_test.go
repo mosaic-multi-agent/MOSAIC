@@ -45,7 +45,7 @@ func TestCost_WellFormedLog_ReportsCostAlongsideVerdict(t *testing.T) {
 	sc := Scenario{
 		Dir:       "testdata/e2e/cost",
 		SuitePath: "cost.suite.yaml",
-		Script:    fakeOptionsFor(domain.HarnessCapabilities{SupportsDirectSubstitution: true}, costCheckScript()),
+		Script:    fakeOptionsFor(costCheckScript()),
 		Cost:      fixedCostProvider{report: domain.CostReport{TotalUSD: 1.25, Attribution: domain.AttributionAttributed}},
 	}
 
@@ -98,7 +98,7 @@ func TestCost_RunnerPassesLogsRootInCostQuery(t *testing.T) {
 	sc := Scenario{
 		Dir:       "testdata/e2e/cost",
 		SuitePath: "cost.suite.yaml",
-		Script:    fakeOptionsFor(domain.HarnessCapabilities{SupportsDirectSubstitution: true}, costCheckScript()),
+		Script:    fakeOptionsFor(costCheckScript()),
 		Cost:      cap,
 	}
 
@@ -137,7 +137,7 @@ func TestCost_AttributedNonZeroCostReachesRunResult_WhenLogsRootIsPopulated(t *t
 	sc := Scenario{
 		Dir:       "testdata/e2e/cost",
 		SuitePath: "cost.suite.yaml",
-		Script:    fakeOptionsFor(domain.HarnessCapabilities{SupportsDirectSubstitution: true}, costCheckScript()),
+		Script:    fakeOptionsFor(costCheckScript()),
 		Cost:      cap,
 	}
 
@@ -166,7 +166,7 @@ func TestCost_AttributionMiss_ReportedAsFailureNotZero(t *testing.T) {
 	sc := Scenario{
 		Dir:       "testdata/e2e/cost",
 		SuitePath: "cost.suite.yaml",
-		Script:    fakeOptionsFor(domain.HarnessCapabilities{SupportsDirectSubstitution: true}, costCheckScript()),
+		Script:    fakeOptionsFor(costCheckScript()),
 		Cost:      fixedCostProvider{report: domain.CostReport{TotalUSD: 0, Attribution: domain.AttributionUnavailable, Detail: "log root missing"}},
 	}
 

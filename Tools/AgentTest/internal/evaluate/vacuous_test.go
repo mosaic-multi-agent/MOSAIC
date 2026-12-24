@@ -41,8 +41,7 @@ func vacuousDeclaredDefinition() domain.TestDefinition {
 
 // TestEvaluate_DeclaredAssertionsYieldZeroEvaluatedResults_NeverReportsPass
 // is the direct AC1.3 case: assertions were declared, evidence produced no
-// records (so echo fidelity — the only unconditional class — contributes
-// nothing either), and the run must not read as a pass.
+// records, and the run must not read as a pass.
 func TestEvaluate_DeclaredAssertionsYieldZeroEvaluatedResults_NeverReportsPass(t *testing.T) {
 	ev := domain.RunEvidence{
 		Definition:    vacuousDeclaredDefinition(),

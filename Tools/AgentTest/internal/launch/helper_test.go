@@ -39,11 +39,27 @@ func runHelperProcess() {
 		time.Sleep(24 * time.Hour)
 	case "hang":
 		time.Sleep(24 * time.Hour)
+	case "lines_await_file":
+		os.Stdout.WriteString("first line\nsecond line\nthird line\n") //nolint:errcheck
+		awaitFile(os.Getenv("GO_HELPER_AWAIT_FILE"), 3*time.Second)
+	case "silent":
+		os.Stderr.WriteString("no stdout\n") //nolint:errcheck
 	default:
 		os.Stderr.WriteString("unknown GO_HELPER_CMD: " + os.Getenv("GO_HELPER_CMD")) //nolint:errcheck
 		os.Exit(2)
 	}
 	os.Exit(0)
+}
+
+// awaitFile returns once path exists, and ends the helper with a failure if it
+// does not appear in time.
+func awaitFile(path string, limit time.Duration) {
+	for end := time.Now().Add(limit); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+	}
+	os.Exit(7)
 }
 
 // helperExe returns the path to this test binary, which acts as the fake

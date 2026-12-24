@@ -164,20 +164,6 @@ func TestMatch_NoEntry_UnderGenericResponsePolicy_ReturnsTheRegistrysFallback(t 
 	}
 }
 
-func TestMatch_NoEntry_UnderPassthroughPolicy_ReportsPassthroughWithNoGenericResponse(t *testing.T) {
-	reg := registryWith(stubFor(researcher(), 1, `{"status_code":"SUCCESS"}`))
-	reg.OnUnmatched = domain.UnmatchedPassthrough
-
-	result := stubmatch.Match(reg, researcher(), 5)
-
-	if result.Matched {
-		t.Fatalf("expected ordinal 5 to be unmatched, got Matched=true with %+v", result.Stub)
-	}
-	if result.Policy != domain.UnmatchedPassthrough {
-		t.Errorf("Policy = %q, want %q", result.Policy, domain.UnmatchedPassthrough)
-	}
-}
-
 func TestMatch_PolicyIsAlwaysSet_EvenWhenTheCallMatches(t *testing.T) {
 	reg := registryWith(stubFor(researcher(), 1, `{"status_code":"SUCCESS"}`))
 	reg.OnUnmatched = domain.UnmatchedGenericResponse

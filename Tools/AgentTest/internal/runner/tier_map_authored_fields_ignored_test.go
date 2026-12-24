@@ -1,10 +1,8 @@
 package runner_test
 
-// The authored Subject.Model and Subject.StubModel fields take no part in the
-// setup deploy's tier map. Only the user's model selection counts: the subject
-// tier gets the subject selection, the stub tier gets the stub selection or,
-// when none was made, the subject selection. A model outside the selection
-// must never reach the deployed definitions.
+// The authored Subject.Model field takes no part in the setup deploy's tier
+// map. The subject tier gets the user's selection; the stub tier gets the
+// adapter's stand-in model or, when it supplies none, the subject selection.
 
 import (
 	"context"
@@ -18,14 +16,18 @@ import (
 
 const (
 	authoredSubjectValue = "authored-subject-value"
-	authoredStubValue    = "authored-stub-value"
 )
 
 // setupDeployTierMap runs the request and returns the tier map of the first
 // (setup) Deploy call.
 func setupDeployTierMap(t *testing.T, req runner.Request) map[string]string {
 	t.Helper()
-	h := newHarness(t)
+	return setupDeployTierMapOn(t, newHarness(t), req)
+}
+
+// setupDeployTierMapOn is setupDeployTierMap on a harness the caller wired.
+func setupDeployTierMapOn(t *testing.T, h *harness, req runner.Request) map[string]string {
+	t.Helper()
 	// A selection without a subject model deploys definitions that carry no
 	// model, which the pre-spawn check rejects after the deploy call; the tier
 	// map under test was sent before that, so that outcome is tolerated here.
@@ -45,13 +47,12 @@ func TestSetup_DeployTierMap_IgnoresAuthoredModelFields(t *testing.T) {
 		name string
 		sel  domain.ModelSelection
 	}{
-		{"subject and stub selected", domain.ModelSelection{Subject: "selected-subject", Stub: "selected-stub"}},
-		{"stub follows subject selection", domain.ModelSelection{Subject: "selected-subject"}},
+		{"subject selected", domain.ModelSelection{Subject: "selected-subject"}},
 		{"empty selection", domain.ModelSelection{}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			req := catalogueRequestWithModels("authored-ignored", authoredSubjectValue, authoredStubValue, tc.sel)
+			req := catalogueRequestWithModels("authored-ignored", authoredSubjectValue, tc.sel)
 
 			got := setupDeployTierMap(t, req)
 
@@ -65,7 +66,7 @@ func TestSetup_DeployTierMap_IgnoresAuthoredModelFields(t *testing.T) {
 func TestSetup_DeployTierMap_AuthoredSubjectModelAloneDoesNotReachAnyTier(t *testing.T) {
 	// The selection is empty, so a fallback to the authored value would be the
 	// only way for it to reach a tier.
-	req := catalogueRequestWithModels("authored-subject-only", authoredSubjectValue, "", domain.ModelSelection{})
+	req := catalogueRequestWithModels("authored-subject-only", authoredSubjectValue, domain.ModelSelection{})
 
 	got := setupDeployTierMap(t, req)
 
@@ -79,38 +80,35 @@ func TestSetup_DeployTierMap_AuthoredSubjectModelAloneDoesNotReachAnyTier(t *tes
 	}
 }
 
-func TestSetup_DeployTierMap_StubOnlySelectionLeavesSubjectTierEmpty(t *testing.T) {
-	req := catalogueRequestWithModels("stub-only-selection", authoredSubjectValue, authoredStubValue, domain.ModelSelection{Stub: "selected-stub"})
+func TestSetup_DeployTierMap_StandInModelDoesNotFillTheSubjectTier(t *testing.T) {
+	h := newTestStandInHarness(t, standInModel)
+	req := catalogueRequestWithModels("standin-only", authoredSubjectValue, domain.ModelSelection{})
 
-	got := setupDeployTierMap(t, req)
+	got := setupDeployTierMapOn(t, h, req)
 
-	want := domain.ModelSelection{Stub: "selected-stub"}.TierModels()
+	want := map[string]string{domain.TierTestSubject: "", domain.TierTestStub: standInModel}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("setup Deploy TierModels = %v, want the selection's derivation %v", got, want)
-	}
-	if subject := got[domain.TierTestSubject]; subject != "" {
-		t.Errorf("subject tier = %q, want empty when no subject was selected", subject)
+		t.Errorf("setup Deploy TierModels = %v, want %v", got, want)
 	}
 }
 
-func TestSetup_DeployTierMap_AuthoredStubModelDoesNotReachStubTier(t *testing.T) {
-	req := catalogueRequestWithModels("authored-stub-only", "", authoredStubValue, domain.ModelSelection{Subject: "selected-subject"})
+func TestSetup_DeployTierMap_StubTierFollowsSubjectWithoutAStandInSource(t *testing.T) {
+	req := catalogueRequestWithModels("no-standin-source", authoredSubjectValue, domain.ModelSelection{Subject: "selected-subject"})
 
 	got := setupDeployTierMap(t, req)
 
 	if stub := got[domain.TierTestStub]; stub != "selected-subject" {
-		t.Errorf("stub tier = %q, want the subject selection %q when no stub was selected", stub, "selected-subject")
+		t.Errorf("stub tier = %q, want the subject selection %q", stub, "selected-subject")
 	}
 }
 
 func TestSetup_DeployTierMap_HasExactlyTheTwoTierEntries(t *testing.T) {
 	sels := []domain.ModelSelection{
-		{Subject: "selected-subject", Stub: "selected-stub"},
 		{Subject: "selected-subject"},
 		{},
 	}
 	for _, sel := range sels {
-		req := catalogueRequestWithModels("two-entries", authoredSubjectValue, authoredStubValue, sel)
+		req := catalogueRequestWithModels("two-entries", authoredSubjectValue, sel)
 
 		got := setupDeployTierMap(t, req)
 

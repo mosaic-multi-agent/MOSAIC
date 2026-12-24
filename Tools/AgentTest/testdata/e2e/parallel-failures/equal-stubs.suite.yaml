@@ -1,0 +1,11 @@
+schema_version: 1
+id: equal-stubs-e2e
+description: >
+  One dispatch carries the artifacts of two stubs, which therefore fit equally well.
+defaults:
+  timeout: 30s
+  turn_limit: 20
+  repetitions: 1
+  pass_rate: 1.0
+tests:
+  - path: equal-stubs.test.yaml

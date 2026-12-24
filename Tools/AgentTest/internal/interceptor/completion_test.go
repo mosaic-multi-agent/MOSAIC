@@ -27,7 +27,7 @@ func TestRun_Completion_NeverHaltsEvenWhenEarlyExitThresholdReached(t *testing.T
 	state.EarlyExitThreshold = 1
 	state.SequenceCounter = 1 // threshold already reached
 
-	h := newHarness(t, state, domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt}, domain.HarnessCapabilities{SupportsDirectSubstitution: true}, nil)
+	h := newHarness(t, state, domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt})
 
 	native, err := json.Marshal(wireCall{Phase: "completion", Tool: id.ToolName, Agent: id.AgentIdentity, Token: "corr-1"})
 	if err != nil {
@@ -55,7 +55,7 @@ func TestRun_Completion_NeverHaltsEvenWhenEarlyExitThresholdReached(t *testing.T
 // exactly as it already does on PhasePre, closing the gap the new event
 // would otherwise leave in T12.5/AC12.5's failure-containment coverage.
 func TestRun_FailureContainment_Completion_PayloadTheAdapterRejects(t *testing.T) {
-	h := newHarness(t, baseState(), domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt}, domain.HarnessCapabilities{SupportsDirectSubstitution: true}, nil)
+	h := newHarness(t, baseState(), domain.StubRegistry{OnUnmatched: domain.UnmatchedHalt})
 	malformed := []byte(`{"phase":"completion"}`) // no tool, no token: the fake adapter's TranslateCall rejects this
 
 	reply, exitCode, diag := run(t, h.Config, domain.PhaseCompletion, malformed)
