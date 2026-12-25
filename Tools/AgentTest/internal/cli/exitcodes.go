@@ -40,4 +40,7 @@ const (
 	// ExitPreflight: pre-flight rejected the authored files. No sandbox was
 	// created and no agent was spawned.
 	ExitPreflight = 4
+
+	// ExitUnfinished: the suite is not finished and can be continued.
+	ExitUnfinished = 5
 )

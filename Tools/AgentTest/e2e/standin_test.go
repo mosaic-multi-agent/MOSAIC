@@ -67,6 +67,9 @@ const scriptEnvVar = "MOSAIC_E2E_SCRIPT_FILE"
 const probeEnvVar = "MOSAIC_E2E_PROBE_FILE"
 
 func TestMain(m *testing.M) {
+	if os.Getenv(cliHelperEnv) == "1" {
+		os.Exit(runCLIProcess())
+	}
 	if os.Getenv(standinEnv) == "1" {
 		os.Exit(runStandin())
 	}
@@ -147,6 +150,11 @@ type standinScript struct {
 	// test whose subject must not invoke any collaborator at all, sharing a
 	// suite with a test whose subject does.
 	SkipInvokeForTestIDs []string `json:"skip_invoke_for_test_ids,omitempty"`
+	// Launches, when set, makes launches fail or hang; see launch_plan_test.go.
+	Launches *launchPlan `json:"launches,omitempty"`
+	// GiveUpOnWait makes the harness give up as soon as a subagent is told to
+	// wait for its reply, and the plugin report that.
+	GiveUpOnWait bool `json:"give_up_on_wait,omitempty"`
 }
 
 // deadLockPID names a PID this suite's own runtime cannot be using: negative
@@ -222,6 +230,14 @@ func runStandin() int {
 		return printFallbackResult()
 	}
 
+	if sc.Launches != nil {
+		done, handled, code := sc.Launches.begin(controlDir)
+		if handled {
+			return code
+		}
+		defer done()
+	}
+
 	if sc.SleepBeforeExit != "" {
 		d, parseErr := time.ParseDuration(sc.SleepBeforeExit)
 		if parseErr != nil {
@@ -295,6 +311,7 @@ func runStandin() int {
 	skipInvoke := intInSlice(sc.SkipInvokeOnRuns, currentRunNumber) || stringInSlice(sc.SkipInvokeForTestIDs, currentTestID)
 
 	subject := newDirectSubject(adapter, sc, store, log, effects, registry, groups, controlDir, subjectDir)
+	subject.giveUpOnWait = sc.GiveUpOnWait
 	if !skipInvoke {
 		subject.run(turns)
 	}

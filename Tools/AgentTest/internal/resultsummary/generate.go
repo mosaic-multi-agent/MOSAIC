@@ -3,6 +3,7 @@ package resultsummary
 import (
 	"errors"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -115,7 +116,8 @@ func Generate(fs FileSystem, req SummaryRequest) (SummaryResult, error) {
 		}
 		versionDirs = append(versionDirs, name)
 	}
-	sort.Strings(versionDirs)
+	// Oldest first, so the reported files follow the version numbers.
+	slices.SortFunc(versionDirs, func(a, b string) int { return compareVersionsNewestFirst(b, a) })
 
 	if len(versionDirs) == 0 {
 		return result, nil
@@ -477,12 +479,11 @@ func buildVersionSummary(version string, reports []resultstore.ParsedReport) Ver
 }
 
 // buildCrossVersionSummary constructs a CrossVersionSummary from all scanned
-// version summaries. Versions are sorted newest-first (reverse lexicographic).
+// version summaries. Versions are sorted newest-first, compared by number.
 // Regressions are computed by comparing the two most recent versions.
 func buildCrossVersionSummary(allVersionSummaries map[string]VersionSummary) CrossVersionSummary {
-	// Sort versions newest-first.
 	versions := sortedStringKeys(mapFromVersionSummaries(allVersionSummaries))
-	sort.Sort(sort.Reverse(sort.StringSlice(versions)))
+	slices.SortFunc(versions, compareVersionsNewestFirst)
 
 	// Collect unique models and harnesses across all versions.
 	modelSet := make(map[string]bool)

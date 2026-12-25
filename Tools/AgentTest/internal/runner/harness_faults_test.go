@@ -75,6 +75,7 @@ func runWithFaults(t *testing.T, adapter string, run faultRun) (domain.TestResul
 	t.Helper()
 	h := newHarness(t)
 	h.Deps.Adapter = faultAdapters[adapter](h)
+	h.Deps.ObservedModels = selectedModelObserved{}
 	h.Launcher.launchFn = func(ctx context.Context, plan domain.SpawnPlan) (domain.SubjectResult, error) {
 		sb := h.Adapter.lastProvisionReq.Sandbox
 		if run.files != nil {

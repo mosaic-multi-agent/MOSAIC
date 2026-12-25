@@ -213,7 +213,7 @@ func TestSettings_MaxConcurrentRuns_ViaActionKey(t *testing.T) {
 
 	// Type a digit and confirm.
 	m, _ = safeUpdate(t, m, keyMsg("6"))
-	m, _ = safeUpdate(t, m, keyMsg("\r")) // confirm → Done → startSelectedSuite
+	m, _ = safeUpdate(t, m, keyMsg("\r")) // confirm → next setting screen
 
 	got := m.MaxConcurrentRuns()
 	if got == nil {

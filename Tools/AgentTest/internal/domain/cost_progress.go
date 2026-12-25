@@ -109,6 +109,12 @@ const (
 	ProgressInvocation    ProgressKind = "invocation"
 	ProgressTestFinished  ProgressKind = "test_finished"
 	ProgressSuiteFinished ProgressKind = "suite_finished"
+	// ProgressRunDropped: a run ended without a result; its repetition stays
+	// to be done.
+	ProgressRunDropped ProgressKind = "run_dropped"
+	// ProgressBlockStatus: a block started, changed or goes on. With a nil
+	// Block it ended and no other event shows that.
+	ProgressBlockStatus ProgressKind = "block_status"
 )
 
 // ProgressEvent is the only channel through which a frontend learns about
@@ -129,6 +135,16 @@ type ProgressEvent struct {
 	// gets a correct total. It counts declared repetitions, not attempts: a
 	// retry does not increase it.
 	TotalRuns int
+	// DoneRuns are the repetitions done in earlier sessions.
+	DoneRuns int
+
+	// ProgressRunDropped: the launch failure message, empty when the run was
+	// no failed launch (cancelled, or a fault whose repeat did not start).
+	LaunchFailure string
+
+	// Block is the current block, nil when there is none. Set on every kind
+	// except ProgressInvocation, which says nothing about it.
+	Block *BlockStatus
 
 	// Run carries the identity of the run that produced this event.
 	// Zero-valued for suite-level events (suite-started, suite-finished),

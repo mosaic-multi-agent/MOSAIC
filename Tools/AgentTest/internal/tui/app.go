@@ -30,6 +30,7 @@ import (
 	"mosaic-agent-test/internal/resultsummary"
 	"mosaic-agent-test/internal/runprogress"
 	"mosaic-agent-test/internal/suite"
+	"mosaic-agent-test/internal/suitesession"
 	"mosaic-agent-test/internal/tui/screens"
 )
 
@@ -117,6 +118,18 @@ type Options struct {
 	// a fake runner here; production code sets NewSuiteRunner instead so that
 	// the live max-concurrent-runs bound is forwarded on every run.
 	Suite SuiteRunner
+
+	// Sessions runs and manages saved suites. When nil, NewSuiteRunner or
+	// Suite is used, for tests.
+	Sessions suitesession.Sessions
+
+	// WorkspaceRoot is the sandbox root saved with a suite started through
+	// Sessions.
+	WorkspaceRoot string
+
+	// FixtureRoot is the fixture root saved with a suite started through
+	// Sessions.
+	FixtureRoot string
 
 	// NewSuiteRunner, when non-nil, constructs a fresh SuiteRunner and a
 	// per-harness PreflightFunc for each run, incorporating the caller-supplied
@@ -320,6 +333,7 @@ type Model struct {
 
 	ctx      context.Context
 	cancel   context.CancelFunc
+	save     queueSaveState
 	pauseCtl *suite.PauseControl
 
 	// sinkBox is a pointer so that Run can install the real, program-backed
@@ -372,6 +386,13 @@ type Model struct {
 	// handleSuiteFinished. Cleared on reset.
 	completedSuiteRuns int
 
+	// queue is the saved session of the running queue. Nil when no queue is
+	// running or the suites do not go through Options.Sessions.
+	queue suitesession.Queue
+
+	// saved is the current visit of the saved suites, nil outside of it.
+	saved *savedSuitesView
+
 	// resolvedSuiteDefaults holds the declared defaults from the currently
 	// selected suite file, resolved lazily on construction and on each
 	// cursor change. A zero SuiteDefaults (nil Repetitions) means either
@@ -418,6 +439,13 @@ type Model struct {
 	reportPathScr        *screens.ReportPathScreen
 	catalogFolderScr     *screens.CatalogFolderScreen
 	maxConcurrentRunsScr *screens.MaxConcurrentRunsScreen
+	blockScr             blockScreens
+
+	// blockSettings holds what the user entered; a zero field selects its default.
+	blockSettings domain.BlockSettings
+
+	// stop carries the user's requests to the running queue.
+	stop stopState
 
 	// Folded progress state: every field here is set only by Fold, from an
 	// event or the terminal result model, and nothing in this package
@@ -632,6 +660,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case SuiteFinishedMsg:
 		return m.handleSuiteFinished(msg)
 
+	case savedQueueSavedMsg:
+		return m.handleSavedQueueSaved(msg)
+
+	case savedSuiteFinishedMsg:
+		return m.handleSavedSuiteFinished(msg)
+
+	case savedSuitesMsg:
+		return m.handleSavedSuitesMsg(msg)
+
 	case StoreFinishedMsg:
 		return m.handleStoreFinished(msg), nil
 
@@ -670,12 +707,19 @@ var keyPause = key.NewBinding(
 	key.WithHelp("p", "pause/resume"),
 )
 
-// handleKey routes a key press. The shared Cancel binding quits from any
-// screen; while a suite is running it cancels through the suite's context
+// handleKey routes a key press. While a saved session runs, the shared Cancel
+// binding asks how to stop it. Otherwise it quits; while a suite is running it cancels through the suite's context
 // first, so the per-test lifecycle's guaranteed teardown removes the
 // workspace instead of the process simply exiting (AC16.7).
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if tuicommon.MatchesKey(msg, tuicommon.GlobalKeys.Cancel) {
+		// A second press while the save is being cancelled quits at once.
+		if m.save == queueSaving {
+			return m.cancelQueueSave()
+		}
+		if m.canStop() {
+			return m.openStopChoice(), nil
+		}
 		cancel := m.cancel
 		return m, func() tea.Msg {
 			if cancel != nil {
@@ -690,6 +734,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.updateModeSelect(msg)
 	case ScreenProcessSelect:
 		return m.updateProcessSelect(msg)
+	case ScreenSavedSuites, ScreenSavedSuiteConfirm, ScreenSavedSuiteNotice:
+		return m.updateSavedSuites(msg)
 	case ScreenStoreInput:
 		return m.updateStoreInput(msg)
 	case ScreenStoreResult:
@@ -723,17 +769,11 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		// Cancel binding already handled above; the pre-flight work is in flight.
 		return m, nil
 	case ScreenProgress:
-		// Pause/resume the running suite on 'p'. The keypress toggles the
-		// PauseControl that was wired end-to-end to the suite's workers at
-		// run-start. No-op when no pause control is available.
-		if tuicommon.MatchesKey(msg, keyPause) && m.pauseCtl != nil {
-			if m.pauseCtl.IsPaused() {
-				m.pauseCtl.Resume()
-			} else {
-				m.pauseCtl.Pause()
-			}
-		}
-		return m, nil
+		return m.updateProgress(msg)
+	case ScreenStopChoice:
+		return m.updateStopChoice(msg)
+	case ScreenBlockAfter, ScreenBlockMaxWait, ScreenBlockTries:
+		return m.updateBlockScreen(msg)
 	default:
 		// Other screens (e.g. ScreenPreflightNotice) accept no navigation
 		// keys beyond the shared Cancel binding handled above.
@@ -903,7 +943,7 @@ func (m Model) updateSuiteSelect(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// initSettingScreens constructs fresh screen instances for all five per-run
+// initSettingScreens constructs fresh screen instances for all per-run
 // settings, initialized from the current model state and resolved suite defaults.
 // Suite-scoped defaults (repetitions) are used as the initial value for the
 // corresponding screen only when the user has not already set an explicit
@@ -947,6 +987,7 @@ func (m Model) initSettingScreens() Model {
 		maxInitial = *m.maxConcurrentRuns
 	}
 	m.maxConcurrentRunsScr = screens.NewMaxConcurrentRunsScreen(maxInitial, width, styles)
+	m.blockScr = newBlockScreens(m.effectiveBlock(), width, styles)
 
 	return m
 }
@@ -956,7 +997,7 @@ func (m Model) initSettingScreens() Model {
 //
 // Each handler forwards the key message to the active setting screen and
 // checks Done()/Back() to drive the sequential navigation state machine
-// described in the design. The pattern is identical across all five screens:
+// described in the design. The pattern is identical across all screens:
 //   - Done: Reset the screen (clears flags, preserves value), advance forward.
 //   - Back: Reset the screen, go backward.
 //   - Neither: return the model unchanged (key consumed by the screen).
@@ -1038,10 +1079,8 @@ func (m Model) updateCatalogFolderScreen(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// updateMaxConcurrentRunsScreen handles the final settings screen. When the
-// user confirms (Done), it captures the value, updates the model's setting field,
-// and calls startSelectedSuite() to begin the run. All prior screens' values
-// were captured into model fields as each screen was confirmed.
+// updateMaxConcurrentRunsScreen handles the maximum-concurrent-runs screen,
+// which leads on to the block settings.
 func (m Model) updateMaxConcurrentRunsScreen(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.maxConcurrentRunsScr == nil {
 		return m, nil
@@ -1059,7 +1098,8 @@ func (m Model) updateMaxConcurrentRunsScreen(msg tea.KeyMsg) (tea.Model, tea.Cmd
 				m.maxConcurrentRuns = nil
 			}
 		}
-		return m.startSelectedSuites()
+		m.maxConcurrentRunsScr.Reset()
+		m.screen = ScreenBlockAfter
 	} else if m.maxConcurrentRunsScr.Back() {
 		m.maxConcurrentRunsScr.Reset()
 		m.screen = ScreenCatalogFolder
@@ -1067,9 +1107,10 @@ func (m Model) updateMaxConcurrentRunsScreen(msg tea.KeyMsg) (tea.Model, tea.Cmd
 	return m, cmd
 }
 
-// SettingsEntries returns the current state of all five per-run settings as a
+// SettingsEntries returns the current state of all per-run settings as a
 // slice of SettingsEntry instances. The slice order is fixed: retention,
-// repetitions, report path, catalog folder, max-concurrent-runs.
+// repetitions, report path, catalog folder, max-concurrent-runs, then the block
+// settings.
 // SettingsEntries is callable from any screen.
 func (m Model) SettingsEntries() []SettingsEntry {
 	retDisplay := string(m.retention)
@@ -1096,7 +1137,7 @@ func (m Model) SettingsEntries() []SettingsEntry {
 		maxRunsDisplay = fmt.Sprintf("%d", *m.maxConcurrentRuns)
 	}
 
-	return []SettingsEntry{
+	entries := []SettingsEntry{
 		{
 			Kind:     SettingRetention,
 			Label:    "Retain sandbox",
@@ -1128,6 +1169,7 @@ func (m Model) SettingsEntries() []SettingsEntry {
 			EditMode: EditNumeric,
 		},
 	}
+	return append(entries, m.blockEntries()...)
 }
 
 // startSelectedSuites begins the run for the suites confirmed by the multiselect
@@ -1159,7 +1201,9 @@ func (m Model) collectQueuePreflight() preflightQueueDoneMsg {
 	}
 
 	var activePreflight PreflightFunc
-	if m.opts.NewSuiteRunner != nil {
+	if m.opts.Sessions != nil {
+		activePreflight = m.savedPreflight()
+	} else if m.opts.NewSuiteRunner != nil {
 		_, pf, err := m.opts.NewSuiteRunner(bound, m.selectedHarness, nil)
 		if err != nil {
 			// Harness resolution failed: every selected suite fails.
@@ -1186,21 +1230,7 @@ func (m Model) collectQueuePreflight() preflightQueueDoneMsg {
 			// No pre-flight configured; treat this suite as passing with a zero plan.
 			continue
 		}
-		var catOverride *string
-		if m.catalogFolder != m.opts.CatalogFolder {
-			v := m.catalogFolder
-			catOverride = &v
-		}
-		resolved, rpt := activePreflight(preflight.Input{
-			SuitePath:     suitePath,
-			HarnessID:     m.selectedHarness,
-			CatalogFolder: m.opts.CatalogFolder,
-			Overrides: preflight.Overrides{
-				SubjectModel:  m.selectedSubjectModel,
-				Repetitions:   m.repetitions,
-				CatalogFolder: catOverride,
-			},
-		})
+		resolved, rpt := activePreflight(m.queuePreflightInput(suitePath))
 		if rpt.HasErrors() {
 			failures = append(failures, suitePreflightFailure{
 				SuitePath:   suitePath,
@@ -1273,6 +1303,9 @@ func (m Model) handlePreflightQueueDone(done preflightQueueDoneMsg) (tea.Model, 
 	}
 
 	// All selected suites passed (or warned); start the first suite.
+	if m.opts.Sessions != nil {
+		return m.startSavedQueue()
+	}
 	return m.startSuiteAt(0)
 }
 
@@ -1290,6 +1323,10 @@ func (m Model) startSuiteAt(idx int) (tea.Model, tea.Cmd) {
 		m.statusMsg = "no suite available to select"
 		m.statusError = true
 		return m, nil
+	}
+
+	if m.queue != nil {
+		return m.startSavedSuite()
 	}
 
 	suitePath := m.selectedSuites[idx]
@@ -1682,6 +1719,8 @@ func (m Model) resizeActiveSettingScreen(width int) {
 		if m.maxConcurrentRunsScr != nil {
 			m.maxConcurrentRunsScr.Resize(width)
 		}
+	default:
+		m.blockScr.resize(m.screen, width)
 	}
 }
 
@@ -1694,6 +1733,8 @@ func (m Model) View() string {
 		return m.viewModeSelect()
 	case ScreenProcessSelect:
 		return m.viewProcessSelect()
+	case ScreenSavedSuites, ScreenSavedSuiteConfirm, ScreenSavedSuiteNotice:
+		return m.viewSavedSuites()
 	case ScreenStoreInput:
 		return m.viewStoreInput()
 	case ScreenStoreResult:
@@ -1733,6 +1774,10 @@ func (m Model) View() string {
 			return m.maxConcurrentRunsScr.View()
 		}
 		return ""
+	case ScreenBlockAfter, ScreenBlockMaxWait, ScreenBlockTries:
+		return m.blockScr.view(m.screen)
+	case ScreenStopChoice:
+		return m.viewStopChoice()
 	case ScreenPreflightNotice:
 		return m.viewPreflightNotice()
 	case ScreenProgress:

@@ -189,6 +189,32 @@ type SubjectResult struct {
 	Stderr string
 
 	Duration time.Duration
+
+	// HarnessError is the harness's own error message, or the start error when
+	// the harness could not be started. Empty when there is none.
+	HarnessError string
+
+	// InProviderRetry is true when the harness's structured output shows it was
+	// in provider retries when the run ended.
+	InProviderRetry bool
+
+	// Cancelled is true when the caller of the run cancelled it. Never true for
+	// a timeout or an early exit.
+	Cancelled bool
+}
+
+// FailedStart reports whether the way the run ended shows that the subject
+// never got to work: the harness failed, or it was still retrying its provider
+// when the run timed out. It does not consider who ended the run; a caller that
+// must tell a cancellation apart also checks Cancelled.
+func (r SubjectResult) FailedStart() bool {
+	switch r.Disposition {
+	case DispositionSpawnFailed:
+		return true
+	case DispositionTimedOut:
+		return r.InProviderRetry
+	}
+	return false
 }
 
 // RunDisposition is how the subject's run ended.

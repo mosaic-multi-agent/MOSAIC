@@ -618,14 +618,13 @@ func TestCancellation_AllStartedRuns_CompleteBeforeSuiteReturns(t *testing.T) {
 func TestCancellation_CompletedResultsReturned_SuiteIsNotAFailure(t *testing.T) {
 	const bound = 2
 
-	fastDone := make(chan struct{})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
 	runner := newPartialCompletionRunner(
 		"fast-test",
 		1, // one slow test expected
-		func() { close(fastDone) },
+		nil,
 	)
 
 	s := newConcurrentSuite(runner, newFakeClock(), &recordingSink{}, bound)
@@ -644,14 +643,14 @@ func TestCancellation_CompletedResultsReturned_SuiteIsNotAFailure(t *testing.T) 
 		returned <- suiteReturn{result, err}
 	}()
 
-	// Cancel only after the fast test has completed. This guarantees the
-	// fast test's result is in the pre-cancellation set.
+	// Cancel only once the slow test runs. The fast test's run has then
+	// returned, so its result is in the pre-cancellation set.
 	select {
-	case <-fastDone:
+	case <-runner.slowReady:
 		cancel()
 	case <-time.After(2 * time.Second):
 		cancel()
-		t.Fatal("fast-test did not complete within 2s; check the partialCompletionRunner")
+		t.Fatal("slow-test did not start within 2s; check the partialCompletionRunner")
 	}
 
 	var sr suiteReturn

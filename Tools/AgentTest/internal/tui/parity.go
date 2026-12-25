@@ -29,4 +29,9 @@ var CLIParitySettingKinds = []SettingKind{
 	SettingCatalog,
 	// SettingMaxConcurrentRuns maps to --max-concurrent-runs on the CLI.
 	SettingMaxConcurrentRuns,
+	// The block settings map to --block-after, --block-max-wait and
+	// --block-tries on the CLI.
+	SettingBlockAfter,
+	SettingBlockMaxWait,
+	SettingBlockTries,
 }

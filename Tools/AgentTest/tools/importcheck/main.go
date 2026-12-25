@@ -96,6 +96,7 @@ var pureCorePackages = map[string]bool{
 	"internal/dispatches":    true,
 	"internal/protocolcheck": true,
 	"internal/runprogress":   true, // display-only progress fold shared by both frontends
+	"internal/suitecheck":    true, // comparison of saved and current suite state
 }
 
 // adapterPackages are the packages classified as adapters and stores.
@@ -124,13 +125,16 @@ var adapterPackages = map[string]bool{
 	"internal/resultstore":        true, // report filing adapter: parses, validates, and files test reports
 	"internal/resultsummary":      true, // summary generation adapter: aggregates stored reports into Markdown
 	"internal/suitefixture":       true, // test support: writes suite files into temporary directories
+	"internal/savedsuite":         true, // on-disk state of suite executions
+	"internal/fingerprint":        true, // content fingerprints of subject agents and tests
 }
 
 // useCasePackages are the packages classified as use cases.
 var useCasePackages = map[string]bool{
-	"internal/interceptor": true,
-	"internal/runner":      true,
-	"internal/suite":       true,
+	"internal/interceptor":  true,
+	"internal/runner":       true,
+	"internal/suite":        true,
+	"internal/suitesession": true, // actions on saved suites, shared by both frontends
 }
 
 // frontendPackages are the packages classified as frontends.
@@ -159,6 +163,10 @@ var adapterImportExceptions = map[string]map[string]bool{
 	"internal/sideeffects": {
 		"internal/fixtures": true,
 	},
+	"internal/fingerprint": {
+		"internal/fixtures":  true, // resolves the references of a test
+		"internal/preflight": true, // resolved tests and the catalogue agent index
+	},
 	"internal/resultsummary": {
 		"internal/resultstore": true, // resultsummary reuses ParseAndValidate and ParsedReport from resultstore
 	},
@@ -181,6 +189,8 @@ var frontendImportExceptions = map[string]map[string]bool{
 		"internal/runprogress":   true, // pure core shared by both frontends for progress display
 		"internal/resultstore":   true, // StoreFunc/StoreResult types used directly in func signatures
 		"internal/resultsummary": true, // SummaryFunc/SummaryResult types used directly in func signatures
+		"internal/savedsuite":    true, // saved-suite list lines and errors passed on by the sessions
+		"internal/suitecheck":    true, // refusals and changed tests passed on by the sessions
 	},
 	"internal/tui": {
 		"internal/report":        true,
@@ -190,6 +200,8 @@ var frontendImportExceptions = map[string]map[string]bool{
 		"internal/tui/screens":   true, // setting screens subpackage: adapter layer, permitted by frontend
 		"internal/resultstore":   true, // StoreFunc/StoreResult types used directly in func signatures
 		"internal/resultsummary": true, // SummaryFunc/SummaryResult types used directly in func signatures
+		"internal/savedsuite":    true, // saved-suite list lines and errors passed on by the sessions
+		"internal/suitecheck":    true, // refusals and changed tests passed on by the sessions
 	},
 }
 

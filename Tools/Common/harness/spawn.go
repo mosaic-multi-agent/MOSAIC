@@ -278,8 +278,9 @@ func Run(ctx context.Context, cmd Command, args []string, o RunOptions) (Respons
 
 	// killed ends the invocation after a kill: the process is gone, every
 	// received stdout line and the captured stderr reach the sink, then the
-	// end reason. extra logs the path's own event between them.
-	killed := func(reason string, extra func()) {
+	// end reason. extra logs the path's own event between them. It returns the
+	// output received until the kill.
+	killed := func(reason string, extra func()) Response {
 		group.kill(execCmd.Process)
 		<-waitCh
 		if obs != nil {
@@ -291,23 +292,23 @@ func Run(ctx context.Context, cmd Command, args []string, o RunOptions) (Respons
 		}
 		logStderr(o.Sink, &stderr)
 		logEnd(o.Sink, reason, stdout.Len(), nil)
+		return capturedResponse(exitCodeOf(execCmd), &stdout, &stderr, time.Since(start))
 	}
 
 	var waitErr error
 	select {
 	case <-ctx.Done():
-		killed("cancelled", nil)
-		return Response{}, ErrCancelled
+		return killed("cancelled", nil), ErrCancelled
 	case <-time.After(timeout):
-		killed("timeout", func() {
+		resp := killed("timeout", func() {
 			logEvent(o.Sink, "spawn.timeout", "invocation exceeded configured timeout", nil)
 		})
-		return Response{}, ErrTimeout
+		return resp, ErrTimeout
 	case <-watch.firedCh():
-		killed("no_output", func() {
+		resp := killed("no_output", func() {
 			logEvent(o.Sink, "spawn.no_output", watch.message(), []Field{{Key: "after", Value: watch.after.String()}})
 		})
-		return Response{}, watch.err()
+		return resp, watch.err()
 	case waitErr = <-waitCh:
 	}
 
@@ -349,22 +350,32 @@ func Run(ctx context.Context, cmd Command, args []string, o RunOptions) (Respons
 		// environment failure, for instance) needs both to diagnose it
 		// without reproducing outside the tool. Only Start failing (handled
 		// above) leaves the response genuinely empty.
-		return Response{
-			ExitCode: exitCode,
-			Stdout:   stdout.Bytes(),
-			Stderr:   stderr.String(),
-			Duration: duration,
-		}, wrapped
+		return capturedResponse(exitCode, &stdout, &stderr, duration), wrapped
 	}
 
 	zero := 0
 	logEnd(o.Sink, "exit", stdout.Len(), &zero)
+	return capturedResponse(0, &stdout, &stderr, duration), nil
+}
+
+// capturedResponse is the response of a started process: how it ended and what
+// it had written. Text and Protocol are left for the caller to fill.
+func capturedResponse(exitCode int, stdout, stderr *bytes.Buffer, duration time.Duration) Response {
 	return Response{
-		ExitCode: 0,
+		ExitCode: exitCode,
 		Stdout:   stdout.Bytes(),
 		Stderr:   stderr.String(),
 		Duration: duration,
-	}, nil
+	}
+}
+
+// exitCodeOf returns the exit code of a waited-for command, or -1 when it has
+// no process state.
+func exitCodeOf(cmd *exec.Cmd) int {
+	if cmd.ProcessState == nil {
+		return -1
+	}
+	return cmd.ProcessState.ExitCode()
 }
 
 // logEvent logs an event to sink if non-nil. Contract: never panics, never

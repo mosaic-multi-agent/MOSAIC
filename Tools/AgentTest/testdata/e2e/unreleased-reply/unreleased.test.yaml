@@ -1,0 +1,31 @@
+schema_version: 1
+name: unreleased
+id: 92
+version: 1
+changelog:
+  - version: 1
+    date: "2026-01-01"
+    changes: "Initial."
+description: >
+  Two planners start in one burst; the first reply waits for the second start.
+layer: subagent
+negative: false
+
+subject:
+  identity: standin-subject
+  agent: standin-subject
+  workflows: []
+  infrastructure_agents: []
+  opening_message: |
+    Run the collaborators and finish.
+  allowed_tools: [Task]
+
+stub_registry: unreleased.stubs.json
+stub_agents:
+  - identity: { tool: dispatch, agent: planner-tdd }
+    source: ../stub-agent-placeholder.md
+timeout: 30s
+turn_limit: 20
+
+assertions:
+  protocol_violations: 0

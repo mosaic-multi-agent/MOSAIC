@@ -150,7 +150,7 @@ func TestRenderJSON_ModelFields_AreTheOnlyAdditions(t *testing.T) {
 	}
 	doc := decodeReportDoc(t, buildModelResult(passTest("t1", verifiedRun("t1", 1))))
 
-	wantTop := append(append([]string{}, legacyTop...), "model_label", "model_verdict", "unverified_runs")
+	wantTop := append(append([]string{}, legacyTop...), "done_repetitions", "model_label", "model_verdict", "unverified_runs")
 	sort.Strings(wantTop)
 	if got := sortedKeys(doc); !reflect.DeepEqual(got, wantTop) {
 		t.Errorf("top-level keys = %v, want %v", got, wantTop)

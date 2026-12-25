@@ -68,14 +68,18 @@ type Model struct {
 	// the receiver is never modified and pure semantics hold.
 	inFlight map[string]RunProgress
 
-	// finished counts how many ProgressTestFinished events have been folded.
-	// Lifecycle events are never dropped, so this count is sound.
+	// finished counts the repetitions done in earlier sessions plus the
+	// ProgressTestFinished events folded. Lifecycle events are never dropped,
+	// so this count is sound.
 	finished int
 
 	// counts and totalCost are carried verbatim from the suite-finished event.
 	// They are the report's own authoritative figures, never recomputed here.
 	counts    map[domain.Verdict]int
 	totalCost domain.CostReport
+
+	// block is the block of the latest event that says something about it.
+	block *domain.BlockStatus
 }
 
 // Fold returns the model that results from applying ev.
@@ -87,11 +91,15 @@ type Model struct {
 // leaves the in-flight set unchanged and still increments the finished tally,
 // because a lifecycle event is never dropped and so must always be counted.
 func (m Model) Fold(ev domain.ProgressEvent) Model {
+	if ev.Kind != domain.ProgressInvocation {
+		m.block = ev.Block
+	}
 	switch ev.Kind {
 	case domain.ProgressSuiteStarted:
 		m.suiteID = ev.SuiteID
 		m.totalTests = ev.TotalTests
 		m.totalRuns = ev.TotalRuns
+		m.finished = ev.DoneRuns
 
 	case domain.ProgressTestStarted:
 		// Copy the in-flight map, then add the new run. Copying preserves
@@ -122,20 +130,13 @@ func (m Model) Fold(ev domain.ProgressEvent) Model {
 		}
 
 	case domain.ProgressTestFinished:
-		// Remove the run from the in-flight set. If the run was never started
-		// (out-of-order completion), the delete is a no-op and the in-flight
-		// set is unchanged — exactly the required behaviour.
-		if _, ok := m.inFlight[ev.Run.RunID]; ok {
-			newFlight := make(map[string]RunProgress, len(m.inFlight))
-			for k, v := range m.inFlight {
-				newFlight[k] = v
-			}
-			delete(newFlight, ev.Run.RunID)
-			m.inFlight = newFlight
-		}
+		m.inFlight = m.without(ev.Run)
 		// Lifecycle events are never dropped, so finished must always be
 		// incremented — even for an out-of-order completion.
 		m.finished++
+
+	case domain.ProgressRunDropped:
+		m.inFlight = m.without(ev.Run)
 
 	case domain.ProgressSuiteFinished:
 		// Carry the report's authoritative counts and total cost verbatim.
@@ -146,6 +147,22 @@ func (m Model) Fold(ev domain.ProgressEvent) Model {
 	}
 
 	return m
+}
+
+// without returns the in-flight set without the repetition that ended with
+// key. A repetition has at most one run in flight, and the run that ends it may
+// differ from the one that was announced (a repeat after a fault). An unknown
+// run leaves the set unchanged. The receiver is not modified.
+func (m Model) without(key domain.RunKey) map[string]RunProgress {
+	next := make(map[string]RunProgress, len(m.inFlight))
+	for id, rp := range m.inFlight {
+		sameRepetition := key.TestName != "" &&
+			rp.Key.TestName == key.TestName && rp.Key.RunNumber == key.RunNumber
+		if id != key.RunID && !sameRepetition {
+			next[id] = rp
+		}
+	}
+	return next
 }
 
 // Running returns every in-flight run, ordered by StartedAt and then by
@@ -191,6 +208,16 @@ func (m Model) SuiteID() string {
 // TotalTests reports what the suite-started event disclosed.
 func (m Model) TotalTests() int {
 	return m.totalTests
+}
+
+// Block is the current block, nil when there is none. It follows the latest
+// event that says something about it.
+func (m Model) Block() *domain.BlockStatus {
+	if m.block == nil {
+		return nil
+	}
+	status := *m.block
+	return &status
 }
 
 // Counts reports what the suite-finished event disclosed, and is nil before

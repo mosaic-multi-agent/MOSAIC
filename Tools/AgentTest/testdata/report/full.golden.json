@@ -1,5 +1,6 @@
 {
   "schema_version": "1",
+  "done_repetitions": 0,
   "suite_id": "checkout-suite",
   "started_at": "2026-08-07T12:00:00Z",
   "finished_at": "2026-08-07T12:05:00Z",
@@ -8,6 +9,7 @@
       "test_name": "checkout-happy-path",
       "test_id": 0,
       "description": "a valid cart checks out",
+      "done_repetitions": 0,
       "layer": "subagent",
       "aggregate": {
         "test_name": "checkout-happy-path",
@@ -49,6 +51,7 @@
       "test_name": "checkout-rejects-invalid-cart",
       "test_id": 0,
       "description": "an empty cart is rejected rather than completed",
+      "done_repetitions": 0,
       "layer": "subagent",
       "aggregate": {
         "test_name": "checkout-rejects-invalid-cart",
@@ -99,6 +102,7 @@
       "test_name": "checkout-times-out",
       "test_id": 0,
       "description": "the subject exceeds its declared timeout",
+      "done_repetitions": 0,
       "layer": "subagent",
       "aggregate": {
         "test_name": "checkout-times-out",
@@ -140,6 +144,7 @@
       "test_name": "checkout-state-integrity-fault",
       "test_id": 0,
       "description": "a lock reclaim recurs and ends the test as an infrastructure failure",
+      "done_repetitions": 0,
       "layer": "subagent",
       "aggregate": {
         "test_name": "checkout-state-integrity-fault",
@@ -188,6 +193,7 @@
       "test_name": "checkout-cost-unattributed",
       "test_id": 0,
       "description": "the subject passes but its cost could not be attributed",
+      "done_repetitions": 0,
       "layer": "subagent",
       "aggregate": {
         "test_name": "checkout-cost-unattributed",

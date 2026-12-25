@@ -9,6 +9,9 @@
 
 const REFUSAL = 'This operation could not be completed.'
 
+// How much earlier than its time limit a run that exceeded it may seem to end.
+const TIMER_SLACK_MS = 100
+
 const NO_USAGE = {
   input_tokens: 0,
   output_tokens: 0,
@@ -27,28 +30,45 @@ async function* answer(e, text) {
 // release asks by repeated short program runs until the reply is handed over.
 // Time spent in a run does not count against the hook's own time limit, and
 // the main thread can take its turns between two runs.
-async function release($, answers, agentId, dispatch) {
+//
+// waiting holds the agent while the last release answer was "wait". The host may
+// end a waiting call, and its error is not known by wording: every rejection
+// counts as that, except one that took the call's whole time limit.
+async function release($, state, agentId, dispatch) {
+  const { answers, waiting } = state
   const stdin = JSON.stringify({ tool_use_id: dispatch.token, agent_id: agentId, agent_type: dispatch.agentType })
   for (;;) {
     // Set when this request was given up on while the loop was still running.
     if (answers.has(agentId)) return answers.get(agentId)
-    const run = await $.process.run(RELEASE_ARGV, { stdin, timeoutMs: CALL_LIMIT_MS })
+    const started = Date.now()
+    let run
+    try {
+      run = await $.process.run(RELEASE_ARGV, { stdin, timeoutMs: CALL_LIMIT_MS })
+    } catch (error) {
+      if (Date.now() - started >= CALL_LIMIT_MS - TIMER_SLACK_MS) waiting.delete(agentId)
+      throw error
+    }
+    waiting.delete(agentId)
     if (run.exitCode !== 0) throw new Error('release call exited with ' + run.exitCode + ': ' + run.stderr)
     const reply = JSON.parse(run.stdout)
     if (reply.decision === 'deliver' && typeof reply.reply === 'string') return reply.reply
     if (reply.decision === 'refuse') throw new Error('release refused: ' + reply.reason)
     if (reply.decision !== 'wait') throw new Error('unknown release answer: ' + run.stdout)
+    waiting.add(agentId)
   }
 }
 
-// refuse settles the subagent on the neutral text and leaves a fault file. It
+// refuse settles the subagent on the neutral text and leaves a fault file, which
+// says when the request was given up on while it waited for a held reply. It
 // must not throw: a failing .catch handler is skipped and the model answers.
 async function refuse($, state, agentId, cause) {
   state.answers.set(agentId, REFUSAL)
   const token = state.dispatches.get(agentId)?.token ?? ''
   const name = String(token || agentId).replace(/[^A-Za-z0-9_-]/g, '_')
+  const fault = { token, cause }
+  if (state.waiting.has(agentId)) fault.gave_up_waiting = true
   try {
-    await $.fs.write(FAULT_DIR + '/' + name + '.json', JSON.stringify({ token, cause }))
+    await $.fs.write(FAULT_DIR + '/' + name + '.json', JSON.stringify(fault))
   } catch (error) {
     try {
       await $.ui.log('could not record the fault: ' + error, { to: 'debug' })
@@ -63,7 +83,8 @@ export function register(on) {
   const dispatches = new Map() // agent ID -> { token, agentType }
   const arrivals = new Map() // agent ID -> resolver of a request that came first
   const answers = new Map() // agent ID -> the text every further request gets
-  const state = { dispatches, answers }
+  const waiting = new Set() // agent IDs whose last release answer was "wait"
+  const state = { dispatches, answers, waiting }
 
   const dispatchOf = (agentId) =>
     dispatches.has(agentId)
@@ -100,12 +121,12 @@ export function register(on) {
     let text = answers.get(e.agentId)
     if (text === undefined) {
       try {
-        const released = await release($, answers, e.agentId, await dispatchOf(e.agentId))
+        const released = await release($, state, e.agentId, await dispatchOf(e.agentId))
         // A request given up on may still get its reply; the refusal stands.
         if (!answers.has(e.agentId)) answers.set(e.agentId, released)
         text = answers.get(e.agentId)
       } catch (error) {
-        text = await refuse($, state, e.agentId, String(error?.message ?? error))
+        text = await refuse($, state, e.agentId, String(error?.message || error))
       }
     }
     return yield* answer(e, text)

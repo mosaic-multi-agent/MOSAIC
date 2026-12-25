@@ -24,11 +24,11 @@ func Evaluate(ev domain.RunEvidence) domain.TestResult {
 	assertions := evaluateAssertions(ev)
 	conditions := evaluateConditions(ev)
 
-	// When the subject process refused to start, surface the real one-line
+	// When the subject never got to work, surface the real one-line
 	// cause and mark every assertion as not-evaluated. Nothing ran, so no
 	// assertion could have been satisfied or failed — reporting AssertionFail
 	// for assertions that nothing could have evaluated is misleading.
-	if ev.SubjectResult.Disposition == domain.DispositionSpawnFailed {
+	if ev.SubjectResult.FailedStart() {
 		cause := findConditionDetail(conditions, domain.ConditionSubjectNeverStarted)
 		for i := range assertions {
 			assertions[i].Outcome = domain.AssertionNotEvaluated

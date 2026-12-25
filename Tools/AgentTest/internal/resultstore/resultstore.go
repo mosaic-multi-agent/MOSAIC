@@ -36,6 +36,12 @@ type FileSystem interface {
 	// an empty slice (not an error) if the directory is empty. Returns an error
 	// if the directory does not exist.
 	ListDir(path string) ([]string, error)
+
+	// Rename moves oldPath to newPath, replacing an existing file.
+	Rename(oldPath, newPath string) error
+
+	// Remove deletes the named file.
+	Remove(path string) error
 }
 
 // FileInfo carries the subset of os.FileInfo that Store inspects.
@@ -84,33 +90,16 @@ type StoreResult struct {
 	// SkippedUnverifiedModel counts reports refused because a run lacks an
 	// observed subject model or has one that differs from the selected model.
 	SkippedUnverifiedModel int
-}
 
-// SummaryLine returns the human-readable summary, e.g.
-// "Stored 12 reports (4 skipped: 2 non-report, 1 unknown version, 1 duplicate)".
-// When there are no skips, it returns "Stored N reports".
-// The count is always plural ("N reports") regardless of N.
-func (r StoreResult) SummaryLine() string {
-	total := r.SkippedNonReport + r.SkippedUnknown + r.SkippedDuplicate + r.SkippedUnverifiedModel
-	if total == 0 {
-		return fmt.Sprintf("Stored %d reports", r.Stored)
-	}
+	// SkippedPartial counts reports refused because they are partial.
+	SkippedPartial int
 
-	var parts []string
-	if r.SkippedNonReport > 0 {
-		parts = append(parts, fmt.Sprintf("%d non-report", r.SkippedNonReport))
-	}
-	if r.SkippedUnknown > 0 {
-		parts = append(parts, fmt.Sprintf("%d unknown version", r.SkippedUnknown))
-	}
-	if r.SkippedDuplicate > 0 {
-		parts = append(parts, fmt.Sprintf("%d duplicate", r.SkippedDuplicate))
-	}
-	if r.SkippedUnverifiedModel > 0 {
-		parts = append(parts, fmt.Sprintf("%d refused", r.SkippedUnverifiedModel))
-	}
-	return fmt.Sprintf("Stored %d reports (%d skipped: %s)",
-		r.Stored, total, strings.Join(parts, ", "))
+	// SkippedOutdated counts reports skipped because a newer report of the
+	// same saved suite is stored.
+	SkippedOutdated int
+
+	// Replaced counts stored earlier reports that were replaced.
+	Replaced int
 }
 
 // StoredReport records the outcome for one input report file.
@@ -129,6 +118,9 @@ type StoredReport struct {
 
 	// Message is a human-readable explanation.
 	Message string
+
+	// ReplacedPaths lists the stored reports this one replaced.
+	ReplacedPaths []string
 }
 
 // SkipReason names why a report was not filed.
@@ -171,7 +163,9 @@ type ReportWire struct {
 	// ToolVersion is the version of mosaic-agent-test that produced this report.
 	// Additive-only: omitempty ensures pre-feature report JSON (lacking the field)
 	// deserializes with empty string rather than causing an error.
-	ToolVersion            string           `json:"tool_version,omitempty"`
+	ToolVersion  string `json:"tool_version,omitempty"`
+	Partial      bool   `json:"partial"`
+	SavedSuiteID string `json:"saved_suite_id"`
 }
 
 // TestReportWire is the minimal wire shape for one test entry.
@@ -205,12 +199,12 @@ type ExclusionWire struct {
 
 // AggregateWire is the minimal wire shape for aggregate stats.
 type AggregateWire struct {
-	Verdict               string          `json:"verdict"`
-	Counted               int             `json:"counted"`
-	Passed                int             `json:"passed"`
-	PassRate              float64         `json:"pass_rate"`
-	InfrastructureFailure bool            `json:"infrastructure_failure"`
-	TotalCost             CostWire        `json:"total_cost"`
+	Verdict               string   `json:"verdict"`
+	Counted               int      `json:"counted"`
+	Passed                int      `json:"passed"`
+	PassRate              float64  `json:"pass_rate"`
+	InfrastructureFailure bool     `json:"infrastructure_failure"`
+	TotalCost             CostWire `json:"total_cost"`
 	// Excluded is the number of runs excluded from the denominator.
 	// Absent in older report JSON; decodes to 0 (backward compatible).
 	Excluded int `json:"excluded"`
@@ -221,18 +215,18 @@ type AggregateWire struct {
 
 // RunReportWire is the minimal wire shape for one run entry.
 type RunReportWire struct {
-	SubjectVersion    string          `json:"subject_version"`
-	SubjectModel      string          `json:"subject_model"`
+	SubjectVersion string `json:"subject_version"`
+	SubjectModel   string `json:"subject_model"`
 	// ObservedSubjectModels are the subject model(s) the run's logs show.
 	// Absent in reports stored before the field existed (decodes to nil).
-	ObservedSubjectModels []string `json:"observed_subject_models"`
-	HarnessID         string          `json:"harness_id"`
-	Verdict           string          `json:"verdict"`
-	DurationMS        int64           `json:"duration_ms"`
-	Cost              CostWire        `json:"cost"`
-	TerminationReason string          `json:"termination_reason"`
-	Conditions        []ConditionWire `json:"conditions"`
-	TestVersion       int             `json:"test_version"` // content version; zero until wire field is populated
+	ObservedSubjectModels []string        `json:"observed_subject_models"`
+	HarnessID             string          `json:"harness_id"`
+	Verdict               string          `json:"verdict"`
+	DurationMS            int64           `json:"duration_ms"`
+	Cost                  CostWire        `json:"cost"`
+	TerminationReason     string          `json:"termination_reason"`
+	Conditions            []ConditionWire `json:"conditions"`
+	TestVersion           int             `json:"test_version"` // content version; zero until wire field is populated
 }
 
 // CostWire is the minimal wire shape for cost data.
@@ -278,26 +272,18 @@ func ParseAndValidate(data []byte) (ParsedReport, error) {
 	if len(wire.Tests) == 0 {
 		return ParsedReport{}, errors.New("missing required field: tests (empty or absent)")
 	}
-	if len(wire.Tests[0].Runs) == 0 {
-		return ParsedReport{}, errors.New("tests[0].runs is empty: cannot extract filing metadata")
+	if !hasRuns(wire) {
+		return ParsedReport{}, errors.New("no test has runs: cannot extract filing metadata")
 	}
 
-	run0 := wire.Tests[0].Runs[0]
-	// New reports are labelled by the observed model; reports stored before
-	// the field existed fall back to the selected model.
-	model := run0.SubjectModel
-	if obs := observedModel(run0); obs != "" {
-		model = obs
-	}
-	ms := ModelShort(model)
-
+	meta := filingMetadataOf(wire)
 	return ParsedReport{
 		Raw:            wire,
-		SubjectVersion: run0.SubjectVersion,
+		SubjectVersion: meta.version,
 		SuiteID:        wire.SuiteID,
-		HarnessID:      run0.HarnessID,
-		SubjectModel:   model,
-		ModelShort:     ms,
+		HarnessID:      meta.harness,
+		SubjectModel:   meta.model,
+		ModelShort:     ModelShort(meta.model),
 		Timestamp:      wire.StartedAt,
 	}, nil
 }
@@ -307,89 +293,16 @@ func ParseAndValidate(data []byte) (ParsedReport, error) {
 // conditions; those are recorded in StoreResult. It returns an error only for
 // infrastructure failures.
 //
-// Store never moves or deletes original files. It copies reports to the target path.
+// Store never moves or deletes original files. It copies reports to the target
+// path, and removes only stored reports that a newer report of the same saved
+// suite replaces.
 func Store(fs FileSystem, req StoreRequest) (StoreResult, error) {
 	var result StoreResult
-
 	for _, srcPath := range req.ReportFiles {
-		data, err := fs.ReadFile(srcPath)
-		if err != nil {
-			return result, fmt.Errorf("reading report file %q: %w", srcPath, err)
+		if err := storeReport(fs, req.TestResultsRoot, srcPath, &result); err != nil {
+			return result, err
 		}
-
-		parsed, parseErr := ParseAndValidate(data)
-		if parseErr != nil {
-			result.SkippedNonReport++
-			result.Reports = append(result.Reports, StoredReport{
-				SourcePath: srcPath,
-				Skipped:    true,
-				SkipReason: SkipNotReport,
-				Message:    parseErr.Error(),
-			})
-			continue
-		}
-
-		if reason := unverifiedModelReason(parsed.Raw); reason != "" {
-			result.SkippedUnverifiedModel++
-			result.Reports = append(result.Reports, StoredReport{
-				SourcePath: srcPath,
-				Skipped:    true,
-				SkipReason: SkipUnverifiedModel,
-				Message:    reason,
-			})
-			continue
-		}
-
-		// Refuse reports with subject_version == "unknown" per design spec.
-		if parsed.SubjectVersion == "unknown" {
-			result.SkippedUnknown++
-			result.Reports = append(result.Reports, StoredReport{
-				SourcePath: srcPath,
-				Skipped:    true,
-				SkipReason: SkipUnknownVersion,
-				Message:    "unknown version",
-			})
-			continue
-		}
-
-		// Construct target path: {root}/Orchestrator/{version}/{suite}--{harness}--{model-short}--{timestamp}.json
-		ts := parsed.Timestamp.UTC().Format("20060102T150405")
-		filename := fmt.Sprintf("%s--%s--%s--%s.json",
-			parsed.SuiteID, parsed.HarnessID, parsed.ModelShort, ts)
-		versionDir := req.TestResultsRoot + "/Orchestrator/" + parsed.SubjectVersion
-		targetPath := versionDir + "/" + filename
-
-		// Detect duplicate: if a file already exists at the target path, skip.
-		if _, statErr := fs.Stat(targetPath); statErr == nil {
-			result.SkippedDuplicate++
-			result.Reports = append(result.Reports, StoredReport{
-				SourcePath: srcPath,
-				Skipped:    true,
-				SkipReason: SkipDuplicate,
-				Message:    fmt.Sprintf("duplicate of %s", targetPath),
-			})
-			continue
-		}
-
-		// Create version directory if needed.
-		if mkErr := fs.MkdirAll(versionDir); mkErr != nil {
-			return result, fmt.Errorf("creating directory %q: %w", versionDir, mkErr)
-		}
-
-		// Copy report to target path.
-		if writeErr := fs.WriteFile(targetPath, data); writeErr != nil {
-			return result, fmt.Errorf("writing report to %q: %w", targetPath, writeErr)
-		}
-
-		result.Stored++
-		result.Reports = append(result.Reports, StoredReport{
-			SourcePath: srcPath,
-			TargetPath: targetPath,
-			Skipped:    false,
-			SkipReason: SkipNone,
-		})
 	}
-
 	return result, nil
 }
 

@@ -2,7 +2,7 @@ package tui
 
 // settings_navigation_test.go verifies the sequential run-configuration flow
 // introduced in Stage 3: after explicit suite confirmation, the root Model
-// navigates through five self-contained setting screens in order, and completing
+// navigates through eight self-contained setting screens in order, and completing
 // the last screen starts the suite.
 //
 // Screen sequence:
@@ -11,7 +11,10 @@ package tui
 //   ScreenRepetitions  --Enter-->  ScreenReportPath
 //   ScreenReportPath   --Enter-->  ScreenCatalogFolder
 //   ScreenCatalogFolder --Enter--> ScreenMaxConcurrentRuns
-//   ScreenMaxConcurrentRuns --Enter--> ScreenProgress (suite starts)
+//   ScreenMaxConcurrentRuns --Enter--> ScreenBlockAfter
+//   ScreenBlockAfter    --Enter-->  ScreenBlockMaxWait
+//   ScreenBlockMaxWait  --Enter-->  ScreenBlockTries
+//   ScreenBlockTries    --Enter-->  ScreenProgress (suite starts)
 //
 // Back navigation:
 //   ScreenRetention       --Esc--> ScreenSuiteSelect
@@ -19,6 +22,9 @@ package tui
 //   ScreenReportPath      --Esc--> ScreenRepetitions
 //   ScreenCatalogFolder   --Esc--> ScreenReportPath
 //   ScreenMaxConcurrentRuns --Esc--> ScreenCatalogFolder
+//   ScreenBlockAfter      --Esc--> ScreenMaxConcurrentRuns
+//   ScreenBlockMaxWait    --Esc--> ScreenBlockAfter
+//   ScreenBlockTries      --Esc--> ScreenBlockMaxWait
 //
 // These tests are TDD RED-phase specifications. They compile against the new
 // Screen constants but fail against the current implementation, which transitions
@@ -143,20 +149,15 @@ func TestSettingsNavigation_EnterAdvancesFromCatalogFolderToMaxConcurrentRuns(t 
 }
 
 // TestSettingsNavigation_CompletingLastSettingScreenStartsSuite verifies that
-// pressing Enter on ScreenMaxConcurrentRuns (the last settings screen) transitions
+// pressing Enter on ScreenBlockTries (the last settings screen) transitions
 // the root Model to ScreenProgress and produces a Cmd to start the suite run.
 func TestSettingsNavigation_CompletingLastSettingScreenStartsSuite(t *testing.T) {
 	runner := newFakeSuiteRunner()
 	m := NewModel(newFixtureOptions([]string{"suite-a.yaml"}, runner))
 	m = advanceToSettingsFlow(t, m)
 
-	// Advance through screens 1-4 (Retention is already current).
-	forwardPath := []Screen{
-		ScreenRepetitions,
-		ScreenReportPath,
-		ScreenCatalogFolder,
-		ScreenMaxConcurrentRuns,
-	}
+	// Advance to the last screen (Retention is already current).
+	forwardPath := settingScreensAfterRetention
 	for _, want := range forwardPath {
 		m, _ = pressEnterOnScreen(t, m)
 		if m.Screen() != want {
@@ -172,7 +173,7 @@ func TestSettingsNavigation_CompletingLastSettingScreenStartsSuite(t *testing.T)
 		m, cmd = safeUpdate(t, m, msg)
 	}
 	if m.Screen() != ScreenProgress {
-		t.Errorf("Enter on ScreenMaxConcurrentRuns: Screen() = %q, want %q", m.Screen(), ScreenProgress)
+		t.Errorf("Enter on ScreenBlockTries: Screen() = %q, want %q", m.Screen(), ScreenProgress)
 	}
 	if cmd == nil {
 		t.Error("Enter on last settings screen produced no Cmd; expected a suite-start command")
@@ -347,30 +348,28 @@ func TestSettingsNavigation_EscToSuiteSelectAndReEnterWorks(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 // TestSettingsNavigation_DeepBackNavigationAndRetraversalWorks verifies that
-// a user can back-navigate all the way from ScreenMaxConcurrentRuns to
-// ScreenRetention and then re-traverse all five screens forward. This catches
+// a user can back-navigate all the way from ScreenBlockTries to
+// ScreenRetention and then re-traverse all screens forward. This catches
 // bugs where Reset() clears Done/Back flags on early screens but not on deeper
 // screens, which would prevent re-entry beyond the first Esc point.
 func TestSettingsNavigation_DeepBackNavigationAndRetraversalWorks(t *testing.T) {
 	m := NewModel(newFixtureOptions([]string{"suite-a.yaml"}, newFakeSuiteRunner()))
 	m = advanceToSettingsFlow(t, m) // → ScreenRetention
 
-	// Traverse all five screens forward to reach ScreenMaxConcurrentRuns.
-	forwardPath := []Screen{
-		ScreenRepetitions,
-		ScreenReportPath,
-		ScreenCatalogFolder,
-		ScreenMaxConcurrentRuns,
-	}
+	// Traverse all screens forward to reach the last one.
+	forwardPath := settingScreensAfterRetention
 	for _, want := range forwardPath {
 		m, _ = pressEnterOnScreen(t, m)
 		if m.Screen() != want {
-			t.Fatalf("Enter: Screen() = %q, want %q (cannot reach ScreenMaxConcurrentRuns)", m.Screen(), want)
+			t.Fatalf("Enter: Screen() = %q, want %q (cannot reach the last screen)", m.Screen(), want)
 		}
 	}
 
 	// Back-navigate all the way through to ScreenRetention.
 	backPath := []Screen{
+		ScreenBlockMaxWait,
+		ScreenBlockAfter,
+		ScreenMaxConcurrentRuns,
 		ScreenCatalogFolder,
 		ScreenReportPath,
 		ScreenRepetitions,
@@ -383,7 +382,7 @@ func TestSettingsNavigation_DeepBackNavigationAndRetraversalWorks(t *testing.T) 
 		}
 	}
 
-	// Re-traverse all five screens forward again from ScreenRetention.
+	// Re-traverse all screens forward again from ScreenRetention.
 	for _, want := range forwardPath {
 		m, _ = pressEnterOnScreen(t, m)
 		if m.Screen() != want {
@@ -416,16 +415,10 @@ func TestSettingsNavigation_ConfiguredRetentionReachesRunner(t *testing.T) {
 	m, _ = safeUpdate(t, m, keyMsg(" "))
 
 	// Advance through all remaining setting screens.
-	remainingScreens := []Screen{
-		ScreenRepetitions,
-		ScreenReportPath,
-		ScreenCatalogFolder,
-		ScreenMaxConcurrentRuns,
-	}
-	for _, want := range remainingScreens {
+	for _, want := range settingScreensAfterRetention {
 		m, _ = pressEnterOnScreen(t, m)
 		if m.Screen() != want {
-			t.Fatalf("Enter: Screen() = %q, want %q (cannot reach ScreenMaxConcurrentRuns)", m.Screen(), want)
+			t.Fatalf("Enter: Screen() = %q, want %q (cannot reach the last screen)", m.Screen(), want)
 		}
 	}
 
@@ -437,7 +430,7 @@ func TestSettingsNavigation_ConfiguredRetentionReachesRunner(t *testing.T) {
 		m, cmd = safeUpdate(t, m, msg)
 	}
 	if m.Screen() != ScreenProgress {
-		t.Fatalf("Enter on ScreenMaxConcurrentRuns: Screen() = %q, want %q", m.Screen(), ScreenProgress)
+		t.Fatalf("Enter on ScreenBlockTries: Screen() = %q, want %q", m.Screen(), ScreenProgress)
 	}
 	if cmd == nil {
 		t.Fatal("Enter on last settings screen produced no Cmd; cannot verify runner received configured values")

@@ -32,6 +32,14 @@ type OpenCodeV2Stream struct {
 	Complete  bool             // the last step_finish is a stop and no background_wait follows it
 	FinalText string           // final-text rule; "" when !Complete
 	Error     *OpenCodeV2Error // last top-level error event; nil when none
+
+	// InProviderRetry is true when a session of the stream was still in a
+	// provider retry at the end of the stream.
+	InProviderRetry bool
+
+	// RetryMessage is the error message of the last retry line of the stream,
+	// also when that retry is over. Empty when there is none.
+	RetryMessage string
 }
 
 const (
@@ -40,6 +48,9 @@ const (
 	ocv2EventStepFinish     = "step_finish"
 	ocv2EventBackgroundWait = "background_wait"
 	ocv2EventError          = "error"
+	ocv2EventRetry          = "retry"
+	ocv2EventToolUse        = "tool_use"
+	ocv2EventReasoning      = "reasoning"
 
 	ocv2ReasonStop = "stop"
 
@@ -99,6 +110,31 @@ func (s *ocv2StreamState) complete() bool {
 	return s.sawFinish && s.lastReason == ocv2ReasonStop && !s.waitAfter
 }
 
+// ocv2Retries tracks which sessions of a stream are in a provider retry. A retry
+// counts until a later line of the same session shows that the request went on
+// or ended; unknown event types show neither.
+type ocv2Retries struct {
+	open        map[string]bool
+	lastMessage string
+}
+
+func (r *ocv2Retries) observe(ev ocv2EventLine) {
+	switch ev.Type {
+	case ocv2EventRetry:
+		if r.open == nil {
+			r.open = map[string]bool{}
+		}
+		r.open[ev.SessionID] = true
+		r.lastMessage = ""
+		if ev.Error != nil {
+			r.lastMessage = ev.Error.Message
+		}
+	case ocv2EventStepStart, ocv2EventText, ocv2EventReasoning, ocv2EventToolUse,
+		ocv2EventStepFinish, ocv2EventError:
+		delete(r.open, ev.SessionID)
+	}
+}
+
 // ParseOpenCodeV2Stream decodes a complete `run --format json` stream. Pure.
 func ParseOpenCodeV2Stream(data []byte) (OpenCodeV2Stream, error) {
 	if len(bytes.TrimSpace(data)) == 0 {
@@ -107,6 +143,7 @@ func ParseOpenCodeV2Stream(data []byte) (OpenCodeV2Stream, error) {
 
 	var out OpenCodeV2Stream
 	var st ocv2StreamState
+	var retries ocv2Retries
 	linesDecoded := 0
 
 	for _, rawLine := range strings.Split(string(data), "\n") {
@@ -123,6 +160,7 @@ func ParseOpenCodeV2Stream(data []byte) (OpenCodeV2Stream, error) {
 		if out.SessionID == "" {
 			out.SessionID = ev.SessionID
 		}
+		retries.observe(ev)
 
 		switch ev.Type {
 		case ocv2EventStepStart:
@@ -149,6 +187,8 @@ func ParseOpenCodeV2Stream(data []byte) (OpenCodeV2Stream, error) {
 		return OpenCodeV2Stream{}, fmt.Errorf("%w: %s", ErrMalformedJSON, trimmed)
 	}
 
+	out.InProviderRetry = len(retries.open) > 0
+	out.RetryMessage = retries.lastMessage
 	out.Complete = st.complete()
 	if out.Complete {
 		out.FinalText = st.finalText

@@ -52,18 +52,20 @@ type openDispatch struct {
 
 // directSubject is the state of one scripted direct delivery subject.
 type directSubject struct {
-	adapter    *fake.Adapter
-	store      runstate.Store
-	config     interceptor.Config
-	details    map[string][]sidecarDetail
-	used       map[string]int
-	seq        int
-	open       []openDispatch
-	trace      []traceEntry
-	halted     bool
-	probes     []string
-	probed     map[string]bool
-	subjectDir string
+	adapter *fake.Adapter
+	store   runstate.Store
+	config  interceptor.Config
+	details map[string][]sidecarDetail
+	used    map[string]int
+	seq     int
+	open    []openDispatch
+	trace   []traceEntry
+	halted  bool
+	probes  []string
+	probed  map[string]bool
+
+	giveUpOnWait bool
+	subjectDir   string
 }
 
 func newDirectSubject(adapter *fake.Adapter, sc standinScript, store runstate.Store, log invlog.Log,
@@ -203,6 +205,8 @@ func (d *directSubject) collect(want []openDispatch) {
 			reply, ok := d.sendObserved(domain.PhaseRelease, map[string]any{"phase": "release", "token": o.token},
 				func(written wireReplyIn) { d.observeDelivery(o, written) })
 			switch {
+			case ok && reply.Kind == string(domain.OutcomeWait) && d.giveUpOnWait:
+				d.giveUp(o)
 			case ok && reply.Kind == string(domain.OutcomeWait):
 				pending = append(pending, o)
 				continue
@@ -222,6 +226,24 @@ func (d *directSubject) collect(want []openDispatch) {
 			time.Sleep(releasePause)
 		}
 	}
+}
+
+// giveUp leaves the fault file the plugin writes when the harness ends the call
+// of a subagent that waits for its reply.
+func (d *directSubject) giveUp(o openDispatch) {
+	dir := domain.Sandbox{ControlDir: d.config.ControlDir}.HarnessFaultsDir()
+	data, err := json.Marshal(map[string]any{
+		"token": o.token, "cause": "the harness gave up waiting", "gave_up_waiting": true})
+	if err == nil {
+		err = os.MkdirAll(dir, 0o755)
+	}
+	if err == nil {
+		err = os.WriteFile(filepath.Join(dir, o.token+".json"), data, 0o644)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake-subject: writing the fault file:", err)
+	}
+	d.halted = true
 }
 
 // observeDelivery records a delivered reply and what the subject can read at

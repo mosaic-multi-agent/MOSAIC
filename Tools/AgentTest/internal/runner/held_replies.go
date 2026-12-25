@@ -3,7 +3,9 @@ package runner
 // Replies still held when a run ended, taken from run state into the evidence.
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 
 	"mosaic-agent-test/internal/dispatches"
 	"mosaic-agent-test/internal/domain"
@@ -25,12 +27,61 @@ func heldResidue(d Deps, s domain.Sandbox) domain.StateResidue {
 		}
 		held := domain.HeldReply{Seq: t.Seq, Identity: t.Identity}
 		if !dispatches.Released(t.ReleaseWhen, all, s.Key.RunID) {
-			held.Awaiting = fmt.Sprintf("%s to have %s",
-				dispatches.Describe(t.ReleaseWhen.Dispatch), t.ReleaseWhen.Event)
+			held.Awaiting = awaitedEvent(*t.ReleaseWhen)
 		}
 		residue.Held = append(residue.Held, held)
 	}
 	return residue
+}
+
+// awaitedEvent names the event a held reply waits for.
+func awaitedEvent(cond domain.ReleaseCondition) string {
+	return fmt.Sprintf("%s to have %s", dispatches.Describe(cond.Dispatch), cond.Event)
+}
+
+// takeGivenUpReplies adds to the residue the replies the harness gave up
+// waiting for, and returns the other faults, which are failures of the tool. A
+// given-up fault that cannot be tied to a reply that waited for an event is one
+// of those.
+//
+// The condition counts as unmet whatever run state says now: the plugin marks a
+// fault only while the release program answered "wait", and the awaited
+// dispatch may have started afterwards.
+func takeGivenUpReplies(d Deps, s domain.Sandbox, faults []harnessFault, residue *domain.StateResidue) []harnessFault {
+	state, err := runstate.NewStore(s.ControlDir, d.Clock).Read()
+	if err != nil {
+		return faults
+	}
+
+	var others []harnessFault
+	for _, f := range faults {
+		i := slices.IndexFunc(state.Dispatches, func(t domain.TrackedDispatch) bool {
+			return f.Token != "" && t.CorrelationToken == f.Token
+		})
+		if !f.GaveUpWaiting || i < 0 || state.Dispatches[i].ReleaseWhen == nil {
+			others = append(others, f)
+			continue
+		}
+		t := state.Dispatches[i]
+		holdGivenUp(residue, domain.HeldReply{
+			Seq:      t.Seq,
+			Identity: t.Identity,
+			Awaiting: awaitedEvent(*t.ReleaseWhen),
+			GivenUp:  true,
+		})
+	}
+	return others
+}
+
+// holdGivenUp puts held into the residue, which lists a dispatch at most once.
+func holdGivenUp(residue *domain.StateResidue, held domain.HeldReply) {
+	i, found := slices.BinarySearchFunc(residue.Held, held.Seq,
+		func(h domain.HeldReply, seq int) int { return cmp.Compare(h.Seq, seq) })
+	if found {
+		residue.Held[i] = held
+		return
+	}
+	residue.Held = slices.Insert(residue.Held, i, held)
 }
 
 // recordUncollectedReplies records, for a run that ended normally, each reply

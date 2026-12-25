@@ -10,6 +10,7 @@ import (
 	"mosaic-agent-test/internal/domain"
 	"mosaic-agent-test/internal/preflight"
 	"mosaic-agent-test/internal/report"
+	"mosaic-agent-test/internal/suitesession"
 )
 
 // PreflightFunc runs pre-flight validation over an authored suite and
@@ -57,6 +58,10 @@ type RunConfig struct {
 	// from this value, ensuring validation and execution use the same harness
 	// by construction.
 	HarnessID string
+
+	// Block are the block settings from the --block-* flags. A zero field
+	// selects its default.
+	Block domain.BlockSettings
 }
 
 // WriteFileFunc writes data to path, creating the file or truncating an
@@ -96,8 +101,19 @@ type Options struct {
 	// nothing may construct a sandbox manager on that path.
 	Suite SuiteFactory
 
+	// Sessions runs and manages saved suites. When nil, `run` uses Suite, for
+	// tests with a fake runner. The composition root always sets it.
+	Sessions suitesession.Sessions
+
 	Stdout io.Writer
 	Stderr io.Writer
+
+	// Input is where answers are read from.
+	Input io.Reader
+	// Interactive is true when a user can answer on Input.
+	Interactive bool
+	// Interrupts delivers one value per interrupt request.
+	Interrupts <-chan struct{}
 
 	// Defaults the flags may override.
 	WorkspaceRoot  string
@@ -162,12 +178,14 @@ type Options struct {
 // writes no code itself to the process; the composition root does that,
 // unchanged.
 //
-// No path blocks on input. A frontend that waits for a human is a frontend
-// that hangs a pipeline.
+// Input is read only to confirm dropping or deleting results, and only when
+// Interactive: a frontend that waits for a human who is not there hangs a
+// pipeline.
 //
 // Command surface: `run <suite>` pre-flights then executes the suite;
 // `validate <suite>` pre-flights only and neither creates a sandbox nor
-// spawns an agent. Both accept, in space-separated and equals-separated
+// spawns an agent. `list`, `continue <id>`, `report <id>` and `delete <id>`
+// manage saved suites (see saved_commands.go). `run` and `validate` accept, in space-separated and equals-separated
 // forms: --tests (comma-separated subset), --harness, --format (text|json),
 // --fixtures, --workspace-root, --timeout, --repetitions, --logger-bundle,
 // --cost-tool, --subject-model, --report-path, --no-report

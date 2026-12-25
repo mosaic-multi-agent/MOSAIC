@@ -51,7 +51,7 @@ import (
 	"mosaic-agent-test/internal/tui"
 )
 
-const ToolVersion = "2.0.0"
+const ToolVersion = "2.1.0"
 
 func main() {
 	args := os.Args[1:]
@@ -178,6 +178,7 @@ func resolveWiringConfig(args []string) WiringConfig {
 			args, "--catalog-folder", "MOSAIC_AGENT_TEST_CATALOG_FOLDER",
 			filepath.Join(mosaicRoot, "Tools", "AgentTest", "catalog"),
 		),
+		SavedSuitesFolder: resolveSavedSuitesFolder(args, selfDir),
 		// DeployScratchRoot is a per-process path under os.TempDir(). Nothing
 		// is written there (dry-run suppresses the write and directory
 		// creation), so it is never created and never cleaned up.
@@ -286,6 +287,9 @@ func runCLIMode(args []string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "mosaic-agent-test: %v\n", err)
 		return wiringFailureExitCode(err)
+	}
+	if actsOnInterrupts(args) {
+		d.Signals = listenForInterrupts()
 	}
 	return cli.Execute(context.Background(), args, cliOptions(d, os.Stdout, os.Stderr))
 }

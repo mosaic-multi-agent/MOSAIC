@@ -2,14 +2,15 @@ package report
 
 import "mosaic-agent-test/internal/domain"
 
-// SessionOutcome classifies a session of one or more suites into one of three
+// SessionOutcome classifies a session of one or more suites into one of four
 // states. The distinction between a subject regression and an infrastructure
 // fault must survive: a caller that cannot tell them apart will eventually
 // treat one as the other.
 type SessionOutcome string
 
 const (
-	// SessionPassed: every test in every suite met its required pass rate.
+	// SessionPassed: every test in every suite met its required pass rate and
+	// nothing is left to run.
 	SessionPassed SessionOutcome = "passed"
 
 	// SessionTestsFailed: at least one test was measured and did not meet its
@@ -25,6 +26,9 @@ const (
 	// This state takes precedence over SessionTestsFailed when both conditions
 	// are present.
 	SessionInfrastructureFailure SessionOutcome = "infrastructure_failure"
+
+	// SessionUnfinished: nothing failed, but a suite is partial or did not run.
+	SessionUnfinished SessionOutcome = "unfinished"
 )
 
 // Session is the model for a complete multi-suite session. It holds the
@@ -57,7 +61,7 @@ type Session struct {
 	// across all executed suites.
 	InfrastructureFailures int
 
-	// Outcome is the three-state classification of the session.
+	// Outcome is the classification of the session.
 	Outcome SessionOutcome
 
 	// ModelVerdict, ModelLabel and UnverifiedRuns are the session-level model
@@ -82,6 +86,8 @@ type Session struct {
 //     Outcome is SessionInfrastructureFailure.
 //   - Otherwise, if the combined Counts[VerdictFail] > 0,
 //     Outcome is SessionTestsFailed.
+//   - Otherwise, if a suite is partial, or suites did not run without the
+//     queue being aborted, Outcome is SessionUnfinished.
 //   - Otherwise, Outcome is SessionPassed.
 //
 // An empty suites slice with aborted false produces a well-formed Session
@@ -91,8 +97,10 @@ func NewSession(suites []Result, unrunSuites []string, aborted bool) Session {
 	var totalCost domain.CostReport
 	var infraFailures int
 	allErrors := []ReportError{}
+	unfinished := len(unrunSuites) > 0
 
 	for _, s := range suites {
+		unfinished = unfinished || s.Partial
 		for verdict, count := range s.Counts {
 			combined[verdict] += count
 		}
@@ -107,6 +115,8 @@ func NewSession(suites []Result, unrunSuites []string, aborted bool) Session {
 		outcome = SessionInfrastructureFailure
 	case combined[domain.VerdictFail] > 0:
 		outcome = SessionTestsFailed
+	case unfinished:
+		outcome = SessionUnfinished
 	default:
 		outcome = SessionPassed
 	}

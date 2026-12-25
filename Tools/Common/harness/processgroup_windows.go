@@ -56,7 +56,14 @@ type jobGroup struct {
 	job syscall.Handle
 }
 
-func newKillGroup(_ *exec.Cmd) killGroup {
+// The agent gets its own console process group, as on other platforms, so the
+// interrupt key reaches only the spawning tool, which decides what it means.
+func newKillGroup(c *exec.Cmd) killGroup {
+	if c.SysProcAttr == nil {
+		c.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	c.SysProcAttr.CreationFlags |= syscall.CREATE_NEW_PROCESS_GROUP
+
 	h, _, _ := procCreateJobObjectW.Call(0, 0)
 	if h == 0 {
 		return &jobGroup{}

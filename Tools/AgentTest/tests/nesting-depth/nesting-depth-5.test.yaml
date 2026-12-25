@@ -1,8 +1,11 @@
 schema_version: 1
 name: nesting-depth-5
 id: 102
-version: 1
+version: 2
 changelog:
+  - version: 2
+    date: "2026-12-25"
+    changes: "Timeout lowered to 5 minutes."
   - version: 1
     date: "2026-12-24"
     changes: "Initial."
@@ -30,7 +33,7 @@ subject:
 
 stub_registry: nesting-depth-5.stubs.json
 
-timeout: 15m
+timeout: 5m
 turn_limit: 60
 stop_after_invocations: 32
 

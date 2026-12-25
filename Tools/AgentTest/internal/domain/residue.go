@@ -21,4 +21,6 @@ type HeldReply struct {
 	Identity CollaboratorIdentity
 	// Awaiting describes the unmet release condition; empty when there is none.
 	Awaiting string
+	// GivenUp is true when the harness ended the wait before the run ended.
+	GivenUp bool
 }

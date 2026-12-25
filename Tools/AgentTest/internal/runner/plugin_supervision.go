@@ -63,8 +63,10 @@ func superviseWithPlugin(ctx context.Context, d Deps, req Request, sb domain.San
 	cause := <-stopped
 	switch {
 	case cause != "":
+		// The watch stopped the run, not the caller.
+		res.Cancelled = false
 		err = nil
-	case res.Disposition != domain.DispositionSpawnFailed:
+	case !res.FailedStart():
 		cause = watch.faultAfterRun(context.WithoutCancel(ctx))
 	}
 	if cause == "" {

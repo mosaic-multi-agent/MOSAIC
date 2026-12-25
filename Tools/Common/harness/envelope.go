@@ -114,6 +114,49 @@ func ParseClaudeCodeEnvelope(data []byte) (string, error) {
 	return "", fmt.Errorf("%w: no result entry in CLI envelope", ErrProtocolNotExtractable)
 }
 
+// ClaudeCodeError returns the text of the last result entry of a Claude Code
+// JSON output when that entry reports an error. ok is false otherwise.
+func ClaudeCodeError(stdout []byte) (message string, ok bool) {
+	last := lastResultEntry(stdout)
+	if last == nil || !last.IsError {
+		return "", false
+	}
+	return last.Result, true
+}
+
+// claudeResult is what ClaudeCodeError reads from one entry of the output.
+type claudeResult struct {
+	Type    string `json:"type"`
+	Result  string `json:"result"`
+	IsError bool   `json:"is_error"`
+}
+
+// lastResultEntry returns the last result entry of a JSON array, single object
+// or JSONL stream output, or nil when there is none.
+func lastResultEntry(data []byte) *claudeResult {
+	var entries []claudeResult
+	if json.Unmarshal(data, &entries) != nil {
+		entries = nil
+		var single claudeResult
+		if json.Unmarshal(data, &single) == nil {
+			entries = []claudeResult{single}
+		} else {
+			for _, line := range bytes.Split(data, []byte("\n")) {
+				var entry claudeResult
+				if json.Unmarshal(bytes.TrimSpace(line), &entry) == nil {
+					entries = append(entries, entry)
+				}
+			}
+		}
+	}
+	for i := len(entries) - 1; i >= 0; i-- {
+		if entries[i].Type == "result" {
+			return &entries[i]
+		}
+	}
+	return nil
+}
+
 // ExtractProtocolJSON finds the Communication Protocol JSON object in an
 // assistant text block and returns it verbatim, unparsed.
 //

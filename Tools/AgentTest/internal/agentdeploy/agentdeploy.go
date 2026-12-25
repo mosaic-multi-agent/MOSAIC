@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"mosaic-agent-test/internal/domain"
+	"mosaic-common/procgroup"
 )
 
 // The deployment tool's stable exit codes, mirrored here as plain local
@@ -614,6 +615,7 @@ func (d *deployer) Deploy(ctx context.Context, req domain.DeployRequest) (domain
 // (unlike internal/cost, which discards stderr).
 func execCommandRunner(ctx context.Context, path string, args []string) (stdout, stderr []byte, exitCode int, err error) {
 	cmd := exec.CommandContext(ctx, path, args...)
+	procgroup.Isolate(cmd)
 	var stdoutBuf, stderrBuf bytes.Buffer
 	cmd.Stdout = &stdoutBuf
 	cmd.Stderr = &stderrBuf

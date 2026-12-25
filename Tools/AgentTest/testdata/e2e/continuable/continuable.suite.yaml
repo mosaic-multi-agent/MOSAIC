@@ -1,0 +1,13 @@
+schema_version: 1
+id: continuable-e2e
+description: >
+  Two tests of two repetitions each, for suites that are run over several
+  sessions.
+defaults:
+  timeout: 30s
+  turn_limit: 5
+  repetitions: 2
+  pass_rate: 1.0
+tests:
+  - path: first.test.yaml
+  - path: second.test.yaml

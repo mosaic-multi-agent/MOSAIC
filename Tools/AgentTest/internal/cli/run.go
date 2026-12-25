@@ -29,6 +29,7 @@ var preScanValueFlags = map[string]bool{
 	"deploy-tool":    true,
 	"mosaic-root":    true,
 	"catalog-folder": true,
+	"saved-suites":   true,
 }
 
 // runValueFlags are the value flags specific to run and validate, beyond the
@@ -44,6 +45,9 @@ var runValueFlags = map[string]bool{
 	"report-path":         true,
 	"subject-model":       true,
 	"max-concurrent-runs": true,
+	"block-after":         true,
+	"block-max-wait":      true,
+	"block-tries":         true,
 }
 
 // runBoolFlags are the bool flags specific to run and validate.
@@ -126,7 +130,7 @@ func commandFlagSet(command string) (vf map[string]bool, bf map[string]bool) {
 		}
 		return vf, map[string]bool{}
 	default:
-		return nil, nil
+		return savedCommandFlagSet(command)
 	}
 }
 
@@ -135,8 +139,8 @@ func commandFlagSet(command string) (vf map[string]bool, bf map[string]bool) {
 // every recognised flag's raw string value.
 type parsedInvocation struct {
 	command     string
-	suitePath   string            // positionals[0] for run/validate (backward compat)
-	positionals []string          // all positional arguments after the command
+	suitePath   string   // positionals[0] for run/validate (backward compat)
+	positionals []string // all positional arguments after the command
 	flags       map[string]string
 	boolFlags   map[string]bool
 	tuiPresent  bool
@@ -186,8 +190,10 @@ func execute(ctx context.Context, args []string, o Options) int {
 		return storeCommand(inv, o)
 	case "summary":
 		return summaryCommand(inv, o)
+	case "list", "continue", "report", "delete":
+		return savedCommand(ctx, inv, o)
 	default:
-		fmt.Fprintf(o.Stderr, "error: unknown command %q; want \"run\", \"validate\", \"store\", or \"summary\"\n", inv.command)
+		fmt.Fprintf(o.Stderr, "error: unknown command %q; want \"run\", \"validate\", \"store\", \"summary\", \"list\", \"continue\", \"report\", or \"delete\"\n", inv.command)
 		return ExitUsage
 	}
 }
@@ -215,7 +221,7 @@ func parseInvocation(args []string) (parsedInvocation, error) {
 	inv := parsedInvocation{flags: map[string]string{}, boolFlags: map[string]bool{}}
 
 	if len(args) == 0 {
-		return inv, usageError{"no command given; want \"run\", \"validate\", \"store\", or \"summary\""}
+		return inv, usageError{"no command given; want \"run\", \"validate\", \"store\", \"summary\", \"list\", \"continue\", \"report\", or \"delete\""}
 	}
 	inv.command = args[0]
 
@@ -420,19 +426,21 @@ func resolveReportPath(inv parsedInvocation, o Options) (string, error) {
 // writeReportFile renders result to JSON and writes the bytes through
 // o.WriteFile to path. A nil WriteFile or a write error is reported to
 // o.Stderr. Neither failure alters the run's own exit code.
-func writeReportFile(o Options, path string, result report.Result) {
+func writeReportFile(o Options, path string, result report.Result) bool {
 	if o.WriteFile == nil {
 		fmt.Fprintf(o.Stderr, "error: cannot write report to %q: no write function configured\n", path)
-		return
+		return false
 	}
 	var buf bytes.Buffer
 	if err := report.RenderJSON(&buf, result); err != nil {
 		fmt.Fprintf(o.Stderr, "error: cannot write report to %q: %v\n", path, err)
-		return
+		return false
 	}
 	if err := o.WriteFile(path, buf.Bytes()); err != nil {
 		fmt.Fprintf(o.Stderr, "error: cannot write report to %q: %v\n", path, err)
+		return false
 	}
+	return true
 }
 
 // resolveMaxConcurrentRuns parses --max-concurrent-runs from inv, validates it
@@ -475,6 +483,16 @@ func runCommand(ctx context.Context, inv parsedInvocation, o Options) int {
 		return ExitUsage
 	}
 
+	block, err := resolveBlockSettings(inv)
+	if err != nil {
+		fmt.Fprintf(o.Stderr, "error: %v\n", err)
+		return ExitUsage
+	}
+
+	if o.Sessions != nil {
+		return runSavedSuite(ctx, inv, o, savedRunRequest{in: in, format: format, reportPath: reportPath, block: block})
+	}
+
 	plan, rep := o.Preflight(in)
 	if rep.HasErrors() {
 		renderPreflightReport(o.Stderr, rep)
@@ -492,6 +510,7 @@ func runCommand(ctx context.Context, inv parsedInvocation, o Options) int {
 		Retention:         resolveRetention(inv),
 		MaxConcurrentRuns: maxConcurrentRuns,
 		HarnessID:         in.HarnessID,
+		Block:             block,
 	}
 	runner, err := o.Suite(cfg)
 	if err != nil {

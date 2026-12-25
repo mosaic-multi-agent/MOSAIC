@@ -36,6 +36,9 @@ var settingScreens = []Screen{
 	ScreenReportPath,        // new sequential screen 3
 	ScreenCatalogFolder,     // new sequential screen 4
 	ScreenMaxConcurrentRuns, // new sequential screen 5
+	ScreenBlockAfter,
+	ScreenBlockMaxWait,
+	ScreenBlockTries,
 }
 
 // TestChronology_TabDoesNotNavigateToAnySettingsScreen verifies that pressing

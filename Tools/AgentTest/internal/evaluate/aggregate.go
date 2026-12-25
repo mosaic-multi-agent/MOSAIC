@@ -8,7 +8,7 @@ import (
 )
 
 // Aggregate combines the results of a test's repetitions against its
-// declared pass rate.
+// declared pass rate. A test without any result is VerdictNotRun.
 //
 // An excluded run is skipped for the denominator and recorded in Exclusions
 // with the reason it was excluded, so the report can say why a run did not
@@ -104,6 +104,8 @@ func Aggregate(results []domain.TestResult, policy domain.RepetitionPolicy) doma
 	}
 
 	switch {
+	case len(results) == 0:
+		out.Verdict = domain.VerdictNotRun
 	case out.InfrastructureFailure:
 		out.Verdict = domain.VerdictFail
 		out.Reasons = append(out.Reasons, domain.ReasonInfrastructure)
@@ -126,6 +128,9 @@ func exclusionDetail(r domain.TestResult, reason domain.ExclusionReason) string 
 	case domain.ExclusionModelMismatch, domain.ExclusionModelEvidenceMissing:
 		return r.ModelValidityDetail
 	case domain.ExclusionSpawnFailed:
+		if r.SubjectResult.HarnessError != "" {
+			return "harness failed: " + r.SubjectResult.HarnessError
+		}
 		if r.SubjectResult.Stderr != "" {
 			return "harness process exited non-zero: " + r.SubjectResult.Stderr
 		}

@@ -18,7 +18,7 @@ import (
 const turnLimitSubtype = "error_max_turns"
 
 // cliResultEntry is the minimal shape read out of the CLI's --output-format
-// json array to classify a completed invocation ahead of, or instead of,
+// json output to classify a completed invocation ahead of, or instead of,
 // full protocol extraction.
 type cliResultEntry struct {
 	Type    string `json:"type"`
@@ -74,6 +74,19 @@ func DecodeEnvelope(res harness.Response, err error) (domain.SubjectResult, erro
 		}, nil
 	}
 
+	// The CLI can exit zero and still report that the run failed, for instance
+	// at a usage limit.
+	if message, failed := harness.ClaudeCodeError(res.Stdout); failed {
+		return domain.SubjectResult{
+			Disposition:  domain.DispositionSpawnFailed,
+			HarnessError: message,
+			RawOutput:    string(res.Stdout),
+			ExitCode:     res.ExitCode,
+			Stderr:       res.Stderr,
+			Duration:     res.Duration,
+		}, nil
+	}
+
 	text, perr := harness.ParseClaudeCodeEnvelope(res.Stdout)
 	if perr != nil {
 		return domain.SubjectResult{
@@ -106,9 +119,15 @@ func DecodeEnvelope(res harness.Response, err error) (domain.SubjectResult, erro
 func decodeFailure(res harness.Response, err error) domain.SubjectResult {
 	switch {
 	case errors.Is(err, harness.ErrTimeout):
-		return domain.SubjectResult{Disposition: domain.DispositionTimedOut, Duration: res.Duration}
+		return domain.SubjectResult{
+			Disposition: domain.DispositionTimedOut,
+			RawOutput:   string(res.Stdout),
+			ExitCode:    res.ExitCode,
+			Stderr:      res.Stderr,
+			Duration:    res.Duration,
+		}
 	case errors.Is(err, harness.ErrExecutableNotFound):
-		return domain.SubjectResult{Disposition: domain.DispositionSpawnFailed}
+		return domain.SubjectResult{Disposition: domain.DispositionSpawnFailed, HarnessError: err.Error()}
 	default:
 		// Every other error this function may be handed — an empty
 		// response, a non-zero exit, a parent-context cancellation, or an
@@ -121,24 +140,30 @@ func decodeFailure(res harness.Response, err error) domain.SubjectResult {
 		// and an authentication or environment failure must be diagnosable
 		// from the decoded result alone, without reproducing outside the
 		// tool.
+		message, _ := harness.ClaudeCodeError(res.Stdout)
 		return domain.SubjectResult{
-			Disposition: domain.DispositionSpawnFailed,
-			RawOutput:   string(res.Stdout),
-			ExitCode:    res.ExitCode,
-			Stderr:      res.Stderr,
-			Duration:    res.Duration,
+			Disposition:  domain.DispositionSpawnFailed,
+			HarnessError: message,
+			RawOutput:    string(res.Stdout),
+			ExitCode:     res.ExitCode,
+			Stderr:       res.Stderr,
+			Duration:     res.Duration,
 		}
 	}
 }
 
-// isTurnLimitEnvelope reports whether data is a CLI output-format json array
-// containing a result entry reporting the harness's own turn limit.
-// Malformed or non-array input reports false rather than erroring; ordinary
-// decoding classifies it instead.
+// isTurnLimitEnvelope reports whether data is CLI JSON output, either the
+// result entry alone or an array holding it, reporting the harness's own turn
+// limit. Anything else reports false rather than erroring; ordinary decoding
+// classifies it instead.
 func isTurnLimitEnvelope(data []byte) bool {
 	var entries []cliResultEntry
 	if err := json.Unmarshal(data, &entries); err != nil {
-		return false
+		var single cliResultEntry
+		if err := json.Unmarshal(data, &single); err != nil {
+			return false
+		}
+		entries = []cliResultEntry{single}
 	}
 	for _, e := range entries {
 		if e.Type == "result" && e.Subtype == turnLimitSubtype {

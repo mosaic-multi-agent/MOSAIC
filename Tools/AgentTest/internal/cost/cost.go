@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"mosaic-agent-test/internal/domain"
+	"mosaic-common/procgroup"
 )
 
 // The log-analysis tool's stable exit codes (mirrored here as plain ints:
@@ -328,6 +329,7 @@ func parseAmount(amount *string) float64 {
 // subprocess inheriting this process's working directory.
 func execCommandRunner(ctx context.Context, path string, args []string, workingDir string) ([]byte, int, error) {
 	cmd := exec.CommandContext(ctx, path, args...)
+	procgroup.Isolate(cmd)
 	cmd.Dir = workingDir
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout

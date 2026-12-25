@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "test_id": "unreleased",
+  "on_unmatched": "halt",
+  "stubs": [
+    {
+      "match": {
+        "tool": "dispatch",
+        "agent": "planner-tdd",
+        "invocation": 1,
+        "output_artifact": "Orchestration-{run_id}/Billing/Plan.md"
+      },
+      "response": {
+        "agent_instance_id": "{agent_instance_id}",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Billing planned"
+      },
+      "release_when": {
+        "started": {
+          "agent": "planner-tdd",
+          "output_artifact": "Orchestration-{run_id}/Catalog/Plan.md"
+        }
+      }
+    }
+  ]
+}

@@ -18,7 +18,10 @@ import (
 func recordRunnerError(key domain.RunKey, returned domain.TestResult, err error) domain.TestResult {
 	var launched *domain.SubjectLaunchedError
 	if !errors.As(err, &launched) {
-		return notStartedResult(key, err.Error())
+		notStarted := notStartedResult(key, err.Error())
+		// A harness that could not be started still says why.
+		notStarted.SubjectResult = returned.SubjectResult
+		return notStarted
 	}
 
 	result := returned

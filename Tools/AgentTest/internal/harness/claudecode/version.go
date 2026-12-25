@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"mosaic-agent-test/internal/domain"
+	"mosaic-common/procgroup"
 )
 
 // versionProbeTimeout bounds the harness CLI version query so a slow or
@@ -88,7 +89,9 @@ func (a *Adapter) HarnessVersion(ctx context.Context) string {
 
 // runVersionCommand runs `claude --version`.
 func runVersionCommand(ctx context.Context) ([]byte, error) {
-	return exec.CommandContext(ctx, ClaudeCLIExecutable, "--version").Output()
+	c := exec.CommandContext(ctx, ClaudeCLIExecutable, "--version")
+	procgroup.Isolate(c)
+	return c.Output()
 }
 
 var _ domain.HarnessVersionReporter = (*Adapter)(nil)

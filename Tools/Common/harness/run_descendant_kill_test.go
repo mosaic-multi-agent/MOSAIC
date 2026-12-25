@@ -25,8 +25,8 @@ func TestRun_Timeout_EndsGrandchildOfExitedParent(t *testing.T) {
 	if !errors.Is(r.err, harness.ErrTimeout) {
 		t.Fatalf("want ErrTimeout, got %v", r.err)
 	}
-	if r.resp.ExitCode != 0 || len(r.resp.Stdout) != 0 {
-		t.Errorf("want a zero Response on timeout, got %+v", r.resp)
+	if r.resp.Text != "" || len(r.resp.Protocol) != 0 {
+		t.Errorf("want no Text or Protocol on timeout, got %+v", r.resp)
 	}
 	requireGone(t, waitForPid(t, pidFile))
 }

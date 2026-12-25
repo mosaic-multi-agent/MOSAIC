@@ -13,6 +13,8 @@ type PauseControl struct {
 	mu     sync.Mutex
 	cond   *sync.Cond
 	paused bool
+	// resumed is closed when the current pause ends.
+	resumed chan struct{}
 }
 
 // NewPauseControl returns a ready-to-use PauseControl in the unpaused state.
@@ -27,6 +29,9 @@ func NewPauseControl() *PauseControl {
 // Pause when already paused is a no-op.
 func (p *PauseControl) Pause() {
 	p.mu.Lock()
+	if !p.paused {
+		p.resumed = make(chan struct{})
+	}
 	p.paused = true
 	p.mu.Unlock()
 }
@@ -35,9 +40,23 @@ func (p *PauseControl) Pause() {
 // not paused is a no-op.
 func (p *PauseControl) Resume() {
 	p.mu.Lock()
+	if p.paused {
+		close(p.resumed)
+	}
 	p.paused = false
 	p.cond.Broadcast()
 	p.mu.Unlock()
+}
+
+// hold reports whether the control is paused and, if so, returns a channel
+// that is closed when it resumes.
+func (p *PauseControl) hold() (bool, <-chan struct{}) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.paused {
+		return false, nil
+	}
+	return true, p.resumed
 }
 
 // IsPaused reports whether the control is currently in the paused state.

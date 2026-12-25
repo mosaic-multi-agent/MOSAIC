@@ -148,17 +148,6 @@ func (m Model) viewPreflightNotice() string {
 // Live progress
 // ---------------------------------------------------------------------------
 
-// progressHelp returns help entries for the live-progress screen, adding the
-// pause/resume toggle to the standard entry-screen keys so the keybind is
-// discoverable without reading source code.
-func progressHelp() []tuicommon.HelpEntry {
-	pauseEntry := tuicommon.HelpEntry{
-		Key:  "p",
-		Desc: "pause/resume",
-	}
-	return append([]tuicommon.HelpEntry{pauseEntry}, tuicommon.EntryScreenHelp()...)
-}
-
 func (m Model) viewProgress() string {
 	width := m.contentWidth()
 
@@ -182,6 +171,9 @@ func (m Model) viewProgress() string {
 		queueRemaining = 0
 	}
 	lines = append(lines, fmt.Sprintf("Queue: Total: %d | Remaining: %d", m.queueRunsTotal, queueRemaining))
+
+	lines = append(lines, m.blockLines()...)
+	lines = append(lines, m.stopLines()...)
 
 	// In-flight tests for the current suite.
 	running := m.Running()
@@ -212,7 +204,7 @@ func (m Model) viewProgress() string {
 		body = body + "\n" + m.detailPane.View()
 	}
 
-	return m.renderScreen("Suite Progress", "", body, progressHelp())
+	return m.renderScreen("Suite Progress", "", body, m.progressHelp())
 }
 
 // ---------------------------------------------------------------------------

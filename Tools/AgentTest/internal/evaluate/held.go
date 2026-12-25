@@ -29,10 +29,14 @@ func heldReplyConditions(held []domain.HeldReply) []domain.RunCondition {
 		if h.Awaiting != "" {
 			waited = "it was waiting for " + h.Awaiting
 		}
+		until := "the run ended"
+		if h.GivenUp {
+			until = "the harness gave up waiting for it"
+		}
 		out = append(out, domain.RunCondition{
 			Kind: domain.ConditionReplyHeld,
-			Detail: fmt.Sprintf("the reply to dispatch %d (%s) was still held when the run ended; %s",
-				h.Seq, h.Identity.Key(), waited),
+			Detail: fmt.Sprintf("the reply to dispatch %d (%s) was still held when %s; %s",
+				h.Seq, h.Identity.Key(), until, waited),
 		})
 	}
 	return out

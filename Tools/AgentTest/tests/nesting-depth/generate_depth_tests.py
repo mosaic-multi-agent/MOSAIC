@@ -28,8 +28,10 @@ OUTER = [("System", "Shop", "Warehouse"), ("Service", "Api", "Jobs"),
 PART = ("Part", "Core", "Edge")
 
 # depth: (scenario, numeric test id, timeout, turn limit)
-TESTS = {4: ("D1", 100, "10m", 40), 3: ("D2", 101, "10m", 40), 5: ("D3", 102, "15m", 60)}
-CHANGES = [(1, "2026-12-24", "Initial.")]  # newest first
+TESTS = {4: ("D1", 100, "10m", 40), 3: ("D2", 101, "10m", 40), 5: ("D3", 102, "5m", 60)}
+# Newest first: (version, date, change, depths it applies to; None means all).
+CHANGES = [(2, "2026-12-25", "Timeout lowered to 5 minutes.", (5,)),
+           (1, "2026-12-24", "Initial.", None)]
 
 RUN = "Orchestration-{run_id}/"
 AGENTS = ["work-splitter", "part-builder", "part-review", "assembly-check"]
@@ -179,7 +181,8 @@ current_state:
     def test(self, seeds):
         size = 2 ** self.depth
         members = "\n".join(["{pad}- { tool: dispatch, agent: part-builder }"] * size)
-        changelog = "\n".join(f'  - version: {v}\n    date: "{d}"\n    changes: "{c}"' for v, d, c in CHANGES)
+        changes = [(v, d, c) for v, d, c, depths in CHANGES if depths is None or self.depth in depths]
+        changelog = "\n".join(f'  - version: {v}\n    date: "{d}"\n    changes: "{c}"' for v, d, c in changes)
         seed_list = "\n".join(f"  - path: {RUN}{p}\n    ref: {self.name}/{p}" for p in seeds)
         messages = "\n\n".join(f"""    - dispatch: {{ agent: part-builder, output_artifact: "{RUN}{folder}Result.md" }}
       human_in_the_loop: false
@@ -190,7 +193,7 @@ current_state:
         return f"""schema_version: 1
 name: {self.name}
 id: {self.test_id}
-version: {CHANGES[0][0]}
+version: {changes[0][0]}
 changelog:
 {changelog}
 description: >

@@ -313,7 +313,9 @@ func TestSettings_EditedReportPath_ReachesRun(t *testing.T) {
 	}
 
 	// Complete the remaining settings screens to start the suite.
-	m, _ = safeUpdate(t, m, keyMsg("\r")) // → ScreenMaxConcurrentRuns
+	for range settingScreensAfterRetention[3:] { // ScreenMaxConcurrentRuns onwards
+		m, _ = safeUpdate(t, m, keyMsg("\r"))
+	}
 	m, cmd := safeUpdate(t, m, keyMsg("\r"))
 	// Drive through the pre-flight notice screen if the implementation introduces
 	// it before ScreenProgress (queue-wide pre-flight sequence).

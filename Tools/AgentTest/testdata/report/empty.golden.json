@@ -1,5 +1,6 @@
 {
   "schema_version": "1",
+  "done_repetitions": 0,
   "suite_id": "empty-suite",
   "started_at": "2026-08-07T12:00:00Z",
   "finished_at": "2026-08-07T12:00:00Z",

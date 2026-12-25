@@ -12,8 +12,10 @@ import "mosaic-agent-test/internal/domain"
 // NeedsRetry(r) is true exactly when ExclusionOf(r) is non-empty.
 func ExclusionOf(r domain.TestResult) domain.ExclusionReason {
 	// A model mismatch is a definitive finding that the run did not use the
-	// selected model; it outranks every other reason and is never retried.
-	if r.ModelValidity == domain.ModelMismatch {
+	// selected model; it is never retried. A failed launch gave no evidence
+	// about the subject, so its model evidence does not change the answer.
+	failedLaunch := IsFailedLaunch(r)
+	if r.ModelValidity == domain.ModelMismatch && !failedLaunch {
 		return domain.ExclusionModelMismatch
 	}
 	// State integrity takes precedence: a lock reclaim makes all subsequent
@@ -21,9 +23,9 @@ func ExclusionOf(r domain.TestResult) domain.ExclusionReason {
 	if hasReason(r.Reasons, domain.ReasonStateIntegrity) {
 		return domain.ExclusionStateIntegrity
 	}
-	// Spawn failure: the harness process exited non-zero, so the subject may
-	// never have run. Evidence about the tool's environment, not the subject.
-	if r.SubjectResult.Disposition == domain.DispositionSpawnFailed {
+	// Spawn failure: the harness failed, so the subject may never have run.
+	// Evidence about the tool's environment, not the subject.
+	if failedLaunch || r.SubjectResult.Disposition == domain.DispositionSpawnFailed {
 		return domain.ExclusionSpawnFailed
 	}
 	// A run the tool stopped because of its own failure says nothing about the

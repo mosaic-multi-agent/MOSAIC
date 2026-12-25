@@ -133,8 +133,15 @@ func fixturePlan(suiteID string) preflight.Plan {
 // Settings-flow navigation helpers
 // ---------------------------------------------------------------------------
 
+// settingScreensAfterRetention are the setting screens that follow
+// ScreenRetention, in order.
+var settingScreensAfterRetention = []Screen{
+	ScreenRepetitions, ScreenReportPath, ScreenCatalogFolder, ScreenMaxConcurrentRuns,
+	ScreenBlockAfter, ScreenBlockMaxWait, ScreenBlockTries,
+}
+
 // advanceThroughSettingsToProgress navigates from ScreenRetention through all
-// five sequential settings screens and returns the model on ScreenProgress with
+// the sequential settings screens and returns the model on ScreenProgress with
 // the suite-start Cmd. The caller must already be at ScreenRetention.
 //
 // When the implementation routes through ScreenPreflightNotice (queue-wide
@@ -144,9 +151,8 @@ func fixturePlan(suiteID string) preflight.Plan {
 // helper returns immediately.
 func advanceThroughSettingsToProgress(t *testing.T, m Model) (Model, tea.Cmd) {
 	t.Helper()
-	// Press Enter on ScreenRetention → ScreenRepetitions → ScreenReportPath
-	// → ScreenCatalogFolder → ScreenMaxConcurrentRuns.
-	for _, want := range []Screen{ScreenRepetitions, ScreenReportPath, ScreenCatalogFolder, ScreenMaxConcurrentRuns} {
+	// Press Enter through every screen of settingScreensAfterRetention.
+	for _, want := range settingScreensAfterRetention {
 		var cmd tea.Cmd
 		m, cmd = safeUpdate(t, m, keyMsg("\r"))
 		_ = cmd
@@ -154,7 +160,7 @@ func advanceThroughSettingsToProgress(t *testing.T, m Model) (Model, tea.Cmd) {
 			t.Fatalf("advanceThroughSettingsToProgress: Screen() = %q, want %q", m.Screen(), want)
 		}
 	}
-	// Final Enter on ScreenMaxConcurrentRuns.
+	// Final Enter on the last setting screen.
 	m, cmd := safeUpdate(t, m, keyMsg("\r"))
 	// If the implementation introduces a pre-flight notice screen first, drive
 	// through the two-update notice→pre-flight sequence before asserting
@@ -171,7 +177,7 @@ func advanceThroughSettingsToProgress(t *testing.T, m Model) (Model, tea.Cmd) {
 }
 
 // startSuiteFromSuiteSelect navigates from ScreenSuiteSelect through the
-// full five-screen settings flow to ScreenProgress, returning the model and
+// full settings flow to ScreenProgress, returning the model and
 // the Cmd the suite start produces. The caller must be at ScreenSuiteSelect.
 func startSuiteFromSuiteSelect(t *testing.T, m Model) (Model, tea.Cmd) {
 	t.Helper()
@@ -179,15 +185,15 @@ func startSuiteFromSuiteSelect(t *testing.T, m Model) (Model, tea.Cmd) {
 	return advanceThroughSettingsToProgress(t, m)
 }
 
-// navigateThroughSettings presses Enter five times starting from ScreenRetention,
-// advancing through the intermediate settings screens, and returns the final
+// navigateThroughSettings presses Enter through every setting screen starting
+// from ScreenRetention, advancing through the intermediate settings screens, and returns the final
 // model and Cmd. Unlike advanceThroughSettingsToProgress, it does NOT assert
 // that the final screen is ScreenProgress — use this when the final screen
 // depends on external conditions such as the preflight outcome.
 func navigateThroughSettings(t *testing.T, m Model) (Model, tea.Cmd) {
 	t.Helper()
-	// Enter through: Retention→Repetitions → ReportPath → CatalogFolder → MaxConcurrentRuns.
-	for _, want := range []Screen{ScreenRepetitions, ScreenReportPath, ScreenCatalogFolder, ScreenMaxConcurrentRuns} {
+	// Enter through every screen of settingScreensAfterRetention.
+	for _, want := range settingScreensAfterRetention {
 		var cmd tea.Cmd
 		m, cmd = safeUpdate(t, m, keyMsg("\r"))
 		_ = cmd
@@ -195,7 +201,7 @@ func navigateThroughSettings(t *testing.T, m Model) (Model, tea.Cmd) {
 			t.Fatalf("navigateThroughSettings: Screen() = %q, want %q", m.Screen(), want)
 		}
 	}
-	// Final Enter on ScreenMaxConcurrentRuns — outcome depends on preflight.
+	// Final Enter on the last setting screen — outcome depends on preflight.
 	return safeUpdate(t, m, keyMsg("\r"))
 }
 

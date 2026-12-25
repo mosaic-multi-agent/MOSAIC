@@ -45,6 +45,14 @@ type wireResult struct {
 	// Additive-only: omitempty ensures pre-feature parsers ignore it and
 	// pre-feature report JSON (lacking the field) deserializes with empty string.
 	ToolVersion string `json:"tool_version,omitempty"`
+
+	// Partial and the fields after it are additive: a report without them
+	// stays readable.
+	Partial            bool     `json:"partial,omitempty"`
+	DoneRepetitions    int      `json:"done_repetitions"`
+	PlannedRepetitions int      `json:"planned_repetitions,omitempty"`
+	HarnessVersions    []string `json:"harness_versions,omitempty"`
+	SavedSuiteID       string   `json:"saved_suite_id,omitempty"`
 }
 
 // wireReportError is the stable wire shape for one report-level error condition.
@@ -61,6 +69,9 @@ type wireTestReport struct {
 	Layer       string          `json:"layer"`
 	Aggregate   wireAggregate   `json:"aggregate"`
 	Runs        []wireRunReport `json:"runs"`
+
+	DoneRepetitions    int `json:"done_repetitions"`
+	PlannedRepetitions int `json:"planned_repetitions,omitempty"`
 }
 
 type wireAggregate struct {
@@ -226,6 +237,11 @@ func toWireResult(r Result) wireResult {
 		CatalogFolder:          r.CatalogFolder,
 		Errors:                 errors,
 		ToolVersion:            r.ToolVersion,
+		Partial:                r.Partial,
+		DoneRepetitions:        r.DoneRepetitions,
+		PlannedRepetitions:     r.PlannedRepetitions,
+		HarnessVersions:        r.HarnessVersions,
+		SavedSuiteID:           r.SavedSuiteID,
 	}
 }
 
@@ -241,6 +257,9 @@ func toWireTestReport(t TestReport) wireTestReport {
 		Layer:       string(t.Layer),
 		Aggregate:   toWireAggregate(t.Aggregate),
 		Runs:        runs,
+
+		DoneRepetitions:    t.DoneRepetitions,
+		PlannedRepetitions: t.PlannedRepetitions,
 	}
 }
 

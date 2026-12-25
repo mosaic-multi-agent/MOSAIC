@@ -19,7 +19,13 @@ import (
 // a disposition.
 func DecodeEnvelope(res commonharness.Response, runErr error) (domain.SubjectResult, error) {
 	if errors.Is(runErr, commonharness.ErrTimeout) {
-		return domain.SubjectResult{Disposition: domain.DispositionTimedOut, Duration: res.Duration}, nil
+		return withStreamEvidence(domain.SubjectResult{
+			Disposition: domain.DispositionTimedOut,
+			RawOutput:   string(res.Stdout),
+			ExitCode:    res.ExitCode,
+			Stderr:      res.Stderr,
+			Duration:    res.Duration,
+		}, res.Stdout), nil
 	}
 
 	text, err := commonharness.OpenCodeV2Verdict(res, runErr)
@@ -28,13 +34,18 @@ func DecodeEnvelope(res commonharness.Response, runErr error) (domain.SubjectRes
 		if res.Stderr != "" {
 			stderr += "\n" + res.Stderr
 		}
-		return domain.SubjectResult{
+		failed := domain.SubjectResult{
 			Disposition: domain.DispositionSpawnFailed,
 			RawOutput:   string(res.Stdout),
 			ExitCode:    res.ExitCode,
 			Stderr:      stderr,
 			Duration:    res.Duration,
-		}, nil
+		}
+		if errors.Is(runErr, commonharness.ErrExecutableNotFound) {
+			failed.HarnessError = runErr.Error()
+			return failed, nil
+		}
+		return withStreamEvidence(failed, res.Stdout), nil
 	}
 
 	protocolMessage := text
@@ -49,4 +60,20 @@ func DecodeEnvelope(res commonharness.Response, runErr error) (domain.SubjectRes
 		Stderr:          res.Stderr,
 		Duration:        res.Duration,
 	}, nil
+}
+
+// withStreamEvidence adds what the stream of a failed or killed run says about
+// the harness: its error message and whether it was still retrying. A stream
+// that cannot be parsed adds nothing.
+func withStreamEvidence(result domain.SubjectResult, stdout []byte) domain.SubjectResult {
+	stream, err := commonharness.ParseOpenCodeV2Stream(stdout)
+	if err != nil {
+		return result
+	}
+	result.InProviderRetry = stream.InProviderRetry
+	result.HarnessError = stream.RetryMessage
+	if stream.Error != nil {
+		result.HarnessError = stream.Error.Message
+	}
+	return result
 }

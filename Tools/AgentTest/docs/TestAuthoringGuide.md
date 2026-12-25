@@ -391,6 +391,8 @@ At least one entry must have a `version` that matches the top-level `version` fi
 
 The test results storage system records `test_version` alongside each run's results. When you bump a test's version after changing its assertions, stored results from the old version are flagged as potentially stale by the summary generator — they were measured against a different set of assertions. This lets you distinguish "this test was always passing" from "this test passed before we made it stricter."
 
+A saved suite also notices changes: when a test's version or content (definition, stubs, fixtures, test workflow) differs from what was saved, continuing it starts that test over after you agree.
+
 ---
 
 ## File 3: Stub Registry (`.stubs.json`)
@@ -1445,7 +1447,7 @@ A path fits when the dispatch lists exactly that path, or the same path without 
 
 - The awaited dispatch is named like any [selector](#finding-a-dispatch). Without `match`, the first fitting dispatch counts.
 - An event that already happened counts, and a refused dispatch counts as both started and finished.
-- A held reply is never released because time has passed. If the awaited dispatch never comes and the subject ends by itself or times out, the run fails with `REPLY_HELD`. An early stop with a reply still held is different; see [Choosing `stop_after_invocations`](#choosing-stop_after_invocations).
+- A held reply is never released because time has passed. If the awaited dispatch never comes and the subject ends by itself or times out, the run fails with `REPLY_HELD`. The same holds when the harness gives up waiting for the reply first (Claude Code does so after 10 minutes). An early stop with a reply still held is different; see [Choosing `stop_after_invocations`](#choosing-stop_after_invocations).
 - Preflight rejects conditions that no stub can satisfy (`unanswerable-release-condition`) and stubs that wait for each other to finish (`circular-release-condition`).
 
 #### Finding a dispatch

@@ -20,13 +20,17 @@ import (
 type harnessFault struct {
 	Token string `json:"token"`
 	Cause string `json:"cause"`
+	// GaveUpWaiting is set when the harness ended the call that was waiting
+	// for a held reply.
+	GaveUpWaiting bool `json:"gave_up_waiting"`
 }
 
-// recordHarnessFaults records the faults the plugin of the run left behind. It
+// recordHarnessFaults records faults the plugin of the run left behind. It
 // returns the subject result of the snapshot, marked as a failure of the tool
-// when one was found. A subject that never started stays a spawn failure.
-func recordHarnessFaults(d Deps, req Request, sb domain.Sandbox, snap *Snapshot) domain.SubjectResult {
-	faults := readHarnessFaults(sb)
+// when there is a fault. A subject that never started stays a spawn failure.
+func recordHarnessFaults(
+	d Deps, req Request, sb domain.Sandbox, faults []harnessFault, snap *Snapshot,
+) domain.SubjectResult {
 	if len(faults) == 0 {
 		return snap.SubjectResult
 	}
@@ -44,7 +48,7 @@ func recordHarnessFaults(d Deps, req Request, sb domain.Sandbox, snap *Snapshot)
 			Detail:           f.Cause,
 		})
 	}
-	if snap.SubjectResult.Disposition != domain.DispositionSpawnFailed {
+	if !snap.SubjectResult.FailedStart() {
 		snap.SubjectResult.Disposition = domain.DispositionInfrastructureStop
 	}
 	return snap.SubjectResult

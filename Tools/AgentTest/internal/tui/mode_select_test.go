@@ -49,12 +49,14 @@ func newProcessOptions() Options {
 }
 
 // advanceToProcessSelect navigates from ScreenModeSelect to ScreenProcessSelect
-// by selecting "Process Test Reports" (cursor down, then Enter).
+// by selecting "Process Test Reports", the last item (cursor down to the end,
+// then Enter).
 func advanceToProcessSelect(t *testing.T, m Model) Model {
 	t.Helper()
 	if m.Screen() != ScreenModeSelect {
 		t.Fatalf("advanceToProcessSelect: expected ScreenModeSelect, got %q", m.Screen())
 	}
+	m, _ = safeUpdate(t, m, keyType(tea.KeyDown)) // cursor down
 	m, _ = safeUpdate(t, m, keyType(tea.KeyDown)) // cursor to "Process Test Reports"
 	m, _ = safeUpdate(t, m, keyMsg("\r"))          // Enter: select
 	if m.Screen() != ScreenProcessSelect {
@@ -117,13 +119,13 @@ func TestModeSelect_CursorWraps(t *testing.T) {
 	if m.Screen() != ScreenModeSelect {
 		t.Fatalf("unexpected screen after Up: %q", m.Screen())
 	}
-	// Move Down twice to reach end; second Down must clamp.
-	m, _ = safeUpdate(t, m, keyType(tea.KeyDown)) // cursor → 1
-	m, _ = safeUpdate(t, m, keyType(tea.KeyDown)) // cursor → stays at 1
-	// Select "Process Test Reports" (cursor 1) — if cursor had gone to 2 we'd panic.
+	// Move Down past the last item; the cursor must stay there.
+	for range 3 {
+		m, _ = safeUpdate(t, m, keyType(tea.KeyDown))
+	}
 	m2, _ := safeUpdate(t, m, keyMsg("\r"))
 	if m2.Screen() != ScreenProcessSelect {
-		t.Errorf("Screen() after double-Down + Enter = %q, want %q (cursor must clamp at last item)", m2.Screen(), ScreenProcessSelect)
+		t.Errorf("Screen() after three Downs + Enter = %q, want %q (cursor must clamp at last item)", m2.Screen(), ScreenProcessSelect)
 	}
 }
 
@@ -167,6 +169,19 @@ func TestModeSelect_View_ContainsModeItems(t *testing.T) {
 	}
 }
 
+// processEntry is the line of the mode-select view that offers the process
+// reports.
+func processEntry(t *testing.T, view string) string {
+	t.Helper()
+	for _, line := range strings.Split(view, "\n") {
+		if strings.Contains(line, "Process Test Reports") {
+			return line
+		}
+	}
+	t.Fatalf("no entry for the process reports:\n%s", view)
+	return ""
+}
+
 // TestModeSelect_ProcessReports_Unavailable_WhenNoFuncs verifies that when
 // neither Store nor Summary is wired, "Process Test Reports" shows an
 // "(unavailable)" annotation.
@@ -175,7 +190,7 @@ func TestModeSelect_ProcessReports_Unavailable_WhenNoFuncs(t *testing.T) {
 	// No Store or Summary wired.
 	m := NewModel(o)
 	view := safeView(t, m)
-	if !strings.Contains(view, "unavailable") {
+	if !strings.Contains(processEntry(t, view), "unavailable") {
 		t.Errorf("mode-select view does not show 'unavailable' when neither Store nor Summary is wired:\n%s", view)
 	}
 }
@@ -695,7 +710,7 @@ func TestModeSelect_PartialWiring_StoreNil_StillOffersProcessReports(t *testing.
 	// Store intentionally nil — only Summary is wired.
 	m := NewModel(o)
 	view := safeView(t, m)
-	if strings.Contains(view, "unavailable") {
+	if strings.Contains(processEntry(t, view), "unavailable") {
 		t.Errorf("mode-select marks 'Process Test Reports' unavailable when Summary is wired (Store nil);\n"+
 			"want it available since at least one func is wired:\n%s", view)
 	}
@@ -710,7 +725,7 @@ func TestModeSelect_PartialWiring_SummaryNil_StillOffersProcessReports(t *testin
 	// Summary intentionally nil — only Store is wired.
 	m := NewModel(o)
 	view := safeView(t, m)
-	if strings.Contains(view, "unavailable") {
+	if strings.Contains(processEntry(t, view), "unavailable") {
 		t.Errorf("mode-select marks 'Process Test Reports' unavailable when Store is wired (Summary nil);\n"+
 			"want it available since at least one func is wired:\n%s", view)
 	}

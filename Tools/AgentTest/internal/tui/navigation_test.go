@@ -170,6 +170,10 @@ func TestNavigation_KeySequences(t *testing.T) {
 // while a suite is running cancels the context the suite was given, rather
 // than the process simply exiting. This is what lets the per-test
 // lifecycle's guaranteed teardown still remove the workspace.
+//
+// This run has no saved queue (no Options.Sessions), so there is nothing to
+// finish or continue and the cancel key acts at once. The stop choice applies
+// only to runs of a saved queue.
 func TestNavigation_QuitDuringRun_CancelsSuiteContext(t *testing.T) {
 	runner := newFakeSuiteRunner().blocking()
 	m := NewModel(newFixtureOptions([]string{"suite-a.yaml"}, runner))

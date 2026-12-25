@@ -30,10 +30,19 @@ func NewLineSink(w io.Writer) domain.ProgressSink {
 	return &lineSink{w: w}
 }
 
+// newRunSink is NewLineSink for a run whose user, when offerInputs is true, can
+// act on a block.
+func newRunSink(w io.Writer, offerInputs bool) domain.ProgressSink {
+	return &lineSink{w: w, offerInputs: offerInputs}
+}
+
 type lineSink struct {
 	mu    sync.Mutex
 	w     io.Writer
 	model runprogress.Model
+
+	offerInputs bool
+	shownBlock  *domain.BlockStatus // nil when no block is on display
 }
 
 // Emit writes ev's rendered line, followed — for a ProgressTestFinished
@@ -41,7 +50,8 @@ type lineSink struct {
 // assertion, so a failure's reasons are visible in the stream without
 // waiting for the final report.
 //
-// After each lifecycle event (ProgressTestStarted, ProgressTestFinished) a
+// After each lifecycle event (ProgressTestStarted, ProgressTestFinished,
+// ProgressRunDropped) a
 // tally line is also written, so the running/finished/remaining counts are
 // visible in the live stream without waiting for the final report.
 func (s *lineSink) Emit(ev domain.ProgressEvent) {
@@ -49,15 +59,32 @@ func (s *lineSink) Emit(ev domain.ProgressEvent) {
 	defer s.mu.Unlock()
 
 	s.model = s.model.Fold(ev)
-	fmt.Fprintln(s.w, FormatEvent(ev))
+	// A kind without a line of its own writes nothing.
+	if line := FormatEvent(ev); line != "" {
+		fmt.Fprintln(s.w, line)
+	}
 	if ev.Kind == domain.ProgressTestFinished {
 		for _, fa := range ev.FailedAssertions {
 			fmt.Fprintln(s.w, "  - "+fa)
 		}
 	}
-	if ev.Kind == domain.ProgressTestStarted || ev.Kind == domain.ProgressTestFinished {
+	if ev.Kind == domain.ProgressTestStarted || ev.Kind == domain.ProgressTestFinished ||
+		ev.Kind == domain.ProgressRunDropped {
 		fmt.Fprintln(s.w, FormatTally(s.model.Tally()))
 	}
+	s.showBlock(ev.Kind)
+}
+
+// showBlock writes what changed about the block. The end of the suite carries no
+// block, which does not mean that launches work again.
+func (s *lineSink) showBlock(kind domain.ProgressKind) {
+	current := s.model.Block()
+	if kind != domain.ProgressSuiteFinished {
+		for _, line := range blockLines(s.shownBlock, current, s.offerInputs) {
+			fmt.Fprintln(s.w, line)
+		}
+	}
+	s.shownBlock = current
 }
 
 // FormatEvent is the pure line rendering, without a trailing newline.
@@ -75,6 +102,7 @@ func (s *lineSink) Emit(ev domain.ProgressEvent) {
 //	ProgressTestStarted   -> "[<runID>] test <test-id> [<rep>/<reps>] started"
 //	ProgressInvocation    -> "[<runID>]   #<seq> <identity-key> -> <outcome>"
 //	ProgressTestFinished  -> "[<runID>] test <test-id> [<rep>/<reps>] <verdict> (<duration>)"
+//	ProgressRunDropped    -> "[<runID>] test <test-id> [<rep>/<reps>] not done[: <launch failure>]"
 //	ProgressSuiteFinished -> "suite finished: <counts> [<model verdict>]"
 //
 // The prefix is what makes lines from interleaved runs individually readable
@@ -99,6 +127,12 @@ func FormatEvent(ev domain.ProgressEvent) string {
 		return fmt.Sprintf("%s  #%d %s -> %s", runPrefix(ev.Run.RunID), ev.Seq, ev.Identity.Key(), ev.Outcome)
 	case domain.ProgressTestFinished:
 		return fmt.Sprintf("%stest %s [%d/%d] %s (%s)", runPrefix(ev.Run.RunID), ev.TestID, ev.Repetition, ev.Repetitions, ev.Verdict, ev.Duration)
+	case domain.ProgressRunDropped:
+		line := fmt.Sprintf("%stest %s [%d/%d] not done", runPrefix(ev.Run.RunID), ev.TestID, ev.Repetition, ev.Repetitions)
+		if ev.LaunchFailure != "" {
+			line += ": " + ev.LaunchFailure
+		}
+		return line
 	case domain.ProgressSuiteFinished:
 		return fmt.Sprintf("suite finished: %s%s", formatCounts(ev.Counts), modelVerdictSuffix(ev))
 	default:

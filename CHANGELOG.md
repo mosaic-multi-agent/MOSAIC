@@ -5,6 +5,7 @@
 ### Runner v1.17.2
 #### Changes
 - **The response the Runner logs itself keeps `status_reason_codes`.** This applies to OpenCode and OpenCode V2 when the logging plugin did not record the end of an invocation. The Runner's dispatch log carries the field too. Routing is unaffected
+- **Windows: Ctrl+C reaches only the Runner,** which then stops the running agent itself
 
 ### LogAnalyzer v1.8.0
 #### Changes
@@ -14,6 +15,18 @@
 - **By status and Across runs have a reasons page (`v`):** a tree of reasons with returns, their cost and the cost of the likely rework after them, a detail view per reason, and counts of returns without a code, badly formatted values and unknown codes
 - **`report --format json` carries the same information** per run and across runs, as added keys
 - **Digest format 1.6.0** keeps the codes, and of badly formatted values only their number. Digests from earlier versions open with unknown codes
+
+### AgentTest v2.1.0
+#### Changes
+- **A suite can be stopped and continued later, also after a crash.** Each finished repetition is saved at once. Use **Saved Suites** in the TUI, or `list`, `continue`, `report` and `delete`
+- **If a test changed, only that test starts over,** also in a finished suite. Storing the new report replaces the old one
+- **Failed launches are run again and left out of the report,** for example at a usage limit. After 5 in a row the suite waits, tries single runs and continues by itself. The limits are settings
+- **Parallel runs start only after a successful warm-up run,** also after continuing, a pause or such a wait
+- **Unfinished suites can produce a partial report,** which `store` refuses. On the command line they exit with code 5
+#### Bugfixes
+- **An orchestrator that never starts a dispatch another reply waits for now fails with `REPLY_HELD` even if Claude Code gives up waiting first.** Such a run was excluded as a tool error, so pass rates could be too high
+- **Summaries sort orchestrator versions by number.** 8.2.2 counted as newer than 8.10.0, so the regression check could compare them the wrong way round
+- `store` no longer refuses a whole report because one run did not start
 
 ### AgentTest v2.0.0
 #### Breaking changes

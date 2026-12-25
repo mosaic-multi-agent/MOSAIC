@@ -15,7 +15,7 @@ This is the area that actually runs a subject and decides whether it behaved cor
 The area's job, end to end:
 
 1. **Preflight** composes authored files into a cross-validated, runnable `Plan`.
-2. **Suite** schedules the plan's tests in declared order, drives each test's declared repetitions, and applies the state-integrity retry-and-exclude rule.
+2. **Suite** schedules the plan's tests in declared order, drives each test's declared repetitions, hands each finished one to be saved, rides out blocks of failed launches and applies the state-integrity retry-and-exclude rule.
 3. **Runner** owns one attempt's full lifecycle: sandbox setup, supervised subject execution, an evidence snapshot taken before anything is torn down, and teardown that always runs.
 4. Four independent evidence sources — **orchstate** (parses the subject's orchestration document), **protocolcheck** (validates Communication Protocol messages), **concurrency** (reconstructs true peak concurrency from the invocation log) and **cost** (delegates to an external log-analysis tool) — are assembled by Runner into one `domain.RunEvidence` value.
 5. **Evaluate** is a pure function from evidence to verdict: per-assertion results, run conditions, and pass/fail/timeout, with a negative-test inversion rule and a retry predicate the caller (`suite`) consults.
@@ -45,7 +45,8 @@ flowchart TD
 |-----------|---------|
 | **Preflight** | Composes `authoring`'s parsed suite/test-definition/stub-registry with `fixtures`' `$ref` resolution into one aggregated, deterministically ordered validation report plus a `Plan` — usable only when the report has no errors. Performs no process spawning, no sandbox creation. Does not itself own file-format parsing (`authoring`) or `$ref` resolution (`fixtures`); it only cross-checks and merges what those packages produce, and applies CLI-flag overrides and suite/definition setting layering. |
 | **Runner** | Owns one attempt of one test end to end. Composes a workspace manager, a harness adapter, a subject launcher, a fixture resolver, a side-effect applier and a cost provider — every one a port or pure package, so this package spawns nothing directly and names no concrete harness. |
-| **Suite** | Owns suite-level orchestration: deterministic test ordering, per-test repetition, bounded concurrent execution of tests and repetitions under `Options.MaxConcurrentRuns`, delegating per-repetition evaluation and pass-rate aggregation to Evaluate, and the state-integrity retry-and-exclude rule. Sole producer of the progress-event stream (`domain.ProgressSink`). |
+| **Suite** | Owns suite-level orchestration: deterministic test ordering, per-test repetition, bounded concurrent execution under `Options.MaxConcurrentRuns` with a warm-up run before parallel runs, failed launches and blocks, stopping and pausing, and the state-integrity retry-and-exclude rule. Delegates evaluation and pass-rate aggregation to Evaluate. Sole producer of the progress-event stream (`domain.ProgressSink`). |
+| **Suite sessions** (`suitesession`, `savedsuite`, `suitecheck`, `fingerprint`) | Saves a suite before its first run, records each finished repetition, decides whether a saved suite may be continued (subject, test set and test content are compared) and builds its report, partial while unfinished. Both frontends run suites through it. |
 | **Evaluate** | Pure verdict engine. Turns one run's evidence into per-assertion results and a verdict; aggregates a test's repetitions against a declared pass rate; decides whether a result is a tool fault worth retrying. |
 | **Orchstate** | Parses a MOSAIC orchestration document (frontmatter `current_state` plus the `<ExecutionLog type="core">` table) into the phase/status/execution-log evidence Evaluate consumes. Reuses `mosaic-common/docformat` and `mosaic-common/mdtable` rather than hand-rolling markdown parsing. |
 | **Protocolcheck** | Pure Communication Protocol validator. Checks one message (a task invocation or an agent response) against a targeted protocol version and classifies every defect found. Used both for collaborator messages recorded by the Interception Pipeline and for the subject's own final message. |
@@ -68,11 +69,13 @@ Fault files left by the plugin, and replies never collected in a run that ended 
 
 Runner then assembles `domain.RunEvidence` (`BuildEvidence`) from the snapshot plus derived measurements: it checks every recorded collaborator response — correlated to the invocation it answers by sequence number, since Runner is the only component holding both sides of a message pair — against the Communication Protocol, separately checks the subject's own final message (deriving its response context from the subject's declared opening message when that itself parses as a protocol invocation), and reconstructs peak concurrency from the same records.
 
-### One test's repetitions and the state-integrity retry rule (`suite.runRepetition`)
+### Scheduling one test's repetitions (`suite` scheduler)
 
-The suite's bounded concurrent scheduler treats one repetition of one test as the scheduling unit. Each unit occupies exactly one slot of `Options.MaxConcurrentRuns` for its whole life, running its attempts strictly in order inside that slot. Repetitions of different tests, and different repetitions of the same test, execute concurrently up to the bound — which is one bound across the whole (test × repetition) matrix, not one bound per nesting level. A bound of 1 reproduces the former strictly sequential behaviour exactly.
+All scheduling state is owned by the goroutine that called `Run`; runs report back over a channel. The unit is one repetition of one test, occupying one slot of `Options.MaxConcurrentRuns`. Tests run one at a time: a warm-up run goes alone, then the rest run in parallel.
 
-Each repetition attempts up to `StateIntegrityRetries + 1` (currently 2) raw runs: if a run's evidence shows its state lock was reclaimed (a crash-recovery signal from the Interception Pipeline, not a fact about the subject), it is retried once; a second occurrence in the same repetition ends that repetition and is surfaced by `evaluate.Aggregate` as an infrastructure failure rather than a subject regression. Every raw attempt (including a retried one) still reaches `evaluate.Aggregate`'s excluded/counted split — only `evaluate.NeedsRetry` decides which raw attempts are excluded from the pass-rate denominator; nothing is recomputed by Suite itself.
+A **failed launch** (`evaluate.IsFailedLaunch`) is not a result: its repetition goes back to the ones to be done. Several in a row, in the order runs end, start a **block**: no further run starts, then single tries follow with growing waits until one succeeds or the tries are used up.
+
+Each repetition makes at most `StateIntegrityRetries` (currently 2) attempts that give a result: a run whose evidence shows a fault of the tool is repeated once. A finished repetition is handed to the recorder before it is shown as finished. A run cancelled by stopping at once is neither a result nor a failed launch.
 
 ### Evidence to verdict (`evaluate.Evaluate`)
 
@@ -80,9 +83,9 @@ A pure function: the same `domain.RunEvidence` always yields the same `domain.Te
 
 ### Suite run to rendered report
 
-`suite.Run` schedules every test in the plan's declared order (never map iteration), building one `report.TestReport` per test from that test's aggregate plus its per-repetition `report.RunReport`s, and emits a matched pair of `ProgressSuiteStarted`/`ProgressSuiteFinished` events around the whole run plus `ProgressTestStarted`/`ProgressInvocation`/`ProgressTestFinished` events around each repetition. `report.Build` is the single place that derives suite-wide verdict counts and total cost from each test's aggregate — no other consumer of `report.Result` computes its own count or total. `report.Classify`/`report.OutcomeClass` is likewise the single place a run's visible outcome (possibly several classes at once — a timed-out run whose cost was also unattributed is two facts, not a precedence question) is derived, consumed identically by the text rendering, the JSON rendering and the interactive frontend's detail view.
+`Suite.Run` schedules every test in the plan's declared order (never map iteration). `suite.BuildReport` builds the report from the finished repetitions, listed by repetition number, and `report.Build` derives suite-wide verdict counts and total cost from each test's aggregate - no other consumer of `report.Result` computes its own count or total. `report.Classify`/`report.OutcomeClass` is likewise the single place a run's visible outcome (possibly several classes at once) is derived, consumed identically by the text rendering, the JSON rendering and the interactive frontend's detail view.
 
-A cancelled `context.Context` propagates into every in-flight attempt (so the guaranteed-teardown lifecycle still runs), and a cancelled suite returns whatever results it completed rather than discarding them — cancellation is not itself a suite failure.
+A cancelled `context.Context` stops the suite at once: it propagates into every in-flight attempt (so the guaranteed-teardown lifecycle still runs). `Suite.End` tells how the run ended; an unfinished suite keeps its finished repetitions and is not a failure of the suite.
 
 ## Relationships
 
@@ -108,7 +111,7 @@ A cancelled `context.Context` propagates into every in-flight attempt (so the gu
 
 ## Boundaries
 
-- **Owns:** the full lifecycle of one attempt (setup/supervise/snapshot/teardown), suite-level scheduling/repetition/retry (including bounded concurrent execution of tests and repetitions under `Options.MaxConcurrentRuns`), pure verdict evaluation, assembly of the four evidence sources into one evidence value, and the single report model plus its two renderings.
+- **Owns:** the full lifecycle of one attempt (setup/supervise/snapshot/teardown), suite-level scheduling/repetition/retry (including bounded concurrent execution of the repetitions of one test under `Options.MaxConcurrentRuns`), pure verdict evaluation, assembly of the four evidence sources into one evidence value, and the single report model plus its two renderings.
 - **Does Not Own:** authored-file schema parsing or `$ref` resolution (owned by `authoring`/`fixtures`; Preflight only composes and cross-validates their output); anything harness-specific (owned by Harness Adapters); actual process spawning/decoding (owned by Subject Launch); the invocation-log/run-state storage format itself (owned by the Interception Pipeline; this area only reads it as evidence).
 
 ## Invariants & Conventions

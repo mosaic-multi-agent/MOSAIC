@@ -1,6 +1,7 @@
 MODEL UNVERIFIED: 2 run(s) have no verified subject model; this is not a model result
 Repetitions: suite default
 Suite: all-excluded-suite
+Harness versions: unknown
 Started: 2026-08-07T12:00:00Z
 Finished: 2026-08-07T12:05:00Z
 

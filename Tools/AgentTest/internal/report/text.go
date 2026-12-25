@@ -20,7 +20,7 @@ func renderText(w io.Writer, r Result) error {
 	}
 	if len(r.Tests) > 0 {
 		for _, t := range r.Tests {
-			if err := writeTestLine(w, t); err != nil {
+			if err := writeTestLine(w, t, r.Partial); err != nil {
 				return err
 			}
 		}
@@ -32,6 +32,11 @@ func renderText(w io.Writer, r Result) error {
 }
 
 func writeHeader(w io.Writer, r Result) error {
+	if r.Partial {
+		if _, err := fmt.Fprintln(w, partialMark(r)); err != nil {
+			return err
+		}
+	}
 	for _, s := range r.FailureStatements() {
 		if _, err := fmt.Fprintln(w, s.Headline); err != nil {
 			return err
@@ -64,6 +69,9 @@ func writeHeader(w io.Writer, r Result) error {
 			return err
 		}
 	}
+	if _, err := fmt.Fprintln(w, harnessVersionsLine(r.HarnessVersions)); err != nil {
+		return err
+	}
 	if _, err := fmt.Fprintf(w, "Started: %s\n", r.StartedAt.Format(time.RFC3339)); err != nil {
 		return err
 	}
@@ -74,7 +82,7 @@ func writeHeader(w io.Writer, r Result) error {
 	return err
 }
 
-func writeTestLine(w io.Writer, t TestReport) error {
+func writeTestLine(w io.Writer, t TestReport, partial bool) error {
 	achievedPct := "n/a"
 	if t.Aggregate.Counted > 0 {
 		achievedPct = fmt.Sprintf("%.0f%%", t.Aggregate.PassRate*100)
@@ -82,6 +90,7 @@ func writeTestLine(w io.Writer, t TestReport) error {
 	requiredPct := fmt.Sprintf("%.0f%%", t.Aggregate.RequiredPassRate*100)
 	stats := fmt.Sprintf("%d/%d passed (%s, required %s)",
 		t.Aggregate.Passed, t.Aggregate.Counted, achievedPct, requiredPct)
+	stats += repetitionProgress(t, partial)
 	line := fmt.Sprintf("%s: %s %s", t.TestName, t.Aggregate.Verdict, stats)
 	if classes := testClasses(t); len(classes) > 0 {
 		names := make([]string, len(classes))

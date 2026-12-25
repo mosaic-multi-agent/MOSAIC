@@ -43,6 +43,14 @@ func (osFileSystem) MkdirAll(path string) error {
 	return os.MkdirAll(path, 0o755)
 }
 
+func (osFileSystem) Rename(oldPath, newPath string) error {
+	return os.Rename(oldPath, newPath)
+}
+
+func (osFileSystem) Remove(path string) error {
+	return os.Remove(path)
+}
+
 func (osFileSystem) ListDir(path string) ([]string, error) {
 	entries, err := os.ReadDir(path)
 	if err != nil {

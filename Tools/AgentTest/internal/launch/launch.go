@@ -149,7 +149,10 @@ func firstLineObserver(onFirst func()) func([]byte) {
 func (l *Launcher) Launch(ctx context.Context, plan domain.SpawnPlan) (domain.SubjectResult, error) {
 	cmd, resolveErr := l.cfg.resolveExe(plan.Executable)
 	if resolveErr != nil {
-		return domain.SubjectResult{Disposition: domain.DispositionSpawnFailed}, resolveErr
+		return domain.SubjectResult{
+			Disposition:  domain.DispositionSpawnFailed,
+			HarnessError: resolveErr.Error(),
+		}, resolveErr
 	}
 
 	// Resolve the sink for this plan. When a factory is configured, obtain a
@@ -192,7 +195,10 @@ func (l *Launcher) Launch(ctx context.Context, plan domain.SpawnPlan) (domain.Su
 		// spawn-failed result rather than only the result, so a caller
 		// checking err alone still sees the failure.
 		if decErr != nil {
-			return domain.SubjectResult{Disposition: domain.DispositionSpawnFailed}, decErr
+			return domain.SubjectResult{
+				Disposition:  domain.DispositionSpawnFailed,
+				HarnessError: runErr.Error(),
+			}, decErr
 		}
 		return result, runErr
 	}

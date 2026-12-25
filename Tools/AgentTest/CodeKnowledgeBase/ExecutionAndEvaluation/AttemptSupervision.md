@@ -30,7 +30,7 @@ Three goroutines run concurrently for the duration of one attempt's execution:
 
 1. **The caller's goroutine** — runs `superviseExecution` itself, blocking on a `select`.
 2. **The sentinel watcher** — polls the sentinel path on a fixed interval, closing a `hit` channel the first time the file exists, and stopping as soon as a `stop` channel closes (signaled once the `select` resolves, by either path).
-3. **The launch goroutine** — hands the plan to `domain.SubjectLauncher.Launch` and delivers its result through a buffered channel. Wrapped in its own panic recovery: a panic here becomes a synthesized `DispositionSpawnFailed` result plus an error delivered through the same channel, never left to crash the attempt (a second, independent panic-recovery point from the one wrapping `runner.Run` as a whole — this one exists because the launch goroutine's panic would otherwise escape unnoticed on its own stack).
+3. **The launch goroutine** — hands the plan to `domain.SubjectLauncher.Launch` and delivers its result through a buffered channel. Wrapped in its own panic recovery: a panic here becomes a synthesized `DispositionInfrastructureStop` result plus an error delivered through the same channel, never left to crash the attempt (a second, independent panic-recovery point from the one wrapping `runner.Run` as a whole — this one exists because the launch goroutine's panic would otherwise escape unnoticed on its own stack).
 
 ```mermaid
 flowchart TD
@@ -50,7 +50,7 @@ flowchart TD
         I -->|"neither"| L["trust launcher's own decoded result unchanged"]
     end
     W["watchSentinel goroutine\n(polls every 250ms)"] -.->|"closes sentinelHit"| E
-    Launch["launch goroutine\nLauncher.Launch(launchCtx, plan)\n(panic recovered -> SpawnFailed)"] -.->|"delivers via resultCh"| E
+    Launch["launch goroutine\nLauncher.Launch(launchCtx, plan)\n(panic recovered -> InfrastructureStop)"] -.->|"delivers via resultCh"| E
 ```
 
 ### Which signal wins, and why
@@ -77,7 +77,8 @@ The precedence is not "first signal observed wins" in the naive sense — it is 
 - **Input:** a context, the sandbox, the adapter's `SpawnPlan`, and `domain.RunSettings` (which may or may not declare a timeout).
 - **Output:** a `domain.SubjectResult` (disposition plus whatever else the launcher populated) and an error.
 - **Guarantee:** the error return is non-nil only when the launcher itself reported an unrecovered fault unrelated to sentinel/timeout precedence (or via the launch goroutine's panic-recovery path); a sentinel-driven early exit and a declared-timeout expiry both return `err == nil` — neither is a startup or execution fault, both are dispositions.
-- **Guarantee:** disposition is always one of `DispositionEarlyExit`, `DispositionTimedOut`, or whatever the launcher decoded (`DispositionCompleted`, `DispositionTurnLimit`, or a panic-synthesized `DispositionSpawnFailed`) — never left zero-valued.
+- **Guarantee:** disposition is always one of `DispositionEarlyExit`, `DispositionTimedOut`, or whatever the launcher decoded (`DispositionCompleted`, `DispositionTurnLimit`, or a panic-synthesized `DispositionInfrastructureStop`) — never left zero-valued.
+- **Guarantee:** `SubjectResult.Cancelled` is set when the caller's own context ended the run; never for a timeout or an early exit.
 - **Guarantee:** if `plan.EarlyExitSentinel` is empty after the adapter-and-sandbox fallback (`sb.EarlyExitSentinelPath()` used when the adapter left it unstated), the watcher goroutine returns immediately and never contributes to the race — the timeout/launcher-result race still proceeds normally with two participants instead of three.
 
 ## Constraints & Invariants
@@ -89,7 +90,7 @@ The precedence is not "first signal observed wins" in the naive sense — it is 
 
 ## Edge Cases
 
-- **Panic during launch.** Recovered inside the launch goroutine itself, synthesized into `DispositionSpawnFailed` plus a wrapped error delivered through the normal result channel — the race's `select`/precedence logic treats it exactly like any other launcher-delivered result (unless the sentinel also won, in which case the synthesized disposition is discarded the same as any other launcher output).
+- **Panic during launch.** Recovered inside the launch goroutine itself, synthesized into `DispositionInfrastructureStop` (a bug of the tool is not a failed launch) plus a wrapped error delivered through the normal result channel — the race's `select`/precedence logic treats it exactly like any other launcher-delivered result (unless the sentinel also won, in which case the synthesized disposition is discarded the same as any other launcher output).
 - **No timeout declared** (`settings.Timeout == nil`). `base` is just `ctx` itself, unmodified — `base.Err()` can still become non-nil (if the caller's own `ctx` is cancelled externally, e.g. a whole-suite cancellation), but the switch's timeout branch is gated on `settings.Timeout != nil`, so an externally cancelled `ctx` with no declared timeout falls through to "trust the launcher's own decoded result" rather than being reported as `DispositionTimedOut`.
 - **Sentinel path never configured** (adapter and sandbox both leave `EarlyExitSentinel` empty — not observed in current adapters, but the fallback chain permits it). `watchSentinel` returns immediately without ever touching `hit`, so the race degrades gracefully to a straight two-way (timeout vs. launcher-result) race.
 - **External cancellation racing the sentinel.** If the caller's own `ctx` is cancelled at the same moment the sentinel is detected, `sentinelWon` still governs precedence as long as `sentinelHit` closes first in the `select` — the outer cancellation is not a fourth distinguished condition, it simply manifests as `base.Err() != nil` and is handled by whichever branch of the switch applies once `sentinelWon` is known.

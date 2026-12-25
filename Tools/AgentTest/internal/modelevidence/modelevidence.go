@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"mosaic-agent-test/internal/domain"
+	"mosaic-common/procgroup"
 )
 
 // CommandRunner is the seam that makes the outcome mapping testable without
@@ -75,6 +76,7 @@ func (p *provider) ObservedSubjectModels(ctx context.Context, q domain.ObservedM
 // execCommandRunner is the real process-execution CommandRunner.
 func execCommandRunner(ctx context.Context, path string, args []string, workingDir string) ([]byte, int, error) {
 	cmd := exec.CommandContext(ctx, path, args...)
+	procgroup.Isolate(cmd)
 	cmd.Dir = workingDir
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout

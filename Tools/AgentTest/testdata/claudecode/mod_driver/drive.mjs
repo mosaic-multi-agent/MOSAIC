@@ -12,7 +12,9 @@
 //   - the time limit counts a handler's own time only, not time inside $ calls
 //     (clock.sleep does count);
 //   - $.process.run is limited by the smaller of its timeoutMs and the
-//     scenario's processLimitMs, and rejects when it is exceeded.
+//     scenario's processLimitMs, and rejects when it is exceeded;
+//   - with the scenario's abortCalls, one chosen $.process.run of a dispatch
+//     rejects, as when the host ends the waiting call.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { spawn } from "node:child_process";
@@ -53,7 +55,24 @@ function on(event, matcher, handler) {
 
 // ---- the $ object ----------------------------------------------------------
 
+const callCounts = {};
+
+// abortFor returns the scripted rejection of this process call, if any.
+function abortFor(stdin = "") {
+  for (const abort of scenario.abortCalls || []) {
+    if (!stdin.includes(abort.toolUseID)) continue;
+    callCounts[abort.toolUseID] = (callCounts[abort.toolUseID] || 0) + 1;
+    if (callCounts[abort.toolUseID] !== abort.onCall) return null;
+    const error = new Error(abort.message || "");
+    if (abort.name) error.name = abort.name;
+    return error;
+  }
+  return null;
+}
+
 function runProcess(argv, options = {}) {
+  const abort = abortFor(options.stdin);
+  if (abort) return Promise.reject(abort);
   const limit = Math.min(options.timeoutMs ?? 30000, scenario.processLimitMs ?? 20000);
   return new Promise((resolve, reject) => {
     const child = spawn(argv[0], argv.slice(1), {

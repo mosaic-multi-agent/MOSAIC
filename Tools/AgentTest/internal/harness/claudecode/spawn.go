@@ -19,6 +19,10 @@ import (
 // this adapter's.
 const ClaudeCLIExecutable = "claude"
 
+// RetryWatchdogEnvVar makes the CLI wait for a limit reset instead of failing.
+// The spawn plan sets it to an empty value so an inherited one has no effect.
+const RetryWatchdogEnvVar = "CLAUDE_CODE_RETRY_WATCHDOG"
+
 // SpawnPlan implements domain.HarnessAdapter. Building the plan is pure
 // description over its inputs: no process is started, no subprocess API is
 // touched, and no result is interpreted here. Argument construction is
@@ -83,6 +87,7 @@ func (a *Adapter) SpawnPlan(ctx context.Context, subject domain.SubjectUnderTest
 		Env: []string{
 			ConfigHomeEnvVar + "=" + configHome,
 			RunIDEnvVar + "=" + p.Sandbox.Key.RunID,
+			RetryWatchdogEnvVar + "=",
 		},
 		Timeout:           DefaultSpawnTimeout,
 		EarlyExitSentinel: p.Sandbox.EarlyExitSentinelPath(),

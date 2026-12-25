@@ -9,9 +9,11 @@ package claudecode_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -34,13 +36,23 @@ type modStep struct {
 }
 
 type modScenario struct {
-	LogPath           string    `json:"logPath"`
-	BudgetMs          int       `json:"budgetMs,omitempty"`
-	ProcessLimitMs    int       `json:"processLimitMs,omitempty"`
-	RejectUnstartable bool      `json:"rejectUnstartable,omitempty"`
-	FailFaultWrites   bool      `json:"failFaultWrites,omitempty"`
-	FailLog           bool      `json:"failLog,omitempty"`
-	Steps             []modStep `json:"steps"`
+	LogPath           string      `json:"logPath"`
+	BudgetMs          int         `json:"budgetMs,omitempty"`
+	ProcessLimitMs    int         `json:"processLimitMs,omitempty"`
+	RejectUnstartable bool        `json:"rejectUnstartable,omitempty"`
+	FailFaultWrites   bool        `json:"failFaultWrites,omitempty"`
+	FailLog           bool        `json:"failLog,omitempty"`
+	AbortCalls        []abortCall `json:"abortCalls,omitempty"`
+	Steps             []modStep   `json:"steps"`
+}
+
+// abortCall makes the host reject one release call of a dispatch, counted from
+// 1, as when the harness ends the waiting subagent.
+type abortCall struct {
+	ToolUseID string `json:"toolUseID"`
+	OnCall    int    `json:"onCall"`
+	Name      string `json:"name,omitempty"`
+	Message   string `json:"message,omitempty"`
 }
 
 // dispatchScript is how the fake interceptor answers one dispatch.
@@ -51,6 +63,8 @@ type dispatchScript struct {
 	Exit    int     `json:"exit,omitempty"`
 	Stderr  string  `json:"stderr,omitempty"`
 	SleepMs int     `json:"sleepMs,omitempty"`
+	// Waits answers this many calls with "wait" before the rest applies.
+	Waits int `json:"waits,omitempty"`
 }
 
 type modRun struct {
@@ -58,6 +72,30 @@ type modRun struct {
 	Scenario modScenario
 	// MissingProgram makes the interceptor path name a file that does not exist.
 	MissingProgram bool
+	// CallLimitMs replaces the mod's own time limit of one release call.
+	CallLimitMs int
+}
+
+// setCallLimit rewrites the release call limit defined in the copied mod.
+func setCallLimit(t *testing.T, modDir string, limitMs int) {
+	t.Helper()
+	definition := regexp.MustCompile(`const CALL_LIMIT_MS = \d+`)
+	files, err := filepath.Glob(filepath.Join(modDir, "hooks", "*"))
+	if err != nil {
+		t.Fatalf("listing the mod: %v", err)
+	}
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatalf("reading %s: %v", f, err)
+		}
+		if definition.Match(data) {
+			writeModFile(t, f, definition.ReplaceAllString(string(data),
+				fmt.Sprintf("const CALL_LIMIT_MS = %d", limitMs)))
+			return
+		}
+	}
+	t.Fatalf("the mod defines no CALL_LIMIT_MS: %v", files)
 }
 
 type turnResult struct {
@@ -179,6 +217,9 @@ func runMod(t *testing.T, run modRun) modOutcome {
 	modDir := filepath.Join(scriptDir, "mod")
 	copyTree(t, modRootOf(t, prov), modDir)
 	writeModFile(t, filepath.Join(modDir, "package.json"), `{"type":"module"}`)
+	if run.CallLimitMs > 0 {
+		setCallLimit(t, modDir, run.CallLimitMs)
+	}
 
 	for token, script := range run.Scripts {
 		data, err := json.Marshal(script)

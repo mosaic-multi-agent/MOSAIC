@@ -8,7 +8,7 @@ package harness_test
 //   - the stderr captured before the kill reaches the sink
 //   - spawn.end names the end reason and carries the stdout byte count, and is
 //     the last event
-//   - returned errors and the empty Response are unchanged
+//   - returned errors are unchanged; the Response carries the pre-kill stdout
 
 import (
 	"context"
@@ -91,8 +91,8 @@ func TestRun_KillLog_PreKillOutputStderrReasonAndByteCountReachSink(t *testing.T
 			if !errors.Is(r.err, tc.wantErr) {
 				t.Fatalf("want %v, got %v", tc.wantErr, r.err)
 			}
-			if len(r.resp.Stdout) != 0 {
-				t.Errorf("want an empty Response on a kill path, got stdout %q", r.resp.Stdout)
+			if string(r.resp.Stdout) != killPartialStdout {
+				t.Errorf("want the pre-kill stdout in the Response, got %q", r.resp.Stdout)
 			}
 			events := sink.snapshot()
 			got := lineTexts(liveLines(t, events))

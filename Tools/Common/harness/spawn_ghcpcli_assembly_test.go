@@ -337,7 +337,7 @@ func TestGHCPCLISpawn_ObservedFailureShape_ReturnsErrWithStderrText(t *testing.T
 
 // TestGHCPCLISpawn_MissingExecutable_ReturnsErrExecutableNotFound verifies
 // that a missing executable is classified immediately as ErrExecutableNotFound
-// without any attempt to parse. Run returns an empty Response in this case, so
+// without any attempt to parse. Run returns no Text in this case, so
 // there is nothing to parse.
 func TestGHCPCLISpawn_MissingExecutable_ReturnsErrExecutableNotFound(t *testing.T) {
 	spawner := harness.NewGHCPCLI("/nonexistent/path/to/copilot", harness.WithTimeout(5*time.Second))
@@ -351,7 +351,7 @@ func TestGHCPCLISpawn_MissingExecutable_ReturnsErrExecutableNotFound(t *testing.
 
 // TestGHCPCLISpawn_Timeout_ReturnsErrTimeout verifies that an invocation that
 // exceeds the configured timeout is classified as ErrTimeout without parsing.
-// Run kills the subprocess and returns an empty Response in this case.
+// Run kills the subprocess; nothing is parsed from what it had written.
 func TestGHCPCLISpawn_Timeout_ReturnsErrTimeout(t *testing.T) {
 	setHelperEnv(t, "hang")
 	spawner := harness.NewGHCPCLI(helperExe(t), harness.WithTimeout(100*time.Millisecond))
@@ -365,7 +365,7 @@ func TestGHCPCLISpawn_Timeout_ReturnsErrTimeout(t *testing.T) {
 
 // TestGHCPCLISpawn_CancelledContext_ReturnsErrCancelled verifies that a
 // cancelled parent context is classified as ErrCancelled without parsing.
-// Run kills the subprocess and returns an empty Response in this case.
+// Run kills the subprocess; nothing is parsed from what it had written.
 func TestGHCPCLISpawn_CancelledContext_ReturnsErrCancelled(t *testing.T) {
 	setHelperEnv(t, "hang")
 	spawner := harness.NewGHCPCLI(helperExe(t), harness.WithTimeout(30*time.Second))

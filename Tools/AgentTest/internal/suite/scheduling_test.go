@@ -225,13 +225,17 @@ func TestSuiteRun_RepeatedStateIntegrityEndsAsInfrastructureFailure(t *testing.T
 // useful work was done.
 func TestSuiteRun_ReturnsCompletedResultsOnCancellation(t *testing.T) {
 	// Arrange
-	runner := newScriptedRunner()
-	runner.scriptFor("test-a", scriptedOutcome{evidence: passingEvidence()})
-	s := newSuite(runner, newFakeClock(), &recordingSink{})
-	plan := buildPlan(resolvedTest("test-a", 1, 1.0), resolvedTest("test-b", 1, 1.0))
-
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
+	defer cancel()
+	runner := newRuleRunner(func(key domain.RunKey, _ int) scriptedOutcome {
+		if key.TestName == "test-b" {
+			cancel()
+			return scriptedOutcome{evidence: cancelledEvidence()}
+		}
+		return passes()
+	})
+	s := newScheduled(suite.Options{Runner: runner})
+	plan := buildPlan(resolvedTest("test-a", 1, 1.0), resolvedTest("test-b", 1, 1.0))
 
 	// Act
 	result, err := runSuite(t, s, ctx, plan)

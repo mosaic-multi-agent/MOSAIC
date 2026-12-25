@@ -1,0 +1,32 @@
+schema_version: 1
+name: first
+id: 90
+version: 1
+changelog:
+  - version: 1
+    date: "2026-01-01"
+    changes: "Initial."
+description: >
+  Writes one file.
+layer: subagent
+negative: false
+
+subject:
+  identity: standin-subject
+  agent: standin-subject
+  workflows: []
+  infrastructure_agents: []
+  opening_message: |
+    Ask the effecter to do its one thing, then finish.
+  allowed_tools: [Task]
+
+stub_registry: first.stubs.json
+stub_agents:
+  - identity: { tool: dispatch, agent: effecter }
+    source: ../stub-agent-placeholder.md
+timeout: 30s
+turn_limit: 5
+
+assertions:
+  artifact_created:
+    - effect.txt

@@ -1,0 +1,11 @@
+schema_version: 1
+id: unreleased-reply-e2e
+description: >
+  Only part of a burst is dispatched, and its reply waits for the rest.
+defaults:
+  timeout: 30s
+  turn_limit: 20
+  repetitions: 1
+  pass_rate: 1.0
+tests:
+  - path: unreleased.test.yaml

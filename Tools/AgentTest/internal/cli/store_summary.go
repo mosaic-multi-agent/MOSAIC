@@ -65,8 +65,11 @@ func storeCommand(inv parsedInvocation, o Options) int {
 	}
 
 	for _, rep := range result.Reports {
-		if rep.SkipReason == resultstore.SkipUnverifiedModel {
+		if rep.SkipReason == resultstore.SkipUnverifiedModel || rep.SkipReason == resultstore.SkipPartial {
 			fmt.Fprintf(o.Stdout, "refused %s: %s\n", rep.SourcePath, rep.Message)
+		}
+		for _, old := range rep.ReplacedPaths {
+			fmt.Fprintf(o.Stdout, "replaced %s with %s\n", old, rep.TargetPath)
 		}
 	}
 	fmt.Fprintln(o.Stdout, result.SummaryLine())

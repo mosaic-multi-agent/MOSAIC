@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+
+	"mosaic-common/procgroup"
 )
 
 // Interpreter is the resolved command the logger bundle's registration
@@ -65,6 +67,7 @@ func ResolveInterpreter(ctx context.Context, configured string) (Interpreter, er
 // probeInterpreter accepts a candidate only once it has actually run.
 func probeInterpreter(ctx context.Context, cmd string) error {
 	c := exec.CommandContext(ctx, cmd, "--version")
+	procgroup.Isolate(c)
 	return c.Run()
 }
 

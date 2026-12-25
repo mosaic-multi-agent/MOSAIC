@@ -375,8 +375,8 @@ func TestRun_OnStdoutLine_TimeoutReturnsErrTimeout(t *testing.T) {
 	if !errors.Is(err, harness.ErrTimeout) {
 		t.Fatalf("want ErrTimeout, got %v", err)
 	}
-	if len(resp.Stdout) != 0 || resp.ExitCode != 0 {
-		t.Errorf("want an empty Response on timeout, got %+v", resp)
+	if !strings.HasPrefix(string(resp.Stdout), "first") || resp.Text != "" {
+		t.Errorf("want the output received before the timeout and no Text, got %+v", resp)
 	}
 	if _, ok := findEvent(sink.snapshot(), "spawn.timeout"); !ok {
 		t.Errorf("want a spawn.timeout event")
@@ -398,7 +398,7 @@ func TestRun_OnStdoutLine_CancellationReturnsErrCancelled(t *testing.T) {
 	if !errors.Is(err, harness.ErrCancelled) {
 		t.Fatalf("want ErrCancelled once the observed line triggered cancellation, got %v", err)
 	}
-	if len(resp.Stdout) != 0 {
-		t.Errorf("want an empty Response on cancellation, got %+v", resp)
+	if !strings.HasPrefix(string(resp.Stdout), "first") || resp.Text != "" {
+		t.Errorf("want the output received before the cancellation and no Text, got %+v", resp)
 	}
 }

@@ -77,7 +77,7 @@ The binary selects a frontend in this order, stopping at the first match:
 
 1. **Interceptor** — if the first positional argument is `intercept`. This route is used exclusively by the harness to relay stub responses; it is not a user-facing subcommand.
 2. **TUI** — if `--tui` appears anywhere in the arguments.
-3. **CLI** — if any positional subcommand (`run`, `validate`, or similar) appears.
+3. **CLI** — if any positional subcommand (`run`, `validate`, `list`, `continue`, `report`, `delete`, `store` or `summary`) appears.
 4. **TUI** — if both stdin and stdout are terminals (no subcommand given, running in an interactive terminal).
 5. **CLI** — otherwise (piped, redirected, or scripted invocation).
 
@@ -101,31 +101,30 @@ Tools\AgentTest\dist\mosaic-agent-test.exe --tui
 
 The TUI scans for `*.suite.yaml` files starting from the process working directory (or from the path given by `--suites`). Launching from the repository root lets it discover all suites under `Tools/AgentTest/tests/`.
 
-### 4.3 TUI Run-Configuration Surface
+### 4.3 TUI Run Configuration
 
-After selecting a harness and models, the TUI lands on the **suite-select screen**. The help bar shows all discoverable keys. Press **Tab** (shown as "configure run" in the help bar) to open the **settings screen**, where every per-run setting is displayed as a labelled row and all are editable.
+The TUI starts on a menu: **Run Tests**, **Saved Suites** or **Process Test Reports**. **Run Tests** leads through harness and model selection to the **suite-select screen**, where Space toggles a suite and Enter confirms. Enter then leads through one screen per run setting. Esc goes back one screen. Confirming the last screen starts the run.
 
-**Settings screen — five settings:**
+| Screen (in order) | How to change |
+|---|---|
+| Retention policy | Space cycles: never, on failure, always |
+| Repetitions | Type digits. The suite's own value is shown until you type one |
+| Report path | Type the path |
+| Catalog folder | Type the path |
+| Max concurrent runs | Type digits (at least 1) |
+| Block after failed launches | Type digits (at least 1), default 5 |
+| Longest wait between tries | Type a duration such as `30m` or `1h`, default 30m |
+| Tries before stopping | Type digits (at least 1), default 15 |
 
-| Setting | Edit mode | How to change |
-|---------|-----------|---------------|
-| Retain sandbox | Cycle | Press Enter to advance: Never → OnFailure → Always → Never |
-| Repetitions | Numeric | Press Enter to open the editor, type digits, Enter to confirm or Esc to cancel |
-| Report path | Inline text | Press Enter to open the editor, type the path, Enter to confirm or Esc to cancel |
-| Catalog folder | Inline text | Press Enter to open the editor, type the path, Enter to confirm or Esc to cancel |
-| Max concurrent runs | Numeric | Press Enter to open the editor, type digits (must be ≥ 1), Enter to confirm or Esc to cancel |
+Enter confirms the shown value when nothing was typed.
 
-Navigate between settings with the **up/down arrow keys**. The cursor marks the focused row. Press **Esc** to return to the suite-select screen without starting a run. Every functional key is shown in the help bar — no key is hidden.
-
-**Repetitions provenance:** The repetitions setting shows whether the displayed value comes from the selected suite file (shown as `N (suite default)`) or is a user override entered in this session (shown as `N (override)`). When the suite declares no default and the user has not set an override, the display reads `suite default`. The displayed value is the one that will actually be used when the run starts.
-
-**Max concurrent runs:** Controls how many tests × repetitions run concurrently across the entire suite — one bound over the full (test × repetition) matrix, not one per nesting level. The default is `4`, chosen conservatively: each concurrent run is a full harness process plus a deployed agent tree plus a relocated harness configuration tree on disk, and every dispatch inside it spawns short-lived interceptor processes contending on that run's own lock file. Four gives most of the wall-clock relief the feature exists for while keeping simultaneous sandboxes to a handful and staying well below the concurrency a provider account is likely to permit. A value of `1` is strictly sequential and reproduces the pre-concurrency behaviour exactly. Values below `1` are rejected.
+**Max concurrent runs:** Controls how many repetitions of one test run at the same time. Tests run one at a time in plan order. For each test one warm-up run goes alone, then its remaining repetitions run in parallel up to this bound. The default is `4`, chosen conservatively: each concurrent run is a full harness process plus a deployed agent tree plus a relocated harness configuration tree on disk, and every dispatch inside it spawns short-lived interceptor processes contending on that run's own lock file. A value of `1` is strictly sequential. Values below `1` are rejected.
 
 **Resource cost of a chosen bound.** Each attempt in flight occupies one slot and holds: one sandbox directory on disk (named `<suiteRunID>-<testID>-<runNumber>`), one deployed agent tree (subject orchestrator plus stub collaborators, typically a few hundred KB of text files), one relocated harness configuration tree (potentially several MB, depending on the session transcript the harness accumulates), one growing diagnostic-capture file for the subject's stdout and stderr, one deploy log written during setup, one running harness process, and short-lived interceptor processes for each dispatch. At a bound of N, N complete sets of these resources exist simultaneously. They are released when each slot completes teardown.
 
-**Retention multiplies the footprint.** When sandbox retention is set to `OnFailure` or `Always`, teardown does not delete the sandbox. With `Always`, every attempt leaves its sandbox, deployed agent tree, harness configuration tree, and diagnostic capture on disk until you delete them manually. A 50-repetition suite with `Always` retention retains 50 sandboxes, potentially several hundred MB total. Use `OnFailure` for diagnostic workflows (retain evidence only where it is needed) and `Never` for large-repetition statistical runs.
+**Retention multiplies the footprint.** When sandbox retention is set to on failure or always, teardown does not delete the sandbox. With always, every attempt leaves its sandbox, deployed agent tree, harness configuration tree, and diagnostic capture on disk until you delete them manually. A 50-repetition suite with always retention retains 50 sandboxes, potentially several hundred MB total. Use on failure for diagnostic workflows (retain evidence only where it is needed) and never for large-repetition statistical runs.
 
-After configuring, press **Esc** to return to the suite-select screen and **Enter** to start the run.
+**While a suite runs:** `p` pauses and resumes starting new runs. During a block, `t` tries at once. Ctrl+C opens the stop choice (see 4.7).
 
 ### 4.4 Launching the CLI
 
@@ -133,27 +132,89 @@ The CLI requires a positional subcommand:
 
 ```
 Tools\AgentTest\dist\mosaic-agent-test.exe run <suite-file>
-```
-
-```
 Tools\AgentTest\dist\mosaic-agent-test.exe validate <suite-file>
 ```
 
-The CLI exits with a structured result and is suitable for scripted use, CI, and cases where stdout must carry the machine-readable report (`--format json`).
+| Command | What it does |
+|---|---|
+| `run <suite>` | Pre-flights the suite, saves it and executes it |
+| `validate <suite>` | Pre-flights the suite only |
+| `list` | Lists the saved suites with their progress |
+| `continue <id>` | Runs what is missing of a saved suite |
+| `report <id>` | Creates the report of a saved suite, partial when unfinished |
+| `delete <id>` | Deletes a saved suite |
+| `store`, `summary` | File reports into `OrchestrationTestResults/` and summarize them |
+
+`--help` lists every flag. `--format json` makes stdout carry the machine-readable report.
 
 **`--subject-model <id>`** is required on every `run` and `validate`. A run without a subject model selection is rejected by preflight before anything is deployed or spawned; the harness default model never stands in. Stubs call no model, so there is no stub model to choose. In the TUI the same selection is made on the model screen. Preflight also rejects a test catalogue whose agents declare a `recommended_tier` other than `TEST-SUBJECT` or `TEST-STUB`.
 
-**`--max-concurrent-runs <n>`** sets how many tests × repetitions run concurrently across the entire suite. The default is `4` (see the Max concurrent runs section under the TUI settings above for the full rationale). A value of `1` is strictly sequential. Values below `1` are rejected as a usage error.
+**`--max-concurrent-runs <n>`** sets how many repetitions of one test run at the same time. Tests run one at a time, and each test starts with one warm-up run that goes alone. The default is `4`. A value of `1` is strictly sequential. Values below `1` are rejected as a usage error.
 
 ```
 Tools\AgentTest\dist\mosaic-agent-test.exe run suite.yaml --max-concurrent-runs 1
 ```
 
+**Exit codes:**
+
+| Code | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | The tool could not complete the work |
+| 2 | Some tests failed |
+| 3 | Malformed command line |
+| 4 | Pre-flight rejected the authored files |
+| 5 | The suite is not finished and can be continued |
+
+### 4.5 Saved Suites
+
+Every suite run is saved before its first repetition, and each finished repetition is written as soon as it finishes. A usage limit, a stop or a crash therefore loses only the runs in progress. When several suites are queued in the TUI, all of them are saved before the first one starts. The report is written when all planned repetitions are done; one suite execution gives one report, however many sittings it took.
+
+**Where they are kept.** By default in `saved-suites/` beside the binary (`Tools/AgentTest/dist/saved-suites/`), one folder per saved suite. Override with `--saved-suites` or `MOSAIC_AGENT_TEST_SAVED_SUITES`. The folder also keeps the output of failed launches and timed-out runs, for diagnosis. Saved suites stay after they are finished until you delete them.
+
+**Listing.** `list`, or **Saved Suites** in the TUI, shows each saved suite with harness, model, start time, progress and state: finished, unfinished, in use (another process has it open) or damaged.
+
+**Continuing.** `continue <id>`, or Enter on the list. It runs only the repetitions that are not done, with the settings the suite was saved with.
+
+```
+mosaic-agent-test.exe continue <id> [--yes] [--format json] [--report-path <path> | --no-report]
+```
+
+- Continuing is refused, with the reason, when the subject's content, the model or the harness differs, when a test was added or removed, when a repetition count changed, or when the suite no longer passes pre-flight. `--subject-model` and `--harness` are optional and must match the saved suite.
+- A test whose version or content changed starts over. The affected tests are shown and you must agree: answer the question, or pass `--yes`. Without a terminal and without `--yes` nothing is dropped or run.
+
+**Report.** `report <id>`, or `r` on the list, writes the report of a saved suite at any time. The report of an unfinished suite is marked partial and shows done and planned repetitions. `store` refuses partial reports.
+
+**Deleting.** `delete <id>`, or `d` on the list, removes the saved suite with everything belonging to it, after you agree (`--yes` agrees in advance). A suite that is in use cannot be deleted. You can also delete its folder by hand. Reports already written or stored are not affected.
+
+### 4.6 Failed Launches and Blocks
+
+A run in which the harness did not start or ended with an error, for example because a usage limit is used up, is a **failed launch**. It is not a test result: it is in no report and its repetition is run again.
+
+Several failed launches in a row (`--block-after`, default 5) are a **block**. No further run starts; runs in progress finish. AgentTest then tries one run at a time after 1, 5 and 15 minutes and after that every 30 minutes. `--block-max-wait` (default `30m`) is the longest wait between tries. A successful try ends the block and the suite goes on. After `--block-tries` failed tries (default 15) the session stops; continue the saved suite later.
+
+During a block both frontends show the harness's message, the time of the next try and the tries left. You can try at once or stop.
+
+If the subject's content changes while a suite is paused or blocked, the session ends and the suite stays unfinished.
+
+### 4.7 Acting on a Running Suite
+
+| Action | CLI (in a terminal) | TUI |
+|---|---|---|
+| Try at once during a block | type `t`, Enter | `t` |
+| Pause and resume | - | `p` |
+| Ask to stop | type `s`, Enter, or press Ctrl+C | Ctrl+C |
+| Let running runs finish, then stop | answer `f` | choose it in the stop choice |
+| Stop at once | answer `n`, or press Ctrl+C again | choose it in the stop choice |
+| Go on | answer anything else | choose "Go back" or press Esc |
+
+Runs keep going while the question is open. In the CLI without a terminal, an interrupt or termination signal stops at once. A stopped suite writes no report; the CLI names the saved suite and exits with code 5, and the TUI shows it on the results screen.
+
 ---
 
 ## 5. Configuration Overrides
 
-All five configurable paths follow the same precedence: **CLI flag → environment variable → binary-relative default**. The flag and environment variable are always equivalent in what they set; the environment variable is convenient for persistent per-machine configuration.
+All six configurable paths follow the same precedence: **CLI flag → environment variable → binary-relative default**. The flag and environment variable are always equivalent in what they set; the environment variable is convenient for persistent per-machine configuration.
 
 | Path | CLI flag | Environment variable | Binary-relative default |
 |------|----------|----------------------|------------------------|
@@ -162,6 +223,7 @@ All five configurable paths follow the same precedence: **CLI flag → environme
 | Deployment tool | `--deploy-tool` | `MOSAIC_AGENT_TEST_DEPLOY_TOOL` | `<selfDir>/mosaic-deploy[.exe]` |
 | MOSAIC root | `--mosaic-root` | `MOSAIC_AGENT_TEST_MOSAIC_ROOT` | `<selfDir>/../../..` |
 | Catalog folder | `--catalog-folder` | `MOSAIC_AGENT_TEST_CATALOG_FOLDER` | (empty — deploy tool resolves its own) |
+| Saved suites | `--saved-suites` | `MOSAIC_AGENT_TEST_SAVED_SUITES` | `<selfDir>/saved-suites` |
 
 The precedence is enforced in `resolveConfiguredPath` in `cmd/mosaic-agent-test/main.go`, which is the authoritative source for these defaults. When in doubt, read that function.
 
@@ -279,17 +341,15 @@ To override the workspace root, pass `--workspace-root` with an absolute path:
 mosaic-agent-test.exe --workspace-root D:\test-sandboxes run my-suite.suite.yaml
 ```
 
-### Retention cycle
+### Retention policy
 
-The `--retention` flag (or the TUI retention toggle) controls whether sandbox directories survive after a run completes. The setting cycles through three states:
+The retention policy controls whether sandbox directories survive after a run completes. In the CLI, `--keep-sandbox` keeps every sandbox and `--keep-sandbox-on-failure` keeps those of failed runs. In the TUI it is the first run-configuration screen. A continued suite uses the policy it was saved with.
 
-| State | Behaviour |
+| Policy | Behaviour |
 |-------|-----------|
-| `Never` (default) | Every sandbox is deleted after its run, regardless of outcome. |
-| `OnFailure` | Sandboxes from failing runs are kept; sandboxes from passing runs are deleted. |
-| `Always` | Every sandbox is kept after its run, regardless of outcome. |
-
-In the TUI, press the retention key to advance through the cycle: `Never → OnFailure → Always → Never → ...`. The current state is shown on the run screen.
+| never (default) | Every sandbox is deleted after its run, regardless of outcome. |
+| on failure | Sandboxes from failing runs are kept; sandboxes from passing runs are deleted. |
+| always | Every sandbox is kept after its run, regardless of outcome. |
 
 A retained sandbox is printed to the report as the sandbox path, so you can inspect the deployed agents and conversation transcripts after the fact.
 

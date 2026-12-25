@@ -251,7 +251,7 @@ func TestDecodeEnvelope_BlankFinalText_SpawnFailedAsEmptyResponse(t *testing.T) 
 
 // --- process-level errors ---
 
-func TestDecodeEnvelope_Timeout_TimedOutWithDurationOnly(t *testing.T) {
+func TestDecodeEnvelope_Timeout_TimedOutWithItsDuration(t *testing.T) {
 	res := commonharness.Response{Duration: 31 * time.Minute, Stdout: []byte("ignored")}
 
 	result := decode(t, res, commonharness.ErrTimeout)

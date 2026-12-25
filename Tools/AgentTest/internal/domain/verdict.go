@@ -9,6 +9,10 @@ const (
 	VerdictTimeout Verdict = "TIMEOUT"
 )
 
+// VerdictNotRun is the aggregate verdict of a test without any result. It is
+// in no verdict count and is never the verdict of a run.
+const VerdictNotRun Verdict = "NOT_RUN"
+
 // FailureReason names why a verdict was not VerdictPass.
 type FailureReason string
 

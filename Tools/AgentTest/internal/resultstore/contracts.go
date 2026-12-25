@@ -11,3 +11,11 @@ package resultstore
 // StoreResult.SkippedUnverifiedModel and rendered in the summary line as
 // "<N> refused".
 const SkipUnverifiedModel SkipReason = "unverified_model"
+
+const (
+	// SkipPartial is the reason for a report of an unfinished suite.
+	SkipPartial SkipReason = "partial"
+	// SkipOutdated is the reason for a report whose saved suite already has a
+	// newer stored report.
+	SkipOutdated SkipReason = "outdated"
+)

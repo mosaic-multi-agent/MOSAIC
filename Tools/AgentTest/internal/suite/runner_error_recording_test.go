@@ -271,8 +271,6 @@ func TestSuiteRun_PanicEscapingTheRunner_IsRecordedAsNotStarted(t *testing.T) {
 }
 
 func TestSuiteRun_RunReportCarriesTheModelCheckReason(t *testing.T) {
-	spawnFailed := withoutModelEvidence(passingEvidence())
-	spawnFailed.SubjectResult.Disposition = domain.DispositionSpawnFailed
 	lockReclaimed := stateIntegrityEvidence()
 	lockReclaimed.ObservedSubjectModels = unattributedEvidence().ObservedSubjectModels
 
@@ -288,8 +286,6 @@ func TestSuiteRun_RunReportCarriesTheModelCheckReason(t *testing.T) {
 			domain.NoEvidenceToolFailed, "log analyzer exited 3"},
 		"usage of no run": {unattributedEvidence(), domain.ExclusionModelEvidenceMissing,
 			domain.NoEvidenceUnattributedUsage, unattributedDetail},
-		"excluded as spawn failed": {spawnFailed, domain.ExclusionSpawnFailed,
-			domain.NoEvidenceToolFailed, "log analyzer exited 3"},
 		"excluded for state integrity": {lockReclaimed, domain.ExclusionStateIntegrity,
 			domain.NoEvidenceUnattributedUsage, unattributedDetail},
 	}

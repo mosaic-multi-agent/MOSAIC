@@ -77,7 +77,7 @@ type Result struct {
 	// ToolVersion is the version of the mosaic-agent-test binary that produced
 	// this report. Distinct from SchemaVersion (wire-format version) and per-run
 	// SubjectVersion (tested agent's version). Set on the Result returned by
-	// Build at the production call site in suite.go, not by Build itself.
+	// Build at the production call site in the suite, not by Build itself.
 	// Empty means not recorded (e.g. pre-feature invocation or test double).
 	ToolVersion string
 
@@ -89,6 +89,20 @@ type Result struct {
 	ModelLabel string
 	// UnverifiedRuns counts the runs of kind model unverified.
 	UnverifiedRuns int
+
+	// Partial is true when a test with a known planned count has fewer done
+	// repetitions.
+	Partial bool
+	// DoneRepetitions counts the repetitions of all tests that have a run.
+	DoneRepetitions int
+	// PlannedRepetitions is zero when unknown.
+	PlannedRepetitions int
+	// HarnessVersions holds every known version once, in the order of the
+	// report's runs.
+	HarnessVersions []string
+	// SavedSuiteID is set by the caller of Build. Empty when the report does
+	// not come from a saved suite.
+	SavedSuiteID string
 }
 
 // TestReport is one test's aggregate outcome plus its per-repetition detail.
@@ -99,6 +113,11 @@ type TestReport struct {
 	Layer       domain.TestLayer
 	Aggregate   domain.AggregateResult
 	Runs        []RunReport
+
+	// DoneRepetitions is derived by Build.
+	DoneRepetitions int
+	// PlannedRepetitions is set by the caller of Build. Zero means unknown.
+	PlannedRepetitions int
 }
 
 // RunReport is one repetition's outcome.
@@ -153,17 +172,17 @@ type RunReport struct {
 	TerminationReason string
 
 	// TestVersion is the content version of the test definition this run
-	// exercised, sourced from domain.TestResult.Version and copied by suite.go.
+	// exercised, sourced from domain.TestResult.Version and copied by the suite.
 	// Zero means the value was not recorded.
 	TestVersion int
 
 	// NumericID is the stable numeric identity of the test definition this run
-	// exercised, sourced from domain.TestResult.NumericID and copied by suite.go.
+	// exercised, sourced from domain.TestResult.NumericID and copied by the suite.
 	// Zero means the value was not recorded.
 	NumericID int
 
 	// ObservedSubjectModels are the subject model(s) the run's logs show,
-	// carried from domain.TestResult by suite.go. Empty when none.
+	// carried from domain.TestResult by the suite. Empty when none.
 	ObservedSubjectModels []string
 
 	// ModelValidity is the run's model verification outcome, carried from
@@ -193,7 +212,8 @@ type SubjectFailure struct {
 //
 // Counts, TotalCost and InfrastructureFailures are derived here, once, from
 // each test's aggregate — the same rule report.Result documents: no other
-// consumer computes a count or a total of its own.
+// consumer computes a count or a total of its own. The done repetitions, the
+// partial mark and the harness versions are derived here for the same reason.
 func Build(suiteID string, started, finished time.Time, tests []TestReport, catalogFolder string) Result {
 	counts := map[domain.Verdict]int{}
 	total := domain.CostReport{Attribution: domain.AttributionAttributed}
@@ -201,7 +221,9 @@ func Build(suiteID string, started, finished time.Time, tests []TestReport, cata
 	var totalResidual int
 
 	for _, t := range tests {
-		counts[t.Aggregate.Verdict]++
+		if t.Aggregate.Verdict != domain.VerdictNotRun {
+			counts[t.Aggregate.Verdict]++
+		}
 		total = total.Add(t.Aggregate.TotalCost)
 		infra += infrastructureFailures(t)
 		totalResidual += t.Aggregate.TotalCost.UnknownRunResidual
@@ -220,8 +242,13 @@ func Build(suiteID string, started, finished time.Time, tests []TestReport, cata
 	}
 
 	verdict, label, unverified := modelSummary(tests)
+	done := suiteProgress(tests)
 
 	return Result{
+		Partial:                done.partial,
+		DoneRepetitions:        done.done,
+		PlannedRepetitions:     done.planned,
+		HarnessVersions:        done.versions,
 		ModelVerdict:           verdict,
 		ModelLabel:             label,
 		UnverifiedRuns:         unverified,
@@ -229,7 +256,7 @@ func Build(suiteID string, started, finished time.Time, tests []TestReport, cata
 		SuiteID:                suiteID,
 		StartedAt:              started,
 		FinishedAt:             finished,
-		Tests:                  tests,
+		Tests:                  done.tests,
 		Counts:                 counts,
 		TotalCost:              total,
 		InfrastructureFailures: infra,

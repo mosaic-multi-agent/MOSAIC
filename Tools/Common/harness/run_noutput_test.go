@@ -4,7 +4,7 @@ package harness_test
 //
 // Coverage:
 //   - a silent process is ended with an error wrapping ErrNoOutput and ErrTimeout
-//   - the sink gets a spawn.no_output event; the Response is empty
+//   - the sink gets a spawn.no_output event; the Response has no Text
 //   - stdout data resets the silence, with and without an OnStdoutLine observer;
 //     stderr does not
 //   - the whole process tree ends, and Run returns promptly
@@ -58,7 +58,7 @@ func TestRun_NoOutput_SilentProcessEndsWithErrNoOutputAndErrTimeout(t *testing.T
 	}
 }
 
-func TestRun_NoOutput_ReturnsEmptyResponse(t *testing.T) {
+func TestRun_NoOutput_SilentProcessResponseHasNoOutput(t *testing.T) {
 	setHelperEnv(t, "hang")
 
 	r := runWatchdog(t, time.Second, 60*time.Second, nil, nil)
@@ -66,8 +66,8 @@ func TestRun_NoOutput_ReturnsEmptyResponse(t *testing.T) {
 	if !errors.Is(r.err, harness.ErrNoOutput) {
 		t.Fatalf("want ErrNoOutput, got %v", r.err)
 	}
-	if r.resp.ExitCode != 0 || len(r.resp.Stdout) != 0 || r.resp.Stderr != "" || r.resp.Text != "" {
-		t.Errorf("want an empty Response, got %+v", r.resp)
+	if len(r.resp.Stdout) != 0 || r.resp.Stderr != "" || r.resp.Text != "" || len(r.resp.Protocol) != 0 {
+		t.Errorf("want no output, Text or Protocol from a silent process, got %+v", r.resp)
 	}
 }
 

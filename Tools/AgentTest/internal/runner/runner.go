@@ -193,8 +193,11 @@ func Run(ctx context.Context, d Deps, req Request, eval domain.AttemptEvaluator)
 	// the ledger, so the copy happens here where both are in scope.
 	snap.SubjectVersion = ledger.SubjectVersion
 	snap.Records = append(snap.Records, pluginFaults...)
+	// Given-up replies enter the residue first, so that one whose event happened
+	// later is not taken for a reply that waited for nothing.
+	faults := takeGivenUpReplies(d, sb, readHarnessFaults(sb), &snap.Residue)
 	res = recordUncollectedReplies(d, req, &snap)
-	res = recordHarnessFaults(d, req, sb, &snap)
+	res = recordHarnessFaults(d, req, sb, faults, &snap)
 
 	// Only the runtime selection is recorded, so the evidence reflects the
 	// model the frontend chose.
@@ -773,7 +776,8 @@ func superviseExecution(ctx context.Context, d Deps, sb domain.Sandbox, plan dom
 		defer func() {
 			if r := recover(); r != nil {
 				resultCh <- launchOutcome{
-					res: domain.SubjectResult{Disposition: domain.DispositionSpawnFailed},
+					// A bug of the tool, so no failed launch of the subject.
+					res: domain.SubjectResult{Disposition: domain.DispositionInfrastructureStop},
 					err: fmt.Errorf("runner: recovered panic during execution: %v", r),
 				}
 			}
@@ -812,6 +816,9 @@ func superviseExecution(ctx context.Context, d Deps, sb domain.Sandbox, plan dom
 		out.err = nil
 	}
 
+	if !sentinelWon {
+		out.res.Cancelled = cancelledByCaller(ctx, out.res)
+	}
 	return out.res, out.err
 }
 

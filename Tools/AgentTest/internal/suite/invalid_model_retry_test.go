@@ -129,34 +129,34 @@ func TestSuiteRun_StateIntegrityRunWithoutModelEvidence_IsStillRetried(t *testin
 	}
 }
 
-func TestSuiteRun_SpawnFailedRunWithoutModelEvidence_IsStillRetried(t *testing.T) {
+func TestSuiteRun_FailedLaunchWithoutModelEvidence_IsRunAgain(t *testing.T) {
 	calls, agg := runSingleTest(t,
 		scriptedOutcome{evidence: withoutModelEvidence(spawnFailedEvidence())},
 		scriptedOutcome{evidence: passingEvidence()},
 	)
 
 	if calls != 2 {
-		t.Errorf("runner was called %d times, want 2; a harness that never started is retried once", calls)
+		t.Errorf("runner was called %d times, want 2; a harness that never started is run again", calls)
 	}
 	if agg.Verdict != domain.VerdictPass || agg.Counted != 1 {
 		t.Errorf("Verdict/Counted = %q/%d, want PASS/1 from the retry", agg.Verdict, agg.Counted)
 	}
-	if len(agg.Exclusions) == 1 && agg.Exclusions[0].Reason != domain.ExclusionSpawnFailed {
-		t.Errorf("exclusion reason = %q, want %q", agg.Exclusions[0].Reason, domain.ExclusionSpawnFailed)
+	if len(agg.Exclusions) != 0 {
+		t.Errorf("Exclusions = %+v, want none: a failed launch is no result", agg.Exclusions)
 	}
 }
 
-func TestSuiteRun_SpawnFailedRunWithWrongModel_IsNotRetried(t *testing.T) {
+func TestSuiteRun_FailedLaunchWithWrongModel_IsRunAgain(t *testing.T) {
 	calls, agg := runSingleTest(t,
 		scriptedOutcome{evidence: withObservedModel(spawnFailedEvidence(), "model-b")},
 		scriptedOutcome{evidence: passingEvidence()},
 	)
 
-	if calls != 1 {
-		t.Errorf("runner was called %d times, want 1; a run that used a wrong model is never retried", calls)
+	if calls != 2 {
+		t.Errorf("runner was called %d times, want 2; a failed launch is run again whatever the model evidence shows", calls)
 	}
-	if len(agg.Exclusions) != 1 || agg.Exclusions[0].Reason != domain.ExclusionModelMismatch {
-		t.Errorf("Exclusions = %+v, want one with reason %q", agg.Exclusions, domain.ExclusionModelMismatch)
+	if len(agg.Exclusions) != 0 || agg.Counted != 1 {
+		t.Errorf("Exclusions = %+v, Counted = %d, want none and 1", agg.Exclusions, agg.Counted)
 	}
 }
 

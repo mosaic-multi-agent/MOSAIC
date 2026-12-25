@@ -8,6 +8,7 @@
 //   exit     exit code; stderr, and stdout if given, are written first
 //   stderr   text written to stderr when exit is not 0
 //   sleepMs  delay before anything is answered
+//   waits    answer "wait" this many times first; the rest applies afterwards
 //
 // A "wait" answer is held back for the --wait-hold duration, as the real
 // interceptor does.
@@ -40,9 +41,19 @@ try {
 const scriptFile = join(dir, "script-" + token + ".json");
 const script = existsSync(scriptFile) ? JSON.parse(readFileSync(scriptFile, "utf8")) : {};
 
-if (script.sleepMs) await sleep(script.sleepMs);
+// The log already holds this call.
+const callNumber = () =>
+  readFileSync(join(dir, "log.jsonl"), "utf8")
+    .split("\n")
+    .filter((line) => line && JSON.parse(line).stdin === stdin).length;
+const stillWaiting = script.waits > 0 && callNumber() <= script.waits;
 
-if (script.exit) {
+if (script.sleepMs && !stillWaiting) await sleep(script.sleepMs);
+
+if (stillWaiting) {
+  await sleep(millis(option("--wait-hold")));
+  process.stdout.write(JSON.stringify({ decision: "wait" }));
+} else if (script.exit) {
   process.stderr.write(script.stderr || "");
   process.stdout.write(script.stdout || "");
   process.exitCode = script.exit;

@@ -135,6 +135,26 @@ func TestEvaluate_UncollectedReplyAfterANormalEnd_IsOnlyAnInfrastructureFailure(
 	}
 }
 
+// A reply the harness gave up on is judged like any other held reply.
+func TestEvaluate_GivenUpReply_FailsTheSubjectUnlessTheToolAlsoFailed(t *testing.T) {
+	ev := heldEvidence(domain.DispositionCompleted, awaitingText)
+	ev.Residue.Held[0].GivenUp = true
+
+	got := evaluate.Evaluate(ev)
+
+	if got.Verdict != domain.VerdictFail || !hasReason(got.Reasons, domain.ReasonReplyHeld) {
+		t.Errorf("Verdict, Reasons = %q, %v, want FAIL with REPLY_HELD", got.Verdict, got.Reasons)
+	}
+	assertHeldNamed(t, got, awaitingText)
+
+	ev.Records = append(ev.Records, faultRecord("reply program crashed"))
+	faulted := evaluate.Evaluate(ev)
+
+	if !hasReason(faulted.Reasons, domain.ReasonInfrastructure) || hasReason(faulted.Reasons, domain.ReasonReplyHeld) {
+		t.Errorf("Reasons = %v, want INFRASTRUCTURE without REPLY_HELD", faulted.Reasons)
+	}
+}
+
 func TestAggregate_ReplyHeldRunCountsTowardsThePassRate(t *testing.T) {
 	held := evaluate.Evaluate(heldEvidence(domain.DispositionCompleted, awaitingText))
 

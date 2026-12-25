@@ -521,8 +521,8 @@ func TestSettings_ChangedRepetitions_ReachesPreflightOverrides(t *testing.T) {
 	m, _ = safeUpdate(t, m, keyMsg("3"))
 	m, _ = safeUpdate(t, m, keyMsg("\r")) // confirm → ScreenReportPath
 
-	// Complete the remaining screens: ReportPath → CatalogFolder → MaxConcurrentRuns → Progress.
-	for _, want := range []Screen{ScreenCatalogFolder, ScreenMaxConcurrentRuns} {
+	// Complete the remaining screens after ScreenReportPath.
+	for _, want := range settingScreensAfterRetention[2:] {
 		m, _ = safeUpdate(t, m, keyMsg("\r"))
 		if m.Screen() != want {
 			t.Fatalf("Screen() = %q, want %q during final settings navigation", m.Screen(), want)

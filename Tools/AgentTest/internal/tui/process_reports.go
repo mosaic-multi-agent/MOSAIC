@@ -3,7 +3,7 @@ package tui
 // process_reports.go implements the Update and View methods for the six new
 // screens added for the "Process Test Reports" mode:
 //
-//   ScreenModeSelect    - "Run Tests" / "Process Test Reports" top-level choice
+//   ScreenModeSelect    - "Run Tests" / "Saved Suites" / "Process Test Reports" choice
 //   ScreenProcessSelect - "Store Reports" / "Generate Summary" sub-choice
 //   ScreenStoreInput    - collect file/directory path for store operation
 //   ScreenStoreResult   - display store outcome (counts, paths)
@@ -28,10 +28,10 @@ import (
 	"mosaic-agent-test/internal/tui/screens"
 )
 
-// modeSelectItems are the two choices on the mode-select screen, in display
-// order. Index 0 is "Run Tests"; index 1 is "Process Test Reports".
+// modeSelectItems are the choices on the mode-select screen, in display order.
 var modeSelectItems = []string{
 	"Run Tests",
+	"Saved Suites",
 	"Process Test Reports",
 }
 
@@ -75,7 +75,11 @@ func (m Model) updateModeSelect(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			} else {
 				m.screen = ScreenSuiteSelect
 			}
-		case 1: // "Process Test Reports"
+		case 1: // "Saved Suites"
+			if m.opts.Sessions != nil {
+				return m.openSavedSuites()
+			}
+		case 2: // "Process Test Reports"
 			m.processReports.cursor = 0 // reset cursor for process-select screen
 			m.screen = ScreenProcessSelect
 		}
@@ -110,7 +114,9 @@ func (m Model) viewModeSelect() string {
 		}
 		// Disable "Process Test Reports" when neither Store nor Summary is wired.
 		label := item
-		if i == 1 && m.opts.Store == nil && m.opts.Summary == nil {
+		noSessions := i == 1 && m.opts.Sessions == nil
+		noProcessing := i == 2 && m.opts.Store == nil && m.opts.Summary == nil
+		if noSessions || noProcessing {
 			label = item + " (unavailable)"
 		}
 		b.WriteString(tuicommon.Truncate(prefix+label, width))
@@ -296,7 +302,7 @@ func (m Model) viewStoreResult() string {
 
 		for _, rep := range r.Reports {
 			b.WriteString("\n")
-			if rep.SkipReason == resultstore.SkipUnverifiedModel {
+			if rep.SkipReason == resultstore.SkipUnverifiedModel || rep.SkipReason == resultstore.SkipPartial {
 				b.WriteString(tuicommon.Truncate(
 					fmt.Sprintf("  refused  %s (%s)", rep.SourcePath, rep.Message),
 					width))
@@ -308,6 +314,10 @@ func (m Model) viewStoreResult() string {
 				b.WriteString(tuicommon.Truncate(
 					fmt.Sprintf("  stored   %s -> %s", rep.SourcePath, rep.TargetPath),
 					width))
+			}
+			for _, old := range rep.ReplacedPaths {
+				b.WriteString("\n")
+				b.WriteString(tuicommon.Truncate("  replaced "+old, width))
 			}
 		}
 	} else {

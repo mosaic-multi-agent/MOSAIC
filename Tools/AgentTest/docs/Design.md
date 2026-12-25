@@ -44,6 +44,7 @@ These use cases all require full control over every variable: which orchestrator
 | **Authoring & Preflight** | Complete — `.test.yaml`, `.stubs.json`, `.suite.yaml` parsing, `$ref` fixture resolution, cross-validation | `internal/authoring/`, `internal/fixtures/`, `internal/preflight/` |
 | **Execution & Evaluation** | Complete — sandbox lifecycle, evidence assembly, pure verdict engine, repetitions, pass-rate aggregation | `internal/runner/`, `internal/suite/`, `internal/evaluate/`, `internal/concurrency/`, `internal/protocolcheck/`, `internal/orchstate/`, `internal/cost/` |
 | **Reporting** | Complete — single `report.Result` model, text + JSON renderings | `internal/report/` |
+| **Saved Suites** | Complete — saving, continuing, fingerprinting and the block handling (§11) | `internal/savedsuite/`, `internal/suitesession/`, `internal/suitecheck/`, `internal/fingerprint/` |
 | **Frontends** | CLI + TUI (bubbletea) | `internal/cli/`, `internal/tui/` |
 | **Deploy Integration** | Complete — `domain.AgentDeployer` port delegates to the `mosaic-deploy` subprocess (`deploy` and `render`, §8) | `internal/agentdeploy/` |
 | **Architecture Enforcement** | Complete — static import-layer checker | `tools/importcheck/` |
@@ -304,6 +305,8 @@ The report may change, including existing fields and values, as long as summary 
 | 4 | Condition `subject_never_started` and the model is not verified | not started |
 | 5 | The model is not verified or not assessed | model unverified |
 
+A failed launch (§11.3) is in no report, so a new report has no run of kind not started. The kind remains for reading reports stored earlier.
+
 **Suite and session verdict,** first match wins: `MODEL_UNVERIFIED` when there are no runs or a run is model unverified; `NO_MODEL_RESULT` when a run did not start or hit a tool error; `MODEL_UNVERIFIED` for a session holding a suite without runs; `MODEL_VERIFIED` otherwise. A suite with a run that did not start or hit a tool error is an infrastructure failure.
 
 **Shown to a reader:**
@@ -347,7 +350,7 @@ A stub is chosen by agent and artifact where its `match` names an `input_artifac
 
 A stub may hold its reply until another dispatch has `started` or `finished` (`release_when`). A dispatch is started once numbered, and finished once delivered, failed or refused. Time passing never releases a held reply. This lets a test fix the order in which the members of a burst finish.
 
-A reply still waiting for its condition when the run ends fails the run with `REPLY_HELD`, except after an early stop, where it is only reported. In a run that ended normally, an uncollected reply that waited for nothing is an infrastructure fault.
+A reply still waiting for its condition when the run ends fails the run with `REPLY_HELD`, except after an early stop, where it is only reported. The same holds when the harness gives up on the waiting collaborator first (Claude Code does so after 10 minutes): the subject did not start the awaited dispatch, so this is a result about the subject and not a fault of the tool. In a run that ended normally, an uncollected reply that waited for nothing is an infrastructure fault.
 
 ### 5.4 Linking
 
@@ -452,7 +455,7 @@ A run is **valid** only when every observed subject model equals the selected su
 
 An invalid run fails with the `MODEL_UNVERIFIED` reason, is excluded from pass rates (`model_mismatch` or `model_evidence_missing`), and marks the test as an infrastructure failure on its own, with a detail naming both the selected and the observed values. Precedence between exclusions: a mismatch outranks every other reason; state integrity, spawn failure and a run the tool itself stopped outrank missing evidence; missing evidence outranks other infrastructure faults.
 
-Invalid-model runs are **not retried**: they are reported immediately. The state-integrity and spawn-failure retry rules for other exclusion reasons are unchanged.
+Invalid-model runs are **not retried**: they are reported immediately. A state-integrity fault is retried once (§9.1). A failed launch is never judged by its model: it is not a result, and its repetition is run again (§11.3).
 
 ## 7. Design Decisions
 
@@ -506,11 +509,13 @@ The `render` subcommand (single-agent rendering) serves tests declaring `stub_ag
 
 ### 9.1 What the Bound Governs
 
-`MaxConcurrentRuns` is a single bound over the full (test × repetition) matrix produced by a suite run. It limits how many test attempts — each being a unique (test, repetition) pair — execute simultaneously across the entire suite. There is no separate bound per test and no separate bound per repetition level; one number controls both.
+Tests run one at a time in declared plan order. For each test, one warm-up run goes alone, and the test's remaining repetitions then run in parallel. `MaxConcurrentRuns` limits how many of them run at the same time. The next test starts only when the current one has no repetitions left to do.
 
-The scheduling unit is one repetition of one test. Each unit occupies exactly one slot for its entire lifecycle: sandbox setup, supervised execution, evidence snapshot, and teardown. A slot is not released until teardown completes.
+The warm-up run exists for cost: it fills the provider's prompt cache, which the parallel runs then read. Parallel runs therefore start only after a warm-up run that was not a failed launch (§11.3). A new warm-up run is needed whenever runs start again after an interruption: when a saved suite is continued, after a manual pause and at the end of a block. This applies in the middle of a test too.
 
-Within a slot, the two raw attempts of one repetition (the initial attempt and, if `NeedsRetry` fires, its retry) execute strictly in order — they are serialised inside their slot regardless of the suite-level bound. Concurrency only applies across slots, never within one.
+The scheduling unit is one repetition of one test. Each unit occupies one slot for its entire lifecycle: sandbox setup, supervised execution, evidence snapshot, and teardown. A slot is not released until teardown completes.
+
+A state-integrity fault is retried once inside the same slot, strictly after the first attempt. A failed launch is not retried in its slot: the repetition goes back to the repetitions to be done (§11.3).
 
 ### 9.2 What a Bound of 1 Guarantees
 
@@ -526,7 +531,7 @@ This is the right choice for inspecting a single run's diagnostic output interac
 
 ### 9.3 How Ordering and Identity Are Preserved Under Concurrency
 
-**Report ordering.** `suite.Run` schedules attempts in declared plan order and collects results into the same fixed-length slice. Concurrent completion of results does not affect the order in which they appear in the report — each result is written to its pre-allocated position in the plan-ordered slice regardless of when it finished. The report always reflects the declared suite order.
+**Report ordering.** The report is built from the finished repetitions: tests in declared plan order, each test's runs by repetition number. The order in which concurrent runs finish does not affect it.
 
 **Run identity.** Each attempt receives a UUID-based run ID generated at slot-acquisition time, before the slot's lifecycle begins. The run ID is passed through the sandbox name, the subject environment (`MOSAIC_RUN_ID`), the interception pipeline's run-state file, and the evidence snapshot. Every component of one attempt uses the same ID and no other attempt's ID — identity is established before any I/O begins and never shared.
 
@@ -577,6 +582,63 @@ When retention is set to `OnFailure` or `Always`, teardown deliberately skips sa
 The deploy log is written outside the sandbox (in the log store) and is not subject to sandbox retention policy — it persists regardless of the retention setting until the user clears the log store.
 
 **Practical consequence:** Do not set `Always` retention for large-repetition suite runs without first estimating the total disk footprint. For a typical suite with a moderate harness configuration tree (a few MB per sandbox), a 50-repetition suite with `Always` retention can easily retain several hundred MB of sandboxes. `OnFailure` is the practical default for diagnostic workflows: it retains evidence exactly where it is needed and discards the rest.
+
+---
+
+## 11. Saved Suites
+
+Usage limits of a harness or model subscription can be smaller than one suite, and they reset in windows of hours or days. A suite execution is therefore kept on disk and can be done in as many sittings as needed. The remaining quota is not known, and nothing here depends on knowing it.
+
+### 11.1 Terms
+
+- **Run:** one execution of one test.
+- **Repetition:** one planned result of one test. It normally takes one run, and one more for each failed launch.
+- **Saved suite:** the on-disk state of one suite execution, from which it is continued and reported.
+- **Failed launch:** a run that gives no evidence about the subject because the harness did not start or ended with an error, whatever the cause.
+- **Block:** a period in which every run fails to launch, for example because a usage limit is used up.
+
+### 11.2 Saving and Continuing
+
+Each finished repetition is written to the saved suite as soon as it finishes. A crash or a closed tool loses only the runs in progress. The report is built from the saved suite, so one suite execution gives one report however many sittings it took. When several suites are queued, each has its own saved suite, including those that have not started.
+
+Continuing runs only the repetitions that are not done, with the saved suite's own settings. Results from different subjects are never mixed:
+
+| Difference from the saved suite | Effect |
+|---|---|
+| Orchestrator content, model or harness | Continuing is refused, with the reason |
+| A test was added or removed, a repetition count changed, or the suite no longer passes pre-flight | Continuing is refused, with the reason |
+| A test: its version, or the content of its definition, stubs, fixtures or test workflow | Only that test starts over. The user sees the affected tests and repetitions and confirms before any result is dropped |
+| Harness version | None. The report lists every version used |
+
+Test content is compared as well as the version, because a test can be edited without raising its version.
+
+The subject is also checked while a session runs: when runs start again after a pause, and before each try of a block. If its content changed, the session ends with the suite unfinished.
+
+When the user stops a session, the runs in progress can be left to finish, so that what they have already cost is not lost.
+
+### 11.3 Failed Launches
+
+A failed launch is not a test result. It is in no report and does not affect the pass rate; its repetition stays to be done. Such repetitions are done before the suite moves on to the next test, while that test's prompt cache is still warm.
+
+A failed launch is recognised by how the harness ended, before the observed-model check (§6.7) is applied. A run that timed out while the harness's structured output shows it was in provider retries is also a failed launch. Any other timeout is a `TIMEOUT` result.
+
+The tool does not try to tell a usage limit from other causes. Harness messages and error fields differ between harnesses and versions, and the reaction would be the same.
+
+The raw output, error output and exit code of failed launches and timed-out runs are kept for diagnosis.
+
+### 11.4 Blocks
+
+Several failed launches in a row (default 5) are a block, whichever tests they belong to. The tool stops starting runs and lets those in progress finish. It then tries one run at a time after 1, 5 and 15 minutes, and after that every 30 minutes. The short first waits are for brief outages, the long ones for usage limits.
+
+The tried run is the next repetition to be done, so it warms the cache of the test that continues. When it is not a failed launch, it counts as a normal repetition and as the warm-up run, and the suite continues. After 15 failed tries, a little over 6 hours and so longer than a 5-hour limit window, the session stops and the saved suite can be continued by hand.
+
+The number of failed launches that starts a block, the longest wait and the number of tries are run settings. During a block the frontend shows the harness's error message, the time of the next try and the tries left, and the user can try at once or stop.
+
+### 11.5 Left Out on Purpose
+
+- **Budget caps.** The size of the limit is unknown, and runs differ too much in cost for a run count to stand in for it.
+- **Scheduled starts.** Retrying during a block reacts to the real reset; a fixed time would be a guess.
+- **Spreading repetitions over all tests in turn.** It would give an earlier overview at the price of a new cache warm-up for every switch between tests.
 
 ---
 

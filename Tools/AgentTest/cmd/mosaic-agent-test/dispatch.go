@@ -39,6 +39,7 @@ import (
 	"mosaic-agent-test/internal/runner"
 	"mosaic-agent-test/internal/sideeffects"
 	"mosaic-agent-test/internal/suite"
+	"mosaic-agent-test/internal/suitesession"
 	"mosaic-agent-test/internal/tui"
 	"mosaic-agent-test/internal/workspace"
 )
@@ -385,6 +386,8 @@ type WiringConfig struct {
 	// agents and workflows from. Empty means "do not override". Resolved
 	// through the same three-tier chain as MosaicRoot.
 	CatalogFolder string
+	// SavedSuitesFolder is the absolute folder the saved suites are kept in.
+	SavedSuitesFolder string
 	// DeployInvoke is a test seam for the deployment port's CommandRunner.
 	// When non-nil, buildDeps threads it into agentdeploy.Options.Invoke so
 	// tests can capture the argument list the deployer would pass to the
@@ -488,6 +491,20 @@ type Deps struct {
 	// diagnostic destination to DestRunSandbox. The runner reads this to
 	// decide whether to stamp SpawnPlan.DiagnosticLog before launch.
 	SandboxDiagnostics bool
+
+	// Sessions is the one saved-suite service both frontends are given.
+	Sessions *suitesession.Service
+
+	// Terminal tells whether the standard streams are terminals; the CLI has a
+	// user to ask when standard input is one. buildDeps sets it to
+	// realTerminalCheck. Nil means no terminal.
+	Terminal TerminalCheck
+
+	// Signals receives the interrupt key and termination requests; cliOptions
+	// hands one interrupt request per signal to the CLI. buildDeps makes a
+	// silent channel; runCLIMode replaces it with a registered one for the
+	// commands that act on the signals. Nil means none.
+	Signals <-chan os.Signal
 }
 
 // diagnosticSinkNopCloser is a trivial io.Closer for use when no file is opened
@@ -632,7 +649,7 @@ func buildDeps(cfg WiringConfig) (Deps, error) {
 	// exists so that remains an explicit decision rather than an omission.
 	diagDest := ResolveDiagnosticDestination(cfg.OutputMode)
 
-	return Deps{
+	wired := Deps{
 		HarnessFactory: factory,
 		Fixtures:       resolver,
 		FixtureFactory: fixtureFactory,
@@ -675,7 +692,12 @@ func buildDeps(cfg WiringConfig) (Deps, error) {
 		// pattern. The constant lives in main.go (same package), so buildDeps
 		// can reference it directly without adding a field to WiringConfig.
 		ToolVersion: ToolVersion,
-	}, nil
+	}
+	wired.Terminal = realTerminalCheck
+	// Nothing is delivered until runCLIMode registers for the signals.
+	wired.Signals = make(chan os.Signal)
+	wired.Sessions = newSessionService(wired, provenance, savedSuitesFolderOf(cfg))
+	return wired, nil
 }
 
 // costToolProblem reports whether path names a cost-analysis tool this
@@ -752,6 +774,10 @@ type composedSuiteRunner struct {
 	// into suite.Options.MaxConcurrentRuns when the suite is constructed.
 	maxConcurrentRuns int
 
+	// block are the block settings of this run; a zero field selects its
+	// default.
+	block domain.BlockSettings
+
 	// pause, when non-nil, is the PauseControl threaded from the TUI through
 	// the composition root into suite.Options.Pause. nil means no pausing
 	// (CLI path and any caller that does not supply a control).
@@ -790,6 +816,7 @@ func (r composedSuiteRunner) Run(ctx context.Context, p preflight.Plan, sink dom
 		Clock:             r.deps.Clock,
 		Retention:         r.retention,
 		MaxConcurrentRuns: r.maxConcurrentRuns,
+		Block:             r.block,
 		Pause:             r.pause,
 		ToolVersion:       r.toolVersion,
 	})
@@ -884,7 +911,7 @@ func newSuiteRunner(d Deps, rc cli.RunConfig) (cli.SuiteRunner, error) {
 		return nil, fmt.Errorf("newSuiteRunner: harness %q: %w", rc.HarnessID, err)
 	}
 	ws := workspace.NewManager(rc.WorkspaceRoot, d.Clock)
-	return composedSuiteRunner{deps: d, bundle: bundle, ws: ws, retention: rc.Retention, maxConcurrentRuns: rc.MaxConcurrentRuns, toolVersion: d.ToolVersion}, nil
+	return composedSuiteRunner{deps: d, bundle: bundle, ws: ws, retention: rc.Retention, maxConcurrentRuns: rc.MaxConcurrentRuns, block: rc.Block, toolVersion: d.ToolVersion}, nil
 }
 
 // RunnerDeps is the per-attempt collaborator set a Deps yields once the
@@ -969,7 +996,21 @@ func sanitizeSuiteName(name string) string {
 }
 
 func cliOptions(d Deps, stdout, stderr io.Writer) cli.Options {
+	// Assigned only when set: a nil *Service must not become a non-nil interface.
+	var sessions suitesession.Sessions
+	if d.Sessions != nil {
+		sessions = d.Sessions
+	}
+	interactive := false
+	if d.Terminal != nil {
+		interactive, _ = d.Terminal()
+	}
 	return cli.Options{
+		Input:       os.Stdin,
+		Interactive: interactive,
+		Interrupts:  forwardInterrupts(d.Signals),
+
+		Sessions:  sessions,
 		Preflight: d.Preflight,
 		Suite: func(rc cli.RunConfig) (cli.SuiteRunner, error) {
 			return newSuiteRunner(d, rc)
@@ -1053,7 +1094,17 @@ func tuiOptions(d Deps, suites []string) (tui.Options, error) {
 		return tui.Options{}, fmt.Errorf("tuiOptions: default harness %q: %w", d.HarnessID, err)
 	}
 
+	// Assigned only when set, as in cliOptions.
+	var sessions suitesession.Sessions
+	if d.Sessions != nil {
+		sessions = d.Sessions
+	}
+
 	return tui.Options{
+		Sessions:      sessions,
+		WorkspaceRoot: d.WorkspaceRoot,
+		FixtureRoot:   d.FixtureRoot,
+
 		Preflight: d.Preflight,
 		Suite:     tuiSuiteRunner{deps: d, bundle: defaultBundle, ws: ws, toolVersion: d.ToolVersion},
 		NewSuiteRunner: func(maxConcurrentRuns int, harnessID string, pause *suite.PauseControl) (tui.SuiteRunner, tui.PreflightFunc, error) {

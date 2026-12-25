@@ -85,6 +85,8 @@ If version is unknown, the `store` command should warn and either refuse or file
 
 `mosaic-agent-test` executes a suite and dumps the report JSON to the working directory (currently `dist/`). This is a raw output — debug runs, aborted runs, and experimental runs all land here. Nothing is stored in `OrchestrationTestResults/` automatically.
 
+The report is built from the saved suite (`Design.md` §11) and written when all planned repetitions are done. One suite execution gives one report, however many sittings it took. The user can also create a report from an unfinished saved suite at any time. That report is **partial**: it is marked as such and shows done and planned repetitions, for the suite and per test.
+
 Default behaviour: storage off. The user is iterating, debugging tests, fixing the tool. Most runs are throwaway.
 
 ### 3.2 Store Phase (Explicit Promotion)
@@ -92,8 +94,8 @@ Default behaviour: storage off. The user is iterating, debugging tests, fixing t
 The user decides a report represents real, finalized results and explicitly stores it:
 
 ```
-mosaic-agent-test store <report.json>... [--results-dir OrchestrationTestResults/]
-mosaic-agent-test store --dir <folder>  [--results-dir OrchestrationTestResults/]
+mosaic-agent-test store <report.json>...
+mosaic-agent-test store --dir <folder>
 ```
 
 The command accepts one or more report files, or `--dir` to store all `.json` report files in a directory (e.g. `--dir dist/`). When given `--dir`, it scans for files matching the report schema (checks `schema_version` field), skipping non-report JSON files silently.
@@ -108,9 +110,15 @@ The `store` command, per report:
 6. Creates the version directory if it does not exist.
 7. Copies (not moves) the report to the target path.
 
+The results tree is always `OrchestrationTestResults/` under the MOSAIC root. Version, harness and model each come from the first run that has a known value; the model comes from a run with a verified model.
+
+**Replacing earlier reports of a saved suite.** A report names the saved suite it was created from. When reports of the same saved suite are stored, only the newest (by `finished_at`) stays in the tree: it replaces the earlier one, and an older incoming report is skipped as outdated. An identical report is a duplicate. Reports without such an identification are never replaced.
+
 When processing multiple files, the command reports a summary: `Stored 12 reports (3 skipped: 2 non-report, 1 unknown version)`.
 
-**Observed-model refusal.** A report is refused (not filed) when any run of any test lacks an observed subject model or has one that differs from the run's selected `subject_model`. There is no override. Refused reports are listed per report with the reason on the CLI and the TUI, and counted as `N refused` in the summary line. The refusal applies only when persisting; reading and summarising already-stored reports is unchanged and stored files are never modified.
+**Observed-model refusal.** A report is refused (not filed) when any run has an observed subject model that differs from its selected `subject_model`, when a run that did run lacks an observed model, or when no run has a verified model. A run that did not start or hit a tool error (`Design.md` §4.7) needs no observed model: it is excluded from the pass rate and claims nothing about the model. There is no override. Refused reports are listed per report with the reason on the CLI and the TUI, and counted as `N refused` in the summary line. The refusal applies only when persisting; reading and summarising already-stored reports is unchanged and stored files are never modified.
+
+**Partial-report refusal.** A partial report is refused, with the reason. Summaries compare pass rates between models and versions, which is only fair between complete suites. Reports stored earlier are unaffected.
 
 **Filing by observed model.** For newly stored reports the `{model-short}` in the file name and the model grouping and headings in generated summaries use the observed subject model. Reports stored before the observed-model field existed have no such field and are read and summarised by their selected `subject_model`. Cost is not shown in summaries.
 
@@ -121,12 +129,14 @@ The original reports are untouched. The user can re-store, delete, or ignore the
 Summary generation is a separate, read-only operation over the stored results:
 
 ```
-mosaic-agent-test summary [--results-dir OrchestrationTestResults/] [--version v1.6.2]
+mosaic-agent-test summary [--for-version v1.6.2]
 ```
+
+Versions are ordered newest first by their numbers (8.10.0 before 8.9.0). Names that are not plain dot-separated numbers follow them.
 
 The `summary` command:
 
-1. Scans the results tree (all versions, or a specific version if `--version` is given).
+1. Scans the results tree (all versions, or a specific version if `--for-version` is given).
 2. Reads all report JSONs, grouping by version, then by harness and model (from JSON content).
 3. Generates `summary.md` files at each level (per-version, and root cross-version).
 4. Overwrites existing summaries — they are always regenerated from the source reports.
@@ -368,6 +378,8 @@ For reference, these fields in the report schema feed the storage and summary sy
 - `counts` — verdict distribution (PASS/FAIL counts)
 - `total_cost` — aggregate cost
 - `catalog_folder` — which agent catalog was used
+- whether the report is partial, with done and planned repetitions (also per test)
+- every harness version used
 
 **Per-test aggregate:**
 - `test_name` — the test definition's `name` field (human-readable display name; this field was named `test_id` and carried a string value in the schema before the versioning and stable-ID change)
@@ -426,11 +438,11 @@ If the user stores the same report twice, the timestamp in the filename prevents
 - **Detect and warn.** The `store` command checks for an existing file with matching suite/harness/model/timestamp and warns.
 - **Content-hash naming.** Use a hash of the report content instead of timestamp. Storing the same report twice produces the same filename, naturally deduplicating.
 
-Current position: detect and warn is sufficient.
+Current position: a report of a saved suite replaces the earlier ones of that suite (§3.2). For other reports, detect and warn is sufficient.
 
 ### 6.4 Partial Reports
 
-A report where some tests have `infrastructure_failure: true` or where the suite was interrupted mid-run may have incomplete data. The `store` command should not reject these — partial results are still valuable — but the summary generator should flag them (e.g. a note in the summary table indicating incomplete data).
+Resolved. A suite is stored only when every planned repetition has a result (§3.2). An unfinished suite is continued instead (`Design.md` §11), so an incomplete report never has to be compared or merged with others. A complete report in which some tests have `infrastructure_failure: true` is not partial and is stored under the usual rules.
 
 ### 6.5 Cost Attribution
 
