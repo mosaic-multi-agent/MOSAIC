@@ -82,16 +82,25 @@ func sanitizeComponent(s string) string {
 // manager is the default Manager implementation.
 type manager struct {
 	mu      sync.Mutex
-	rootDir string
+	rootDir string // absolute; unusable when rootErr is set
+	rootErr error
 	clock   domain.Clock
 	created map[domain.RunKey]domain.Sandbox
 }
 
 // NewManager constructs a Manager rooted at rootDir, using clock for
-// staleness evaluation during reaping.
+// staleness evaluation during reaping. A relative rootDir is resolved here,
+// against the current directory, so that sandbox paths keep their meaning
+// if the process's directory later changes. A resolution failure is reported
+// by the methods that need the root.
 func NewManager(rootDir string, clock domain.Clock) Manager {
+	absRoot, err := filepath.Abs(rootDir)
+	if err != nil {
+		err = fmt.Errorf("workspace: failed to resolve root %s: %w", rootDir, err)
+	}
 	return &manager{
-		rootDir: rootDir,
+		rootDir: absRoot,
+		rootErr: err,
 		clock:   clock,
 		created: make(map[domain.RunKey]domain.Sandbox),
 	}
@@ -109,6 +118,10 @@ func (m *manager) sandboxFor(key domain.RunKey) domain.Sandbox {
 }
 
 func (m *manager) Create(key domain.RunKey) (domain.Sandbox, error) {
+	if m.rootErr != nil {
+		return domain.Sandbox{}, m.rootErr
+	}
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -148,6 +161,10 @@ func dirEmptyOrAbsent(path string) (bool, error) {
 }
 
 func (m *manager) Locate(key domain.RunKey) (domain.Sandbox, error) {
+	if m.rootErr != nil {
+		return domain.Sandbox{}, m.rootErr
+	}
+
 	sb := m.sandboxFor(key)
 	if _, err := os.Stat(sb.SubjectDir); err != nil {
 		return domain.Sandbox{}, ErrSandboxNotFound
@@ -181,6 +198,10 @@ func (m *manager) Teardown(s domain.Sandbox) error {
 // while a hook is being processed. Correcting it is out of scope; until it is
 // corrected, no production path may call Reap.
 func (m *manager) Reap(policy ReapPolicy) ([]ReapedSandbox, error) {
+	if m.rootErr != nil {
+		return nil, m.rootErr
+	}
+
 	olderThan := policy.OlderThan
 	if olderThan == 0 {
 		olderThan = defaultStalenessThreshold

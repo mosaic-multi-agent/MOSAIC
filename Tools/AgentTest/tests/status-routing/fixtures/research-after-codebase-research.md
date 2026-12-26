@@ -21,7 +21,7 @@ current_state:
 
 | Seq | Agent | Phase | Iteration | WorkflowRow | Status | Timestamp | Summary | Inputs | Checkpoint |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | codebase-research#1 | RESEARCH | - | 1 | SUCCESS | 2026-01-15T10:05:00Z | Identified CLI entry point, flag parsing with pflag, existing diagnostic pattern. | - | - |
+| 1 | codebase-research#1 | RESEARCH | - | 1 | SUCCESS | 2026-01-15T10:05:00Z | Identified CLI entry point, flag parsing with pflag, existing diagnostic pattern. | Requirements.md | - |
 
 </ExecutionLog>
 
@@ -29,6 +29,7 @@ current_state:
 
 | Artifact | Created In | Created By |
 | --- | --- | --- |
+| Requirements.md | INIT | user |
 | Research.md | RESEARCH | codebase-research#1 |
 
 </Artifacts>

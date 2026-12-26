@@ -467,7 +467,7 @@ func setup(ctx context.Context, d Deps, req *Request) (domain.Sandbox, SetupLedg
 		Subject:         subjectWithRunIDPrelude(req.Test.Definition.Subject, req.Key.RunID),
 		LoggerBundleDir: d.LoggerBundleDir,
 		InterceptorPath: d.SelfPath,
-		InterceptorArgs: []string{domain.InterceptorSubcommand},
+		InterceptorArgs: []string{domain.InterceptorSubcommand, "--workspace", sb.SubjectDir},
 		InterpreterCmd:  d.InterpreterCmd,
 	}
 	provisioning, err := d.Adapter.Provision(ctx, provReq)

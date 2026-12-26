@@ -16,6 +16,11 @@
 - **`report --format json` carries the same information** per run and across runs, as added keys
 - **Digest format 1.6.0** keeps the codes, and of badly formatted values only their number. Digests from earlier versions open with unknown codes
 
+### AgentTest v2.1.1
+#### Bugfixes
+- **Stub files no longer land in the orchestrator's current directory** after it changed directory, for example with a bash `cd`
+- **An unknown subject folder is now a tool failure.** The run shows as an infrastructure failure, not as a failure of the subject
+
 ### AgentTest v2.1.0
 #### Changes
 - **A suite can be stopped and continued later, also after a crash.** Each finished repetition is saved at once. Use **Saved Suites** in the TUI, or `list`, `continue`, `report` and `delete`

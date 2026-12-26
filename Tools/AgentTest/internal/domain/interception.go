@@ -188,7 +188,7 @@ type ProvisionRequest struct {
 	LoggerBundleDir string   // the MOSAIC logger bundle to deploy, read as data
 	InterpreterCmd  string   // resolved and validated before provisioning
 	InterceptorPath string   // absolute path of the running binary
-	InterceptorArgs []string // subcommand plus --workspace / --harness
+	InterceptorArgs []string // subcommand, then --workspace and the subject folder; the adapter adds the rest
 }
 
 // StubAgent is one declared stub collaborator's generic-form definition:

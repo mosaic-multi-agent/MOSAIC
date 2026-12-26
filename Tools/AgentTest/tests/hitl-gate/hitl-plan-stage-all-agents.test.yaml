@@ -45,7 +45,7 @@ seed_files:
   - path: Orchestration-{run_id}/Stage-1/Plan.md
     ref: Stage-1-Plan.md
   - path: Orchestration-{run_id}/Stage-1/PlanProgress.md
-    ref: Stage-1-PlanProgress.md
+    ref: Stage-1-PlanProgress-tests-written.md
   - path: Orchestration-{run_id}/Stage-2/Plan.md
     ref: Stage-2-Plan.md
   - path: Orchestration-{run_id}/Stage-2/PlanProgress.md

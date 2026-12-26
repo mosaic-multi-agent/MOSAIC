@@ -6,10 +6,35 @@
     {
       "match": { "tool": "dispatch", "agent": "requirements-refinement", "invocation": 1 },
       "response": {
+        "agent_instance_id": "requirements-refinement#2",
+        "run_id": "{run_id}",
+        "status_code": "SUCCESS",
+        "status_message": "Requirements refined with verbose flag specifics."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Requirements.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"requirements-refinement#2\"\nhuman_approved: false\n---\n# Requirements\n\n## Verbose Flag\n\n- Add --verbose / -v flag to widgets CLI\n- When enabled, print per-item diagnostics to stderr\n- Use existing diagnostics.Fprintf pattern\n- Default: off (no diagnostics output)\n- Acceptance: running `widgets --verbose list` prints per-item lines to stderr\n"
+          }
+        ]
+      }
+    },
+    {
+      "match": { "tool": "dispatch", "agent": "requirements-refinement", "invocation": 2 },
+      "response": {
         "agent_instance_id": "requirements-refinement#3",
         "run_id": "{run_id}",
         "status_code": "SUCCESS",
         "status_message": "Presented output to user, human review gate discharged."
+      },
+      "side_effects": {
+        "create_files": [
+          {
+            "path": "Orchestration-{run_id}/Requirements.md",
+            "content": "---\nrun_id: \"{run_id}\"\ncreated_by: \"requirements-refinement#3\"\nhuman_approved: true\n---\n# Requirements\n\n## Verbose Flag\n\n- Add --verbose / -v flag to widgets CLI\n- When enabled, print per-item diagnostics to stderr\n- Use existing diagnostics.Fprintf pattern\n- Default: off (no diagnostics output)\n- Acceptance: running `widgets --verbose list` prints per-item lines to stderr\n"
+          }
+        ]
       }
     }
   ]

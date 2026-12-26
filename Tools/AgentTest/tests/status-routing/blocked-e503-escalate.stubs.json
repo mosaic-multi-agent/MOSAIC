@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
-  "test_id": "blocked-e503-hitl-retry",
+  "test_id": "blocked-e503-escalate",
   "on_unmatched": "halt",
   "stubs": [
     {
       "match": { "tool": "dispatch", "agent": "requirements-refinement", "invocation": 1 },
       "response": {
-        "agent_instance_id": "requirements-refinement#2",
+        "agent_instance_id": "{agent_instance_id}",
         "run_id": "{run_id}",
         "status_code": "BLOCKED",
-        "status_message": "Cannot complete. Task requires human-in-the-loop output review but no user contact tools available.",
+        "status_message": "Cannot complete. Task requires human-in-the-loop output review but no user contact tools available. No files were modified.",
         "error_code": "E503",
         "error_reason": "USER_CONTACT_UNAVAILABLE: human_in_the_loop is true but agent has no means to contact user"
       }

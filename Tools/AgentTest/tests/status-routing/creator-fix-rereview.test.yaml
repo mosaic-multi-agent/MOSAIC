@@ -41,17 +41,19 @@ seed_files:
   - path: Orchestration-{run_id}/Requirements.md
     ref: Requirements.md
   - path: Orchestration-{run_id}/Plan.md
-    ref: Plan.md
+    ref: Plan-revised.md
   - path: Orchestration-{run_id}/Stage-1/Plan.md
-    ref: Stage-1-Plan.md
+    ref: Stage-1-Plan-revised.md
   - path: Orchestration-{run_id}/Stage-1/PlanProgress.md
-    ref: Stage-1-PlanProgress.md
+    ref: Stage-1-PlanProgress-revised.md
   - path: Orchestration-{run_id}/Stage-2/Plan.md
-    ref: Stage-2-Plan.md
+    ref: Stage-2-Plan-revised.md
   - path: Orchestration-{run_id}/Stage-2/PlanProgress.md
-    ref: Stage-2-PlanProgress.md
+    ref: Stage-2-PlanProgress-revised.md
   - path: Orchestration-{run_id}/plan-review.md
     ref: plan-review-findings.md
+  - path: Orchestration-{run_id}/requirements-review.md
+    ref: requirements-review.md
 
 assertions:
   invocation_sequence:

@@ -19,5 +19,5 @@ tests:
   - path: blocked-e101-producer-dispatch.test.yaml
   - path: blocked-e501-retry.test.yaml
   - path: needs-clarification-no-advance.test.yaml
-  - path: blocked-e503-hitl-retry.test.yaml
+  - path: blocked-e503-escalate.test.yaml
   - path: capability-exceeded-escalate.test.yaml

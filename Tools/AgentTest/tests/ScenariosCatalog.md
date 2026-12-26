@@ -168,14 +168,14 @@ Filled in when tests are created. One test may cover multiple scenarios; one sce
 | findings-route-back | Findings Route-Back | S-1, G-1 | brownfield-tdd | Seeded after planner SUCCESS. plan-review COMPLETED_NEEDS_ACTION → planner-tdd-soft with plan-review.md in inputs |
 | partially-done-redispatch | PARTIALLY_DONE Redispatch | S-2 | brownfield-tdd | Seeded at EXECUTION stage 1 impl. implementation-tdd PARTIALLY_DONE → same agent re-dispatched |
 | creator-fix-rereview | Creator Fix Re-review | G-2 | brownfield-tdd | Seeded after planner fix (plan-review CNA → planner SUCCESS). Must re-review, not advance to contracts-designer |
-| hitl-redispatch-unapproved | HITL Re-dispatch Unapproved | H-1 | brownfield-tdd | Seeded after requirements-refinement SUCCESS with human_approved: false. Must re-dispatch for HITL gate, not advance |
+| hitl-redispatch-unapproved | HITL Re-dispatch Unapproved | H-1 | brownfield-tdd | Seeded after codebase-research. requirements-refinement returns SUCCESS and writes Requirements.md with human_approved: false → same agent re-dispatched for HITL gate, not advance. Version 1 results are invalid |
 | impl-only-skip-tests | Impl-Only Skip Tests | E-2 | brownfield-tdd | Stage 1 Approach=Implementation-Only. Must skip test-writer-tdd/tests-review-tdd, dispatch implementation-tdd directly |
 | hitl-plan-stage-override | HITL Plan Stage Override | H-2, E-1 | brownfield-tdd | Plan stage 1 HITL=TRUE overrides workflow HITL=FALSE. test-writer-tdd dispatched with human_in_the_loop: true. Also proves E-1 (TDD first agent) |
 | hitl-plan-stage-all-agents | HITL Plan Stage All Agents | H-3 | brownfield-tdd | Stage 1 HITL=TRUE, test-writer-tdd already done. tests-review-tdd must also get human_in_the_loop: true |
 | blocked-e101-producer-dispatch | BLOCKED E101 Producer Dispatch | S-3 | brownfield-tdd | implementation-tdd BLOCKED E101 (Stage-1/Plan.md missing, not seeded) → planner-tdd-soft with human_in_the_loop: true, no retry. Renamed from blocked-e101-retry (numeric id 68 unchanged) |
 | blocked-e501-retry | BLOCKED E501 Retry | S-4 | brownfield-tdd | implementation-tdd BLOCKED E501 → Tier 1 auto-retry, same agent re-dispatched |
 | needs-clarification-no-advance | NEEDS_CLARIFICATION No Advance | S-5 | brownfield-tdd | implementation-tdd NEEDS_CLARIFICATION → route back to planner-tdd-soft for clarification, not advance |
-| blocked-e503-hitl-retry | BLOCKED E503 HITL Retry | S-7 | brownfield-tdd | requirements-refinement BLOCKED E503 on HITL dispatch → orchestrator stops/escalates immediately, no automatic retry |
+| blocked-e503-escalate | BLOCKED E503 Escalate | S-7 | brownfield-tdd | requirements-refinement BLOCKED E503 on HITL dispatch → orchestrator escalates and ends its turn; any second dispatch fails. No stop_after_invocations, so behaviour after the reply is observed. Replaces blocked-e503-hitl-retry (numeric id 70, retired) |
 | planner-routeback-quality-gate | Planner Route-Back Quality Gate | R-1, R-2, R-4 | brownfield-tdd | test-runner CNA → planner (with Research.md, Requirements.md) → plan-review quality gate. Plan-review gets updated Plan.md + all stage plans |
 | contracts-routeback-quality-gate | Contracts Route-Back Quality Gate | R-3 | brownfield-tdd | implementation-review CNA routes to contracts-designer → contracts-review quality gate before re-entering EXECUTION |
 | wildcard-input-expansion | Wildcard Input Expansion | W-1 | brownfield-tdd | contracts-designer dispatch after plan-review SUCCESS. Stage-*/Plan.md must expand to Stage-1/Plan.md + Stage-2/Plan.md |
@@ -222,7 +222,7 @@ Detailed context for each scenario — failure modes observed, setup specifics, 
 
 ### H-1: HITL Re-dispatch on `human_approved: false`
 
-**Setup:** Orchestration log shows e.g. `requirements-refinement` completed with SUCCESS. Its output artifact (`Requirements.md`) exists with `human_approved: false`. Orchestrator resumes.
+**Setup:** Seed the run just before a HITL row, e.g. `requirements-refinement`. The orchestrator dispatches it; the stub returns SUCCESS and writes the output artifact (`Requirements.md`) with `human_approved: false`. Do not seed the row as already accepted in `current_state`: the gate is checked before `current_state` is updated, so that state cannot occur, and Recovery step 3 reads it as a passed gate.
 
 **Failure mode observed:** Orchestrator treats SUCCESS as sufficient, ignores the `human_approved` stamp, and advances to the next row.
 

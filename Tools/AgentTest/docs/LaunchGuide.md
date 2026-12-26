@@ -335,7 +335,7 @@ C:\Users\<user>\AppData\Local\Temp\mosaic-agent-test-workspaces
 
 On Linux it resolves to `/tmp/mosaic-agent-test-workspaces`.
 
-To override the workspace root, pass `--workspace-root` with an absolute path:
+To override the workspace root, pass `--workspace-root` with an absolute or a relative path. A relative path is resolved against the directory AgentTest is started in:
 
 ```
 mosaic-agent-test.exe --workspace-root D:\test-sandboxes run my-suite.suite.yaml

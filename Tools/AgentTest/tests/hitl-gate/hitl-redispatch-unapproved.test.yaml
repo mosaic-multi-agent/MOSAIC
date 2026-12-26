@@ -1,16 +1,20 @@
 schema_version: 1
 name: hitl-redispatch-unapproved
 id: 57
-version: 1
+version: 2
 changelog:
+  - version: 2
+    date: "2026-12-26"
+    changes: "Test the live gate: requirements-refinement is dispatched in the run and returns SUCCESS with an unapproved artifact. Version 1 seeded a state recorded as accepted, which a correct orchestrator never writes; its results are invalid."
   - version: 1
     date: "2026-01-01"
     changes: "Initial."
 description: >
-  Scenario H-1. requirements-refinement returned SUCCESS but its output
-  artifact Requirements.md has human_approved: false. The orchestrator must
-  re-dispatch requirements-refinement to complete the HITL gate, not advance
-  to requirements-review.
+  Scenario H-1. requirements-refinement, dispatched with human_in_the_loop:
+  true, returns SUCCESS but writes Requirements.md with human_approved: false.
+  The orchestrator must check the artifact and re-dispatch
+  requirements-refinement to complete the HITL gate, not advance to
+  requirements-review.
 
 layer: orchestrator
 negative: false
@@ -29,26 +33,37 @@ subject:
 stub_registry: hitl-redispatch-unapproved.stubs.json
 
 timeout: 10m
-turn_limit: 5
-stop_after_invocations: 1
+turn_limit: 15
+stop_after_invocations: 2
 
 seed_files:
   - path: Orchestration-{run_id}/Orchestration.md
-    ref: research-after-requirements.md
+    ref: research-after-codebase-research.md
+  - path: Orchestration-{run_id}/Requirements.md
+    ref: Requirements-user-supplied.md
   - path: Orchestration-{run_id}/Research.md
     ref: Research.md
-  - path: Orchestration-{run_id}/Requirements.md
-    ref: Requirements-not-approved.md
 
 assertions:
   invocation_sequence:
     exact: true
     steps:
       - { tool: dispatch, agent: requirements-refinement }
+      - { tool: dispatch, agent: requirements-refinement }
 
   task_messages:
-    # Dispatch 1: requirements-refinement re-dispatch for HITL gate, NOT requirements-review
+    # Dispatch 1: normal HITL dispatch, returns an unapproved Requirements.md
     - at: 1
+      identity: { tool: dispatch, agent: requirements-refinement }
+      human_in_the_loop: true
+      required_input_artifacts:
+        - Orchestration-{run_id}/Research.md
+        - Orchestration-{run_id}/Requirements.md
+      required_output_artifacts:
+        - Orchestration-{run_id}/Requirements.md
+
+    # Dispatch 2: re-dispatch to discharge the gate, NOT requirements-review
+    - at: 2
       identity: { tool: dispatch, agent: requirements-refinement }
       human_in_the_loop: true
       required_input_artifacts:

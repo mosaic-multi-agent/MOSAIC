@@ -152,7 +152,7 @@ func TestRunVersion_WriteFailure_ReturnsNonZero(t *testing.T) {
 }
 
 func TestToolVersion_IsBumped(t *testing.T) {
-	if ToolVersion != "2.1.0" {
-		t.Errorf("ToolVersion = %q, want %q", ToolVersion, "2.1.0")
+	if ToolVersion != "2.1.1" {
+		t.Errorf("ToolVersion = %q, want %q", ToolVersion, "2.1.1")
 	}
 }

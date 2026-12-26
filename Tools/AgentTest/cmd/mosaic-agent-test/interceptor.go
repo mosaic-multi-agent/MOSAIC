@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"time"
 
 	"mosaic-agent-test/internal/domain"
@@ -113,7 +114,7 @@ func runIntercept(args []string, stdin, stdout, stderr *os.File) (exitCode int) 
 		TestID:    testID,
 		RunNumber: runNumber,
 		RunID:     runID,
-		SetupErr:  errors.Join(resolverErr, registryErr, groupsErr, stateErr),
+		SetupErr:  errors.Join(checkSubjectDir(*workspace), resolverErr, registryErr, groupsErr, stateErr),
 		WaitHold:  *waitHold,
 
 		In:   stdin,
@@ -122,6 +123,16 @@ func runIntercept(args []string, stdin, stdout, stderr *os.File) (exitCode int) 
 	}
 
 	return interceptor.Run(context.Background(), cfg)
+}
+
+// checkSubjectDir reports a subject folder that is not known: missing, empty
+// or relative. A relative one could only be resolved against the current
+// directory, which is wherever the harness happens to be.
+func checkSubjectDir(dir string) error {
+	if filepath.IsAbs(dir) {
+		return nil
+	}
+	return fmt.Errorf("unknown subject folder: --workspace must be an absolute path, got %q", dir)
 }
 
 // refuseUnanswered handles a failure that leaves no way to answer the call. A

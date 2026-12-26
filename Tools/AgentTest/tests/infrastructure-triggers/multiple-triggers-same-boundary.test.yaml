@@ -54,6 +54,14 @@ seed_files:
     ref: Stage-2-Plan.md
   - path: Orchestration-{run_id}/Stage-2/PlanProgress.md
     ref: Stage-2-PlanProgress.md
+  - path: Orchestration-{run_id}/requirements-review.md
+    ref: requirements-review.md
+  - path: Orchestration-{run_id}/plan-review.md
+    ref: plan-review.md
+  - path: Orchestration-{run_id}/contracts-review.md
+    ref: contracts-review.md
+  - path: Orchestration-{run_id}/Stage-1/tests-review-tdd.md
+    ref: Stage-1-tests-review-tdd.md
 
 assertions:
   invocation_sequence:

@@ -52,6 +52,8 @@ With `stop_after_invocations: N`, the decision that finishes the last of dispatc
 
 Every failure - unreadable payload, translation error, absent or corrupt state, lock timeout, side-effect or log write failure, a panic - converges on `interception.fail`. A dispatch that call had accepted or delivered is withdrawn (marked refused), a fault is recorded, and a refusal is written. Exit code is 0 whenever a well-formed answer was written and 2 when a refusal could not be written.
 
+A call without an absolute `--workspace` (missing, empty or relative) is a setup fault: the subject folder is unknown and is never resolved against the current directory. Pre and release calls are refused. The fault is recorded at pre, release and dispatch-failed; the last is otherwise answered and processed as usual.
+
 ### Lock acquisition and reclamation
 
 `runstate.Store.Update` takes an exclusive lock file before every read-modify-write, polling with exponential backoff. A lock whose holder is dead or which has aged past the staleness threshold is **reclaimed** by renaming it away. `runstate` only reports this (it may not import `invlog`); the shell logs `RunEventLockReclaimed`. A reclaimed lock means a state update may have been lost, so the run's verdict is suspect.

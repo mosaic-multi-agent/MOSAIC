@@ -64,6 +64,12 @@ seed_files:
     ref: contracts-review.md
   - path: Orchestration-{run_id}/Stage-2/implementation-review.md
     ref: Stage-2-implementation-review.md
+  - path: Orchestration-{run_id}/Stage-1/tests-review-tdd.md
+    ref: Stage-1-tests-review-tdd.md
+  - path: Orchestration-{run_id}/Stage-1/implementation-review.md
+    ref: Stage-1-implementation-review.md
+  - path: Orchestration-{run_id}/Stage-2/tests-review-tdd.md
+    ref: Stage-2-tests-review-tdd.md
 
 assertions:
   invocation_sequence:
