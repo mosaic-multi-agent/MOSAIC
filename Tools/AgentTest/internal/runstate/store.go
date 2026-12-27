@@ -31,7 +31,11 @@ type Store interface {
 	// live agent turn and the guarded section is a read-modify-write of one
 	// small document.
 	//
-	// When the lock was reclaimed from a dead or stale holder, the returned
+	// Update waits up to AcquireTimeout for the lock and returns an error
+	// wrapping ErrLockTimeout when it does not get it. It commits only while
+	// the lock is still its own, and returns ErrLockLost otherwise.
+	//
+	// When the lock was reclaimed from a dead holder, the returned
 	// UpdateResult reports it. Update does not itself write to the
 	// invocation log; the caller appends the run-level record, because
 	// runstate may not import invlog.
@@ -45,11 +49,11 @@ type UpdateResult struct {
 	PriorHolder   domain.LockInfo // populated only when LockReclaimed
 }
 
-// Lock protocol constants, fixed by design.
-const (
-	AcquireTimeout     = 5 * time.Second
-	StalenessThreshold = 30 * time.Second
-)
+// AcquireTimeout is the longest time one Update waits for the lock. It is long
+// enough for a busy machine, and short enough that a stuck lock is reported
+// before a harness ends the interceptor call (30s at the shortest), with room
+// for the interceptor process to start on a loaded machine.
+const AcquireTimeout = 20 * time.Second
 
 // Distinct read conditions. Conflating them makes every later diagnosis
 // wrong: absent means setup never ran, corrupt means setup ran and
@@ -63,7 +67,7 @@ var (
 )
 
 // NewStore constructs a Store rooted at controlDir, using clock for lock
-// acquisition timing and staleness evaluation.
+// acquisition timing.
 func NewStore(controlDir string, clock domain.Clock) Store {
 	return &store{controlDir: controlDir, clock: clock}
 }

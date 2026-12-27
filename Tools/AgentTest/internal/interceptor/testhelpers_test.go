@@ -52,7 +52,7 @@ func (c *fakeClock) Advance(d time.Duration) {
 }
 
 // startTicking fast-forwards the clock in the background so a real-time
-// bounded test can exercise the 5s acquisition timeout without actually
+// bounded test can exercise the lock acquisition timeout without actually
 // waiting that long. Call the returned func to stop it.
 func (c *fakeClock) startTicking(step time.Duration) func() {
 	stop := make(chan struct{})

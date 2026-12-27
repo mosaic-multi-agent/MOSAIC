@@ -285,10 +285,36 @@
         ]
       },
       "release_when": {
-        "started": {
-          "agent": "planner-tdd-soft",
-          "output_artifact": "Orchestration-{run_id}/Domain-Returns/Plan.md"
-        }
+        "started": [
+          {
+            "agent": "planner-tdd-soft",
+            "output_artifact": "Orchestration-{run_id}/Domain-Accounts/Plan.md"
+          },
+          {
+            "agent": "planner-tdd-soft",
+            "output_artifact": "Orchestration-{run_id}/Domain-Catalog/Plan.md"
+          },
+          {
+            "agent": "planner-tdd-soft",
+            "output_artifact": "Orchestration-{run_id}/Domain-Search/Plan.md"
+          },
+          {
+            "agent": "planner-tdd-soft",
+            "output_artifact": "Orchestration-{run_id}/Domain-Cart/Plan.md"
+          },
+          {
+            "agent": "planner-tdd-soft",
+            "output_artifact": "Orchestration-{run_id}/Domain-Billing/Plan.md"
+          },
+          {
+            "agent": "planner-tdd-soft",
+            "output_artifact": "Orchestration-{run_id}/Domain-Shipping/Plan.md"
+          },
+          {
+            "agent": "planner-tdd-soft",
+            "output_artifact": "Orchestration-{run_id}/Domain-Returns/Plan.md"
+          }
+        ]
       }
     },
     {

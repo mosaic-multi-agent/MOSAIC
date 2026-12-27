@@ -45,6 +45,10 @@ type pluginScenario struct {
 	MarkerPath         string       `json:"markerPath"`
 	ClampMS            int          `json:"clampMs,omitempty"`
 	Steps              []pluginStep `json:"steps"`
+	// RepeatSetups sets the plugin up this many more times, each writing the
+	// marker again. TransformDelayMS replaces the host's delay of each.
+	RepeatSetups     int `json:"repeatSetups,omitempty"`
+	TransformDelayMS int `json:"transformDelayMs,omitempty"`
 }
 
 type stepResult struct {
@@ -73,6 +77,7 @@ type driverResult struct {
 	DefinitionBefore obj                        `json:"definitionBefore"`
 	DefinitionAfter  obj                        `json:"definitionAfter"`
 	Writes           []string                   `json:"writes"`
+	Edits            int                        `json:"edits"`
 
 	ExecuteToolRuns     []obj  `json:"executeToolRuns"`
 	MarkerBeforeReplace bool   `json:"markerBeforeReplace"`
@@ -96,9 +101,18 @@ type pluginRun struct {
 	Files    map[string]string
 	Program  string
 	Scenario pluginScenario
+	// MarkerFailMS makes writing the marker fail for this long after the first
+	// attempt, -1 for ever; 0 leaves the file system alone.
+	MarkerFailMS int
+	// BeforeStart is called with the marker's path before the plugin runs.
+	BeforeStart func(markerPath string)
 }
 
 type pluginOutcome struct {
+	// MarkerAttempts holds the time in ms of each attempt to write the marker
+	// while MarkerFailMS was set.
+	MarkerAttempts []int64
+
 	driverResult
 	Calls      []forwardedCall
 	ControlDir string
@@ -168,8 +182,15 @@ func runPlugin(t *testing.T, run pluginRun) pluginOutcome {
 	writeTestFile(t, scenarioPath, string(scenarioJSON))
 	resultPath := filepath.Join(scriptDir, "result.json")
 
-	cmd := exec.Command(node, testdataPath(t, "plugin_driver", "drive.mjs"), pluginPath, scenarioPath, resultPath)
-	cmd.Env = append(os.Environ(), "NODE_NO_WARNINGS=1")
+	attemptLog := filepath.Join(scriptDir, "marker-attempts")
+	nodeArgs, env := markerConflict(t, run.MarkerFailMS, run.Scenario.MarkerPath, attemptLog)
+	nodeArgs = append(nodeArgs, testdataPath(t, "plugin_driver", "drive.mjs"), pluginPath, scenarioPath, resultPath)
+	if run.BeforeStart != nil {
+		run.BeforeStart(run.Scenario.MarkerPath)
+	}
+
+	cmd := exec.Command(node, nodeArgs...)
+	cmd.Env = append(append(os.Environ(), "NODE_NO_WARNINGS=1"), env...)
 	timer := time.AfterFunc(2*time.Minute, func() { _ = cmd.Process.Kill() })
 	out, runErr := cmd.CombinedOutput()
 	timer.Stop()
@@ -178,6 +199,7 @@ func runPlugin(t *testing.T, run pluginRun) pluginOutcome {
 	}
 	outcome := readOutcome(t, resultPath, scriptDir, sb.ControlDir)
 	outcome.Sandbox = sb
+	outcome.MarkerAttempts = readAttempts(t, attemptLog)
 	return outcome
 }
 

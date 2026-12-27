@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -76,7 +77,7 @@ func TestUpdate_ContendedAcquisitionSucceedsBeforeTheAcquisitionTimeout(t *testi
 
 	// Give the holder a real-time head start so it wins initial acquisition.
 	time.Sleep(20 * time.Millisecond)
-	close(release) // release well within the 5s acquisition timeout
+	close(release) // release well within the acquisition timeout
 
 	// Act
 	result, err := waiter.Update(func(s domain.RunState) (domain.RunState, error) {
@@ -107,8 +108,8 @@ func TestUpdate_FailsCleanlyOnceAcquisitionExceedsTheTimeout(t *testing.T) {
 	release := make(chan struct{})
 	holderDone := make(chan struct{})
 	defer func() {
-		close(release)  // unblock the holder goroutine
-		<-holderDone    // and wait for its Update call to finish releasing the lock
+		close(release) // unblock the holder goroutine
+		<-holderDone   // and wait for its Update call to finish releasing the lock
 		// before returning, so t.TempDir()'s cleanup never races the holder's
 		// still-in-flight file operations.
 	}()
@@ -123,7 +124,7 @@ func TestUpdate_FailsCleanlyOnceAcquisitionExceedsTheTimeout(t *testing.T) {
 	}()
 	<-holderStarted
 
-	stopTicking := clock.startTicking(500 * time.Millisecond) // fast-forward past the 5s timeout
+	stopTicking := clock.startTicking(500 * time.Millisecond) // fast-forward past the timeout
 	defer stopTicking()
 
 	// Act
@@ -163,35 +164,6 @@ func TestUpdate_ReclaimsALockHeldByAVerifiablyDeadHolder(t *testing.T) {
 	}
 	if result.PriorHolder.PID != deadHolder.PID {
 		t.Fatalf("expected PriorHolder to name the dead holder, got %+v", result.PriorHolder)
-	}
-}
-
-func TestUpdate_ReclaimsALockOlderThanTheStalenessThreshold(t *testing.T) {
-	// Arrange: a live-looking holder (this process's own PID) whose lock has
-	// simply aged past the staleness threshold must still be reclaimable —
-	// staleness is a standalone reclamation condition, not merely a proxy
-	// for liveness.
-	dir := t.TempDir()
-	clock := newFakeClock()
-	store := runstate.NewStore(dir, clock)
-	if err := store.Initialize(newState()); err != nil {
-		t.Fatalf("Initialize returned unexpected error: %v", err)
-	}
-	staleHolder := domain.LockInfo{PID: os.Getpid(), Host: "here", AcquiredAt: clock.Now(), ControlDir: dir}
-	writeLockFile(t, dir, staleHolder)
-	clock.Advance(31 * time.Second)
-
-	// Act
-	result, err := store.Update(func(s domain.RunState) (domain.RunState, error) {
-		return s, nil
-	})
-
-	// Assert
-	if err != nil {
-		t.Fatalf("Update returned unexpected error reclaiming a stale lock: %v", err)
-	}
-	if !result.LockReclaimed {
-		t.Fatal("expected LockReclaimed to be true once the lock exceeds the staleness threshold")
 	}
 }
 
@@ -262,21 +234,29 @@ func TestUpdate_SimultaneousReclamationAttemptsResultInExactlyOneHolderAtATime(t
 
 	const contenders = 8
 	var wg sync.WaitGroup
+	var takeovers atomic.Int64
 	for i := 0; i < contenders; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			store := runstate.NewStore(dir, clock)
-			_, err := store.Update(func(s domain.RunState) (domain.RunState, error) {
+			result, err := store.Update(func(s domain.RunState) (domain.RunState, error) {
 				s.SequenceCounter++
 				return s, nil
 			})
 			if err != nil {
 				t.Errorf("contender Update returned unexpected error: %v", err)
 			}
+			if result.LockReclaimed {
+				takeovers.Add(1)
+			}
 		}()
 	}
 	wg.Wait()
+
+	if got := takeovers.Load(); got != 1 {
+		t.Errorf("takeovers reported = %d, want exactly 1", got)
+	}
 
 	// Assert: mutual exclusion held throughout the reclamation contest, so
 	// exactly `contenders` increments landed with none lost or duplicated —

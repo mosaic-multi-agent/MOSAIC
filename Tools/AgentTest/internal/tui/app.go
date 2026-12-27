@@ -393,12 +393,9 @@ type Model struct {
 	// saved is the current visit of the saved suites, nil outside of it.
 	saved *savedSuitesView
 
-	// resolvedSuiteDefaults holds the declared defaults from the currently
-	// selected suite file, resolved lazily on construction and on each
-	// cursor change. A zero SuiteDefaults (nil Repetitions) means either
-	// the suite declares no default or the resolver is nil/returned an error;
-	// both cases degrade to the "suite default" label.
-	resolvedSuiteDefaults SuiteDefaults
+	// suiteDefaults is what each confirmed suite runs without an override,
+	// resolved when the suite selection is confirmed.
+	suiteDefaults []screens.SuiteRepetitions
 
 	// retention starts as Options.Retention and is updated by the
 	// suite-select screen's toggle affordance (Stage 7).
@@ -516,22 +513,6 @@ type Model struct {
 
 // Compile-time assertion that Model satisfies tea.Model.
 var _ tea.Model = Model{}
-
-// resolveForSuite calls opts.ResolveSuiteDefaults for the suite at the given
-// cursor position and returns the result. When the resolver is nil, the cursor
-// is out of range, or the resolver returns an error, it returns a zero
-// SuiteDefaults (nil Repetitions), which SettingsEntries() treats as
-// ProvenanceUnknown and renders as the generic "suite default" label.
-func resolveForSuite(o Options, cursor int) SuiteDefaults {
-	if o.ResolveSuiteDefaults == nil || cursor >= len(o.Suites) {
-		return SuiteDefaults{}
-	}
-	d, err := o.ResolveSuiteDefaults(o.Suites[cursor])
-	if err != nil {
-		return SuiteDefaults{}
-	}
-	return d
-}
 
 // NewModel constructs the initial Model on the mode-select screen. The user
 // chooses between "Run Tests" (entering the existing harness/suite-select flow)
@@ -886,7 +867,7 @@ func (m Model) updateSuiteSelect(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	m.suiteMultiSelect.Update(msg)
 	// Keep suiteCursor in sync with the widget cursor so SettingsEntries()
-	// and resolveForSuite() see the current cursor position while navigating.
+	// sees the current cursor position while navigating.
 	m.suiteCursor = m.suiteMultiSelect.CursorIndex()
 
 	if m.suiteMultiSelect.Done() {
@@ -908,19 +889,17 @@ func (m Model) updateSuiteSelect(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.selectedSuites = selectedIDs
 
-		// Resolve suite-scoped defaults from the first selected suite.
-		// A nil resolver is silently skipped; an error keeps the user on
-		// ScreenSuiteSelect so they can choose a different suite.
-		suitePath := selectedIDs[0]
-		if m.opts.ResolveSuiteDefaults != nil {
-			defaults, err := m.opts.ResolveSuiteDefaults(suitePath)
-			if err != nil {
-				m.statusMsg = "cannot load suite defaults"
-				m.statusError = true
-				return m, nil
-			}
-			m.resolvedSuiteDefaults = defaults
+		// Resolve every selected suite. A nil resolver leaves them all not
+		// known; an error keeps the user on ScreenSuiteSelect so they can
+		// choose differently.
+		defaults, err := m.describeSuites(selectedIDs)
+		if err != nil {
+			m.statusMsg = err.Error()
+			m.statusError = true
+			return m, nil
 		}
+		m.suiteDefaults = defaults
+		suitePath := selectedIDs[0]
 		// Recompute the report path from the first selected suite when the
 		// composition root has supplied a path function and the user has not
 		// manually edited the path. Only done for cursor-fallback (single Enter
@@ -961,18 +940,7 @@ func (m Model) initSettingScreens() Model {
 	}
 	m.retentionScr = screens.NewRetentionScreen(retentionInitial, width, styles)
 
-	// RepetitionsScreen: when the user has set an explicit override, start from
-	// that value. When no override is set, display the resolved suite default so
-	// the user sees the effective value before making any changes. Pressing Enter
-	// without typing is detected via WasEdited() in updateRepetitionsScreen and
-	// leaves m.repetitions nil (no override committed).
-	repsInitial := 0
-	if m.repetitions != nil {
-		repsInitial = *m.repetitions
-	} else if m.resolvedSuiteDefaults.Repetitions != nil {
-		repsInitial = *m.resolvedSuiteDefaults.Repetitions
-	}
-	m.repetitionsScr = screens.NewRepetitionsScreen(repsInitial, width, styles)
+	m.repetitionsScr = m.newRepetitionsScreen()
 
 	m.reportPathScr = screens.NewReportPathScreen(m.reportPath, width, styles)
 	m.catalogFolderScr = screens.NewCatalogFolderScreen(m.catalogFolder, width, styles)
@@ -1013,36 +981,10 @@ func (m Model) updateRetentionScreen(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		// restores the screen's policy to its initial value.
 		m.retention = m.retentionScr.Policy()
 		m.retentionScr.Reset()
-		m.screen = ScreenRepetitions
+		m = m.showRepetitionsScreen()
 	} else if m.retentionScr.Back() {
 		m.retentionScr.Reset()
 		m.screen = ScreenSuiteSelect
-	}
-	return m, cmd
-}
-
-func (m Model) updateRepetitionsScreen(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	if m.repetitionsScr == nil {
-		return m, nil
-	}
-	cmd := m.repetitionsScr.Update(msg)
-	if m.repetitionsScr.Done() {
-		// Only commit a new override when the user actually typed something.
-		// Pressing Enter without typing preserves the existing m.repetitions
-		// value (nil when no override is set) so the suite applies its own default.
-		if m.repetitionsScr.WasEdited() {
-			v := m.repetitionsScr.Value()
-			if v > 0 {
-				m.repetitions = &v
-			} else {
-				m.repetitions = nil
-			}
-		}
-		m.repetitionsScr.Reset()
-		m.screen = ScreenReportPath
-	} else if m.repetitionsScr.Back() {
-		m.repetitionsScr.Reset()
-		m.screen = ScreenRetention
 	}
 	return m, cmd
 }
@@ -1058,7 +1000,7 @@ func (m Model) updateReportPathScreen(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.screen = ScreenCatalogFolder
 	} else if m.reportPathScr.Back() {
 		m.reportPathScr.Reset()
-		m.screen = ScreenRepetitions
+		m = m.showRepetitionsScreen()
 	}
 	return m, cmd
 }
@@ -1115,20 +1057,6 @@ func (m Model) updateMaxConcurrentRunsScreen(msg tea.KeyMsg) (tea.Model, tea.Cmd
 func (m Model) SettingsEntries() []SettingsEntry {
 	retDisplay := string(m.retention)
 
-	// Build the repetitions display with a provenance marker so the user can
-	// tell whether the shown value comes from the suite file or is their own
-	// override. Call the resolver live for the current cursor position so the
-	// display updates as the suite cursor moves — even before Enter is pressed.
-	// When the resolver is nil, returns an error, or the suite declares no
-	// default, the generic "suite default" label degrades gracefully.
-	suiteDefaults := resolveForSuite(m.opts, m.suiteCursor)
-	repDisplay := "suite default"
-	if m.repetitions != nil {
-		repDisplay = fmt.Sprintf("%d (override)", *m.repetitions)
-	} else if suiteDefaults.Repetitions != nil {
-		repDisplay = fmt.Sprintf("%d (suite default)", *suiteDefaults.Repetitions)
-	}
-
 	// Build the max-concurrent-runs display. When no override is set, show the
 	// effective default so the user knows what bound will be applied without
 	// having to look it up.
@@ -1147,7 +1075,7 @@ func (m Model) SettingsEntries() []SettingsEntry {
 		{
 			Kind:     SettingRepetitions,
 			Label:    "Repetitions",
-			Display:  repDisplay,
+			Display:  m.repetitionsDisplay(),
 			EditMode: EditNumeric,
 		},
 		{
@@ -1705,7 +1633,7 @@ func (m Model) resizeActiveSettingScreen(width int) {
 		}
 	case ScreenRepetitions:
 		if m.repetitionsScr != nil {
-			m.repetitionsScr.Resize(width)
+			m.repetitionsScr.Resize(width, m.height)
 		}
 	case ScreenReportPath:
 		if m.reportPathScr != nil {

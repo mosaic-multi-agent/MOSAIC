@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// fakeClock is a manually advanced domain.Clock, so acquisition-timeout and
-// staleness-threshold tests never depend on real wall-clock sleeps for
+// fakeClock is a manually advanced domain.Clock, so acquisition-timeout
+// tests never depend on real wall-clock sleeps for
 // their pass/fail decision.
 type fakeClock struct {
 	mu  sync.Mutex
@@ -30,8 +30,8 @@ func (c *fakeClock) Advance(d time.Duration) {
 }
 
 // startTicking fast-forwards the clock in the background so a real-time
-// bounded test can exercise the 5s acquisition timeout and 30s staleness
-// threshold without actually waiting that long. Call the returned func to
+// bounded test can exercise the acquisition timeout without actually waiting
+// that long. Call the returned func to
 // stop it.
 func (c *fakeClock) startTicking(step time.Duration) func() {
 	stop := make(chan struct{})

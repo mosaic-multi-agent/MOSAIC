@@ -12,8 +12,13 @@ package resultsummary
 import (
 	"time"
 
+	"mosaic-agent-test/internal/domain"
 	"mosaic-agent-test/internal/resultstore"
 )
+
+// ChangelogLookup returns the changelog of the test with this numeric ID.
+// found is false when there is no readable definition of it.
+type ChangelogLookup func(testID int) (entries []domain.ChangelogEntry, found bool)
 
 // SummaryRequest configures a single Generate invocation.
 type SummaryRequest struct {
@@ -23,6 +28,10 @@ type SummaryRequest struct {
 	// VersionFilter, when non-empty, restricts scanning to the named
 	// version directory. When empty, all versions are scanned.
 	VersionFilter string
+
+	// Changelogs supplies what changed in a test. Nil: no description is
+	// available for any test.
+	Changelogs ChangelogLookup
 }
 
 // SummaryResult reports what Generate did.
@@ -162,6 +171,46 @@ type VersionSummary struct {
 	// each test. Nil for versions whose stored reports predate the
 	// exclusion-detail wire field.
 	ExclusionDetails []ExclusionDetail
+
+	// ChangedTests lists the tests whose results come from more than one test
+	// version, sorted by first suite, then numeric ID.
+	ChangedTests []ChangedTest
+
+	// ToolVersions has one element per report, sorted by suite, model,
+	// harness, start.
+	ToolVersions []ReportToolVersion
+}
+
+// ChangedTest is one test whose results come from more than one test version.
+type ChangedTest struct {
+	Suites        []string // suites with results of the test, sorted
+	NumericID     int
+	TestName      string // name in the results of the newest version
+	NewestVersion int
+	OldestVersion int // 0: unknown
+	// Changes are the changelog entries after OldestVersion up to
+	// NewestVersion, newest first. Empty: not available.
+	Changes []domain.ChangelogEntry
+	Older   []OlderResult
+}
+
+// OlderResult is the combined result of one model, harness and test version.
+type OlderResult struct {
+	Model       string // short model name
+	Harness     string
+	TestVersion int // 0: unknown
+	Passed      int
+	Counted     int
+	CountsKnown bool // false: the counts cannot be tied to this version
+}
+
+// ReportToolVersion names the AgentTest version that produced one report.
+type ReportToolVersion struct {
+	SuiteID     string
+	Model       string
+	Harness     string
+	StartedAt   time.Time
+	ToolVersion string // empty: unknown
 }
 
 // RegressionFlag identifies one model+harness combination where the

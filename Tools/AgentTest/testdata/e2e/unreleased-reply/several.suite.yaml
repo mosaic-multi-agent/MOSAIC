@@ -1,0 +1,11 @@
+schema_version: 1
+id: several-awaited-e2e
+description: >
+  A reply waits for several dispatches, and one of them is never made.
+defaults:
+  timeout: 30s
+  turn_limit: 20
+  repetitions: 1
+  pass_rate: 1.0
+tests:
+  - path: several.test.yaml

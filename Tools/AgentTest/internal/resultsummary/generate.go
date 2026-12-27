@@ -136,6 +136,8 @@ func Generate(fs FileSystem, req SummaryRequest) (SummaryResult, error) {
 			continue
 		}
 		vs := buildVersionSummary(ver, reports)
+		vs.ChangedTests = collectChangedTests(reports, req.Changelogs)
+		vs.ToolVersions = collectToolVersions(reports)
 		allVersionSummaries[ver] = vs
 
 		// Write per-version summary only when the filter matches (or is absent).

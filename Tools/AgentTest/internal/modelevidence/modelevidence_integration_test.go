@@ -49,6 +49,12 @@ func TestIntegration_RealAnalyser_ObservedSubjectModels(t *testing.T) {
 			domain.ObservedModelProviderQualified, nil, domain.NoEvidenceEmptyProvider},
 		{"an empty provider is fine for the bare form", "emptyprovider", "20261024T140000Z-e001",
 			domain.ObservedModelBare, []string{"claude-opus-5-5"}, ""},
+		{"a synthetic entry after the selected model adds no model", "synthetic", "20261024T150000Z-5e01",
+			domain.ObservedModelBare, []string{"claude-sonnet-5-5"}, ""},
+		{"another real model beside a synthetic entry is still observed", "synthetic", "20261024T150100Z-5e02",
+			domain.ObservedModelBare, []string{"claude-opus-5-5", "claude-sonnet-5-5"}, ""},
+		{"only synthetic entries are no model evidence", "synthetic", "20261024T150200Z-5e03",
+			domain.ObservedModelBare, nil, domain.NoEvidenceNoSubjectUsage},
 		{"run missing from the tree", "opencode", "20261024T119999Z-ff99",
 			domain.ObservedModelProviderQualified, nil, domain.NoEvidenceRunNotFound},
 	}

@@ -56,7 +56,7 @@ A call without an absolute `--workspace` (missing, empty or relative) is a setup
 
 ### Lock acquisition and reclamation
 
-`runstate.Store.Update` takes an exclusive lock file before every read-modify-write, polling with exponential backoff. A lock whose holder is dead or which has aged past the staleness threshold is **reclaimed** by renaming it away. `runstate` only reports this (it may not import `invlog`); the shell logs `RunEventLockReclaimed`. A reclaimed lock means a state update may have been lost, so the run's verdict is suspect.
+`runstate.Store.Update` takes an exclusive lock file before every read-modify-write, polling with exponential backoff for up to `AcquireTimeout` (long enough for a busy machine, and below the shortest harness call limit, so a stuck lock is reported as such, with its holder). Only a dead holder's lock is **reclaimed**, however old a living one is; takeovers are serialised by an OS file lock (`state.lock.takeover`), read the holder again under it (so a lock another process has just acquired is never taken) and replace the lock file by rename. `Update` commits and releases only while the lock still carries its own nonce, else `ErrLockLost`. `runstate` only reports a reclaim (it may not import `invlog`); the shell logs `RunEventLockReclaimed`. A reclaimed lock means a state update may have been lost, so the run's verdict is suspect.
 
 ### Side-effect lifecycle
 
@@ -77,7 +77,7 @@ A matched stub can declare file effects (path plus content or `$ref`). `sideeffe
 |---------|---------|
 | Correlation token | The harness's own call identifier (`tool_use_id` on Claude Code, the tool call id on OpenCode V2). It links the pre, release and dispatch-failed calls of one dispatch. Nothing is derived from start order or reply text. |
 | Tracked dispatch | Run state's record of one numbered dispatch: state `waiting`, `delivered`, `failed` or `refused`, reply and release condition. |
-| Release condition | `release_when: started` or `finished` on another dispatch. Time passing never releases a held reply. |
+| Release condition | `release_when: started` or `finished` on one dispatch or a list of dispatches; the reply is released when all of them have had the event. Time passing never releases a held reply. |
 | Halt reasons | `early_exit`, `unmatched`, `extraction_failed`, `dispatch_closed`, `infrastructure`, `plugin_inactive`. |
 | Run-level vs. per-invocation records | `RecordStart` / `RecordEnd` describe one dispatch; `RecordRun` describes the run (lock reclaimed, early exit, unmatched, infrastructure fault). |
 | Effect ledger | The record of exactly what `sideeffects.Apply` created. |

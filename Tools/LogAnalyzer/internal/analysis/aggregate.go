@@ -188,8 +188,12 @@ func (a *Aggregator) handleOrchestratorEvent(rs *runState, ref domain.StreamRef,
 		if ev.Turn.Role == domain.TurnUser {
 			return
 		}
+		model, counts := countedUsage(ev.Turn.Model, ev.Turn.Usage)
+		if !counts {
+			return
+		}
 		rs.orchestrator.invocations = append(rs.orchestrator.invocations, domain.InvocationUsage{
-			Model:    ev.Turn.Model,
+			Model:    model,
 			Provider: ev.Turn.Provider,
 			Harness:  ev.Harness,
 			Usage:    ev.Turn.Usage,
@@ -277,11 +281,15 @@ func (a *Aggregator) handleInvocationEnd(rs *runState, ref domain.StreamRef, ev 
 	rs.recordInvocationEnd(id, end, ev.Timestamp)
 
 	as := a.getOrCreateActorState(rs, id)
+	model, counts := countedUsage(end.Model, end.Usage)
+	if !counts {
+		return
+	}
 	// Model / token_usage gaps are judged per instance once all events are read.
-	as.sources.noteEnd(end)
+	as.sources.noteEnd(model, end.HasUsage)
 	// Preserve the actor instance set at creation; only add the invocation record.
 	as.invocations = append(as.invocations, domain.InvocationUsage{
-		Model:    end.Model,
+		Model:    model,
 		Provider: end.Provider,
 		Harness:  ev.Harness,
 		Usage:    end.Usage,

@@ -53,7 +53,7 @@ func assertScreenLinesDoNotExceedWidth(t *testing.T, screenName, view string, ma
 // terminal width.
 func TestWrapping_RepetitionsScreen_NoLineExceedsTerminalWidth(t *testing.T) {
 	const termWidth = 40
-	s := screens.NewRepetitionsScreen(1, termWidth, plainStyles())
+	s := screens.NewRepetitionsScreen(nil, nil, termWidth, 0, plainStyles())
 
 	view := s.View()
 

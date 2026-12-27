@@ -16,7 +16,7 @@
 //   - with the scenario's abortCalls, one chosen $.process.run of a dispatch
 //     rejects, as when the host ends the waiting call.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync, readdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { spawn } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
@@ -30,6 +30,10 @@ const result = {
   turns: {},
   modelCalls: [],
   toolCalls: [],
+  markerAttempts: [],
+  markerWrites: 0,
+  markerWriteFailures: 0,
+  rejectedFaultWrites: [],
   loadError: "",
   stepError: "",
 };
@@ -105,6 +109,40 @@ function runProcess(argv, options = {}) {
   });
 }
 
+const isMarker = (path) => /[\\/]plugin-active\.json$/.test(path);
+
+// failMarkerWrite records each write of the marker and rejects it for the
+// scenario's markerFailMs after the first one, -1 for ever.
+function failMarkerWrite(path) {
+  if (!isMarker(path) || !scenario.markerFailMs) return;
+  const now = Date.now();
+  result.markerAttempts.push(now);
+  if (scenario.markerFailMs < 0 || now - result.markerAttempts[0] < scenario.markerFailMs) {
+    throw new Error("fs.write: EPERM: operation not permitted");
+  }
+}
+
+function writeFile(path, content) {
+  failMarkerWrite(path);
+  if (scenario.failFaultWrites && /[\\/]harness-faults[\\/]/.test(path)) {
+    result.rejectedFaultWrites.push(basename(path));
+    throw new Error("fs.write: permission denied");
+  }
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
+}
+
+// countedWrite is writeFile, counting how the writes of the marker end.
+function countedWrite(path, content) {
+  try {
+    writeFile(path, content);
+  } catch (error) {
+    if (isMarker(path)) result.markerWriteFailures++;
+    throw error;
+  }
+  if (isMarker(path)) result.markerWrites++;
+}
+
 // makeHost returns the $ object of one handler invocation. meter.calls counts
 // the $ calls in flight, during which no own time passes.
 function makeHost(meter) {
@@ -119,14 +157,7 @@ function makeHost(meter) {
   return {
     process: { run: (argv, options) => call(() => runProcess(argv, options)) },
     fs: {
-      write: (path, content) =>
-        call(() => {
-          if (scenario.failFaultWrites && /[\\/]harness-faults[\\/]/.test(path)) {
-            throw new Error("fs.write: permission denied");
-          }
-          mkdirSync(dirname(path), { recursive: true });
-          writeFileSync(path, content);
-        }),
+      write: (path, content) => call(() => countedWrite(path, content)),
       read: (path) => call(() => readFileSync(path, "utf8")),
       exists: (path) => call(() => existsSync(path)),
       stat: (path) => call(() => statSync(path)),

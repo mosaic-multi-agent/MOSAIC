@@ -175,6 +175,13 @@ tasks:
     cmds:
       - go test ./...
 
+  test:load:
+    desc: Run the run-state load test with an overloaded CPU (run it on its own)
+    env:
+      AGENTTEST_CPU_OVERLOAD: "1"
+    cmds:
+      - go test -count=1 -run HeldRepliesOfSeveralRunsUnderLoad ./internal/interceptor
+
   test:short:
     desc: Run tests excluding slow integration tests (faster iteration)
     cmds:

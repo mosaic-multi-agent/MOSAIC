@@ -1,0 +1,20 @@
+{
+  "schema_version": "1",
+  "suite_id": "nested-blocks",
+  "started_at": "2026-12-01T10:00:00Z",
+  "tool_version": "2.0.0",
+  "tests": [
+    {
+      "test_name": "mixed-dependencies",
+      "test_id": 96,
+      "aggregate": { "counted": 2, "passed": 1, "total_cost": { "total_usd": 0.3, "attribution": "direct" }, "excluded": 1,
+        "exclusions": [ { "key": { "run_id": "a", "test_name": "mixed-dependencies", "run_number": 3 }, "reason": "spawn_failed", "termination_reason": "error", "detail": "the subject did not start" } ] },
+      "runs": [
+        { "run": { "run_id": "a", "test_name": "mixed-dependencies", "run_number": 1 }, "subject_model": "anthropic/claude-sonnet-5-5", "harness_id": "claude-code", "verdict": "PASS", "duration_ms": 1000, "test_version": 1 },
+        { "run": { "run_id": "a", "test_name": "mixed-dependencies", "run_number": 2 }, "subject_model": "anthropic/claude-sonnet-5-5", "harness_id": "claude-code", "verdict": "FAIL", "duration_ms": 2000, "test_version": 1 },
+        { "run": { "run_id": "a", "test_name": "mixed-dependencies", "run_number": 3 }, "subject_model": "anthropic/claude-sonnet-5-5", "harness_id": "claude-code", "verdict": "FAIL", "duration_ms": 500, "test_version": 1 }
+      ]
+    }
+  ],
+  "total_cost": { "total_usd": 0.3, "attribution": "direct" }
+}

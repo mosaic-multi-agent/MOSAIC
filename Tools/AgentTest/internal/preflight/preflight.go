@@ -347,6 +347,7 @@ func Validate(in Input) (Plan, authoring.Report) {
 		}
 
 		effective := mergeSettings(mergeSettings(suite.Defaults, entry.Settings), def.Settings)
+		effective.Repetitions = statedRepetitions(entry.Settings.Repetitions, suite.Defaults.Repetitions, def.Settings.Repetitions)
 		effective = applyOverrides(effective, in.Overrides)
 		addRangeDiagnostics(&report, defPath, effective)
 

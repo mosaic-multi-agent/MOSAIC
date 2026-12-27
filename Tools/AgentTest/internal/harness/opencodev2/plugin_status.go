@@ -13,12 +13,19 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 
 	"mosaic-agent-test/internal/domain"
 )
 
 // pluginMarkerName is the marker's file name in the control directory.
 const pluginMarkerName = "plugin-active.json"
+
+// How long a marker in conflict is read again, and how far apart.
+const (
+	markerRereadLimit    = 500 * time.Millisecond
+	markerRereadInterval = 10 * time.Millisecond
+)
 
 var _ domain.PluginStatusReporter = (*Adapter)(nil)
 
@@ -33,14 +40,31 @@ func pluginMarkerPath(sb domain.Sandbox) string {
 	return filepath.Join(sb.ControlDir, pluginMarkerName)
 }
 
+// readMarker reads the marker file. One that cannot be opened, or holds no
+// complete JSON, is in conflict with its writer and is read again for a while.
+func readMarker(ctx context.Context, path string) ([]byte, error) {
+	deadline := time.Now().Add(markerRereadLimit)
+	for {
+		data, err := os.ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) || (err == nil && json.Valid(data)) || !time.Now().Before(deadline) {
+			return data, err
+		}
+		select {
+		case <-ctx.Done():
+			return data, err
+		case <-time.After(markerRereadInterval):
+		}
+	}
+}
+
 // PluginStatus implements domain.PluginStatusReporter. Only a marker of this
 // run is proof: it shows the plugin active when the tool was replaced and
 // inactive when it was not. A marker that is absent, half written or left by
 // another run may still be on its way.
-func (a *Adapter) PluginStatus(_ context.Context, sb domain.Sandbox) (domain.PluginStatus, error) {
+func (a *Adapter) PluginStatus(ctx context.Context, sb domain.Sandbox) (domain.PluginStatus, error) {
 	pending := domain.PluginStatus{State: domain.PluginPending}
 
-	data, err := os.ReadFile(pluginMarkerPath(sb))
+	data, err := readMarker(ctx, pluginMarkerPath(sb))
 	if errors.Is(err, fs.ErrNotExist) {
 		return pending, nil
 	}

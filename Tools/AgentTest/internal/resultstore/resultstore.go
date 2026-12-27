@@ -227,6 +227,8 @@ type RunReportWire struct {
 	TerminationReason     string          `json:"termination_reason"`
 	Conditions            []ConditionWire `json:"conditions"`
 	TestVersion           int             `json:"test_version"` // content version; zero until wire field is populated
+	// Run identifies the run; exclusions name the runs they leave out by it.
+	Run RunKeyWire `json:"run"`
 }
 
 // CostWire is the minimal wire shape for cost data.

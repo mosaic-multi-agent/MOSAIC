@@ -53,7 +53,10 @@ func TestParseStubRegistry_ReleaseWhen(t *testing.T) {
 			if got == nil {
 				t.Fatal("ReleaseWhen = nil, want the condition")
 			}
-			sel := got.Dispatch
+			if len(got.Dispatches) != 1 {
+				t.Fatalf("Dispatches = %+v, want one", got.Dispatches)
+			}
+			sel := got.Dispatches[0]
 			if got.Event != tc.event || sel.Identity.AgentIdentity != "planner" || sel.Identity.ToolName != "Task" ||
 				sel.Artifact.Direction != tc.direction || !slices.Equal(sel.Artifact.Spellings, tc.spellings) ||
 				sel.Match != tc.match {
@@ -70,7 +73,7 @@ func TestParseStubRegistry_ReleaseWhenWithoutTool_DefaultsToDispatch(t *testing.
 		t.Fatalf("unexpected errors: %v", report.Diagnostics)
 	}
 	got := reg.Stubs[0].ReleaseWhen
-	if got == nil || got.Dispatch.Identity.ToolName != "dispatch" {
+	if got == nil || len(got.Dispatches) != 1 || got.Dispatches[0].Identity.ToolName != "dispatch" {
 		t.Errorf("ReleaseWhen = %+v, want tool %q", got, "dispatch")
 	}
 }

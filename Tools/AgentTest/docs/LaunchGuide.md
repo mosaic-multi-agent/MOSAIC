@@ -108,7 +108,7 @@ The TUI starts on a menu: **Run Tests**, **Saved Suites** or **Process Test Repo
 | Screen (in order) | How to change |
 |---|---|
 | Retention policy | Space cycles: never, on failure, always |
-| Repetitions | Type digits. The suite's own value is shown until you type one |
+| Repetitions | Type digits for a count that applies to all selected suites, or leave the input empty (or 0) to keep each suite's defaults, which are listed below the input |
 | Report path | Type the path |
 | Catalog folder | Type the path |
 | Max concurrent runs | Type digits (at least 1) |
@@ -116,7 +116,9 @@ The TUI starts on a menu: **Run Tests**, **Saved Suites** or **Process Test Repo
 | Longest wait between tries | Type a duration such as `30m` or `1h`, default 30m |
 | Tries before stopping | Type digits (at least 1), default 15 |
 
-Enter confirms the shown value when nothing was typed.
+On every screen but Repetitions, Enter confirms the shown value when nothing was typed.
+
+**Repetitions:** The input holds only your own value and shows `not set` without one. Under **Suite defaults** each selected suite is listed with what it runs without your value: one number, a range such as `3-5 (varies by test)`, or `not known` when the suite's files cannot be read. The line about Enter states what Enter does with the current input. With nothing entered, each suite keeps its own defaults. A value applies to all selected suites; to remove it, go back to this screen and erase it. Use Up, Down, PgUp and PgDn to scroll a long suite list. The defaults follow this order: the test's line in the suite file, the suite-wide count, the test's own count, otherwise 1.
 
 **Max concurrent runs:** Controls how many repetitions of one test run at the same time. Tests run one at a time in plan order. For each test one warm-up run goes alone, then its remaining repetitions run in parallel up to this bound. The default is `4`, chosen conservatively: each concurrent run is a full harness process plus a deployed agent tree plus a relocated harness configuration tree on disk, and every dispatch inside it spawns short-lived interceptor processes contending on that run's own lock file. A value of `1` is strictly sequential. Values below `1` are rejected.
 

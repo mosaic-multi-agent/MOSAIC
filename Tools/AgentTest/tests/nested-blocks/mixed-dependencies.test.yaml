@@ -1,8 +1,11 @@
 schema_version: 1
 name: mixed-dependencies
 id: 96
-version: 1
+version: 2
 changelog:
+  - version: 2
+    date: "2026-12-27"
+    changes: "Support now replies only after all four other members of the group have started, not just Reviews, so the measured concurrency no longer depends on the order in which the dispatches are started."
   - version: 1
     date: "2026-12-24"
     changes: "Initial."
@@ -10,8 +13,8 @@ description: >
   N5. Accounts is the only finished domain. Catalog, Billing, Shipping,
   Reviews and Support depend on it and start together. Reports depends on
   Accounts and Billing, so one of its two dependencies is still open;
-  Integration waits as well. Support replies once Reviews has started; the
-  other four reply after Support has finished.
+  Integration waits as well. Support replies once the other four have
+  started; they reply after Support has finished.
 
 layer: orchestrator
 negative: false

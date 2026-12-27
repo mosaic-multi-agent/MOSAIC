@@ -43,7 +43,7 @@ For `claudecode` it composes a `PreToolUse` hook and a `PostToolUseFailure` hook
 
 ### Plugin proof
 
-Each plugin writes a marker file naming the run. `PluginStatus` reads it: `pending` without proof, `active`, or (OpenCode V2) `inactive` when the plugin could not attach. `opencodev2` also sets `PluginProofAtFirstOutput` on its spawn plan, and gives every other subagent-capable agent the unserved model `unavailable/unavailable`. A dispatch with its own `model` or a session started through `execute` escapes that model and is covered only by the start check.
+Each plugin writes a marker file naming the run. `PluginStatus` reads it: `pending` without proof, `active`, or (OpenCode V2) `inactive` when the plugin could not attach. A short file conflict is no fault: plugins retry the write and `PluginStatus` rereads a marker it cannot open or parse. `opencodev2` also sets `PluginProofAtFirstOutput` on its spawn plan, and gives every other subagent-capable agent the unserved model `unavailable/unavailable`. A dispatch with its own `model` or a session started through `execute` escapes that model and is covered only by the start check.
 
 ### Spawn planning and permissions
 

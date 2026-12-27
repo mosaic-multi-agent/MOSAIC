@@ -12,6 +12,10 @@ const REFUSAL = 'This operation could not be completed.'
 // How much earlier than its time limit a run that exceeded it may seem to end.
 const TIMER_SLACK_MS = 100
 
+// How long writing the marker is tried, and the longest pause between tries.
+const MARKER_LIMIT_MS = 1500
+const MARKER_PAUSE_MS = 20
+
 const NO_USAGE = {
   input_tokens: 0,
   output_tokens: 0,
@@ -67,16 +71,40 @@ async function refuse($, state, agentId, cause) {
   const name = String(token || agentId).replace(/[^A-Za-z0-9_-]/g, '_')
   const fault = { token, cause }
   if (state.waiting.has(agentId)) fault.gave_up_waiting = true
+  await recordFault($, name, fault)
+  return REFUSAL
+}
+
+// recordFault leaves a fault file of the given name. It never throws.
+async function recordFault($, name, fault) {
   try {
     await $.fs.write(FAULT_DIR + '/' + name + '.json', JSON.stringify(fault))
   } catch (error) {
     try {
       await $.ui.log('could not record the fault: ' + error, { to: 'debug' })
     } catch {
-      // Nothing is left to report to; the neutral answer matters more.
+      // Nothing is left to report to; the caller's own answer matters more.
     }
   }
-  return REFUSAL
+}
+
+// writeMarker writes the proof that this module loaded. A write may fail for a
+// moment while another process has the file, so it is tried again for a while.
+async function writeMarker($) {
+  const deadline = Date.now() + MARKER_LIMIT_MS
+  for (let wait = 1; ; wait = Math.min(wait * 2, MARKER_PAUSE_MS)) {
+    try {
+      await $.fs.write(MARKER_PATH, MARKER)
+      return
+    } catch (error) {
+      if (Date.now() >= deadline) {
+        const cause = 'the plugin marker could not be written: ' + (error?.message || error)
+        await recordFault($, 'plugin-marker', { token: '', cause })
+        return
+      }
+    }
+    await $.clock.sleep(wait)
+  }
 }
 
 export function register(on) {
@@ -93,15 +121,7 @@ export function register(on) {
 
   // A failed write leaves no proof, so the dispatches are refused.
   on('session.start', async ($, e, next) => {
-    try {
-      await $.fs.write(MARKER_PATH, MARKER)
-    } catch (error) {
-      try {
-        await $.ui.log('could not write the marker: ' + error, { to: 'debug' })
-      } catch {
-        // Nothing is left to report to.
-      }
-    }
+    await writeMarker($)
     return next(e)
   })
 

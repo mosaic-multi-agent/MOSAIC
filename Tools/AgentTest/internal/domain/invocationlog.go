@@ -48,7 +48,7 @@ type LogRecord struct {
 type RunEventKind string
 
 const (
-	// A lock was reclaimed from a dead or stale holder: a state update may
+	// A lock was reclaimed from a dead holder: a state update may
 	// have been lost, so every verdict computed afterwards is suspect.
 	RunEventLockReclaimed       RunEventKind = "lock_reclaimed"
 	RunEventEarlyExitTriggered  RunEventKind = "early_exit_triggered"

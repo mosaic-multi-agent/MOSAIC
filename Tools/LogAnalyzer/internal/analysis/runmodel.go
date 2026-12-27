@@ -166,6 +166,13 @@ func buildActivity(rs *runState) domain.RunActivity {
 				applyInstanceActivity(&inv, ia)
 			}
 		}
+		// Resolved here because records may follow the invocation_end.
+		if inv.Model.IsSynthetic() {
+			inv.Model = ""
+			if as, ok := rs.agents[id]; ok {
+				inv.Model = as.sources.lastRecordModel
+			}
+		}
 		out.Invocations = append(out.Invocations, inv)
 	}
 	return out

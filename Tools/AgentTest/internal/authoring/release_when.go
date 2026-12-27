@@ -1,7 +1,7 @@
 package authoring
 
 // Parsing of a stub's release_when block, which holds its reply back until
-// another dispatch has started or finished.
+// other dispatches have all started or all finished.
 
 import (
 	"encoding/json"
@@ -39,7 +39,7 @@ func parseReleaseConditions(src Source, data []byte, stubs []domain.Stub, report
 }
 
 // releaseCondition reads one release_when value. It returns nil when the value
-// does not name exactly one event and its dispatch.
+// does not name exactly one event and its dispatches.
 func (p selectorParser) releaseCondition(value any) *domain.ReleaseCondition {
 	raw, ok := value.(map[string]any)
 	if !ok {
@@ -73,12 +73,45 @@ func (p selectorParser) releaseCondition(value any) *domain.ReleaseCondition {
 	return nil
 }
 
+// awaited reads the value of an event: one selector or a list of selectors.
 func (p selectorParser) awaited(event domain.ReleaseEvent, value any) *domain.ReleaseCondition {
 	p.pointer += "." + string(event)
-	raw, ok := value.(map[string]any)
-	if !ok {
-		p.add("malformed-field", "", fmt.Sprintf("%q must name a dispatch", event))
+
+	var selectors []domain.DispatchSelector
+	switch v := value.(type) {
+	case map[string]any:
+		selectors = []domain.DispatchSelector{p.parse(v)}
+	case []any:
+		if len(v) == 0 {
+			p.add("malformed-field", "", fmt.Sprintf("%q must name at least one dispatch", event))
+			return nil
+		}
+		selectors = p.parseEach(v)
+	default:
+		p.add("malformed-field", "", fmt.Sprintf("%q must name a dispatch or a list of dispatches", event))
+	}
+	if selectors == nil {
 		return nil
 	}
-	return &domain.ReleaseCondition{Event: event, Dispatch: p.parse(raw)}
+	return &domain.ReleaseCondition{Event: event, Dispatches: selectors}
+}
+
+// parseEach reads every entry of a list, so that all mistakes are reported. It
+// returns nil when an entry is no selector object.
+func (p selectorParser) parseEach(entries []any) []domain.DispatchSelector {
+	selectors := make([]domain.DispatchSelector, 0, len(entries))
+	for i, entry := range entries {
+		item := p
+		item.pointer += fmt.Sprintf("[%d]", i)
+		raw, ok := entry.(map[string]any)
+		if !ok {
+			item.add("malformed-field", "", "the entry must name a dispatch")
+			continue
+		}
+		selectors = append(selectors, item.parse(raw))
+	}
+	if len(selectors) != len(entries) {
+		return nil
+	}
+	return selectors
 }

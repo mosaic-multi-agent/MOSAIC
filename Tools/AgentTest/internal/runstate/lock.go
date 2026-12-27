@@ -3,6 +3,7 @@ package runstate
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"runtime"
 	"strconv"
@@ -18,14 +19,13 @@ const (
 	maxBackoff     = 100 * time.Millisecond
 )
 
-var reclaimCounter atomic.Int64
+var nonceCounter atomic.Int64
 
-// newNonce returns a value unique enough to name a transient reclaim-claim
-// file; it distinguishes concurrent reclaim attempts from one another, not
-// from an adversary.
+// newNonce returns a value unique enough to tell one acquisition's lock from
+// every other; it guards against confusion, not against an adversary.
 func newNonce() string {
 	return time.Now().UTC().Format("20060102T150405.000000000") + "-" +
-		strconv.Itoa(os.Getpid()) + "-" + strconv.FormatInt(reclaimCounter.Add(1), 10)
+		strconv.Itoa(os.Getpid()) + "-" + strconv.FormatInt(nonceCounter.Add(1), 10)
 }
 
 func hostname() string {
@@ -36,13 +36,20 @@ func hostname() string {
 	return h
 }
 
+// lockGrant is one successful acquisition.
+type lockGrant struct {
+	own         domain.LockInfo
+	reclaimed   bool
+	priorHolder domain.LockInfo // populated only when reclaimed
+}
+
 // acquireLock acquires the run-state lock, polling with backoff up to
-// AcquireTimeout. If the current holder is verifiably dead or the lock has
-// aged past StalenessThreshold, it is reclaimed via an atomic
-// rename-with-ownership-check: the same primitive the state commit uses, so
-// simultaneous reclaimers cannot both win.
-func (s *store) acquireLock() (reclaimed bool, priorHolder domain.LockInfo, err error) {
-	deadline := s.clock.Now().Add(AcquireTimeout)
+// AcquireTimeout. Only the lock of a dead process is taken over. A living
+// holder keeps its lock however old it is: taking it away would let two
+// processes change the state at once.
+func (s *store) acquireLock() (lockGrant, error) {
+	start := s.clock.Now()
+	deadline := start.Add(AcquireTimeout)
 	backoff := initialBackoff
 
 	for {
@@ -54,63 +61,65 @@ func (s *store) acquireLock() (reclaimed bool, priorHolder domain.LockInfo, err 
 			Nonce:      newNonce(),
 		}
 
-		if createErr := createLockFileExclusive(s.lockPath(), own); createErr == nil {
-			return false, domain.LockInfo{}, nil
-		} else if !os.IsExist(createErr) {
-			return false, domain.LockInfo{}, createErr
+		createErr := createLockFileExclusive(s.lockPath(), own)
+		if createErr == nil {
+			return lockGrant{own: own}, nil
+		}
+		// A transient error that outlasted its retries is contention, too.
+		if !os.IsExist(createErr) && !isTransientWindowsIOError(createErr) {
+			return lockGrant{}, createErr
 		}
 
+		// A read error (e.g. the holder released the lock after the failed
+		// create) or a takeover that did not happen is not fatal.
 		existing, readErr := readLockFile(s.lockPath())
-		if readErr == nil && isReclaimable(existing, s.clock.Now()) {
-			won, reclaimErr := s.tryReclaim(own)
-			if reclaimErr == nil && won {
-				return true, existing, nil
+		if readErr == nil && !domain.ProcessAlive(existing.PID) {
+			if s.beforeTakeover != nil {
+				s.beforeTakeover()
+			}
+			if s.takeOver(existing, own) {
+				return lockGrant{own: own, reclaimed: true, priorHolder: existing}, nil
 			}
 		}
-		// A read error (e.g. the holder released the lock between our
-		// failed create and this read) or a lost reclaim race are not
-		// fatal — just retry from the top.
 
-		if !s.clock.Now().Before(deadline) {
-			return false, domain.LockInfo{}, ErrLockTimeout
+		if now := s.clock.Now(); !now.Before(deadline) {
+			return lockGrant{}, s.timeoutError(now.Sub(start))
 		}
 		time.Sleep(backoff)
-		if backoff < maxBackoff {
-			backoff *= 2
-		}
+		backoff = min(backoff*2, maxBackoff)
 	}
 }
 
-func (s *store) releaseLock() {
+// timeoutError names the lock and, when readable, its holder, so that a fault
+// report points at the cause.
+func (s *store) timeoutError(waited time.Duration) error {
+	err := fmt.Errorf("%w: %s not free after %s", ErrLockTimeout, s.lockPath(), waited.Round(time.Millisecond))
+	holder, readErr := readLockFile(s.lockPath())
+	if readErr != nil {
+		return err
+	}
+	return fmt.Errorf("%w; held by pid=%d since %s", err, holder.PID, holder.AcquiredAt.Format(time.RFC3339Nano))
+}
+
+// ownsLock reports whether the lock file is still the one written for own.
+func (s *store) ownsLock(own domain.LockInfo) bool {
+	var current domain.LockInfo
+	err := retryTransientWindowsIO(func() error {
+		var readErr error
+		current, readErr = readLockFile(s.lockPath())
+		return readErr
+	})
+	return err == nil && current.Nonce == own.Nonce
+}
+
+// releaseLock removes the lock only while it is still own. No other process
+// removes a living holder's lock, so it cannot change hands between the check
+// and the removal.
+func (s *store) releaseLock(own domain.LockInfo) {
+	if !s.ownsLock(own) {
+		return
+	}
 	_ = retryTransientWindowsIO(func() error { return os.Remove(s.lockPath()) })
-}
-
-// tryReclaim wins exactly-one-of-many by racing to rename the existing lock
-// file away: rename of a given source path succeeds for at most one caller,
-// since the source no longer exists for anyone after the first winner. The
-// winner then attempts to recreate the lock file with its own identity;
-// losing that second race (to some other, unrelated fresh acquisition)
-// simply means going back to contending normally.
-func (s *store) tryReclaim(own domain.LockInfo) (won bool, err error) {
-	claimPath := s.lockPath() + ".reclaim." + own.Nonce
-	// Deliberately not retried: this rename is the exactly-one-winner check
-	// itself. Blindly retrying it after a transient failure would risk
-	// renaming away a lock file that changed identity in the meantime (e.g.
-	// a legitimate new holder that acquired after our read), which would
-	// silently break mutual exclusion. Any failure here — "someone already
-	// renamed it away", "the holder refreshed it", or a transient
-	// Windows contention error — is treated uniformly as "not our win this
-	// iteration"; the caller's loop re-reads and re-evaluates from scratch.
-	if renameErr := os.Rename(s.lockPath(), claimPath); renameErr != nil {
-		return false, nil
-	}
-	_ = os.Remove(claimPath) // best-effort cleanup of the renamed-away artifact
-
-	if createErr := createLockFileExclusive(s.lockPath(), own); createErr != nil {
-		// We won the removal race but lost the immediate re-acquire race.
-		return false, nil
-	}
-	return true, nil
 }
 
 const (
@@ -157,6 +166,9 @@ const (
 )
 
 func isTransientWindowsIOError(err error) bool {
+	if runtime.GOOS != "windows" {
+		return false
+	}
 	var errno syscall.Errno
 	if errors.As(err, &errno) {
 		return errno == errnoSharingViolation || errno == errnoAccessDenied
@@ -188,12 +200,4 @@ func readLockFile(path string) (domain.LockInfo, error) {
 		return domain.LockInfo{}, err
 	}
 	return info, nil
-}
-
-// isReclaimable reports whether a lock may be taken from its current
-// holder: the holder is verifiably dead, or the lock has aged past
-// StalenessThreshold. Staleness is a standalone reclamation condition, not
-// merely a proxy for liveness.
-func isReclaimable(info domain.LockInfo, now time.Time) bool {
-	return !domain.ProcessAlive(info.PID) || now.Sub(info.AcquiredAt) >= StalenessThreshold
 }

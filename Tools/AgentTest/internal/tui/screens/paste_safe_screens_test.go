@@ -49,8 +49,8 @@ func pasteCases() []pasteCase {
 			func(s pasteScreen) string { return s.(*screens.StoreInputScreen).Path() }, "init", text, "ab cd"},
 		{"SummaryInput", func() pasteScreen { return screens.NewSummaryInputScreen("init", 80, plainStyles()) },
 			func(s pasteScreen) string { return s.(*screens.SummaryInputScreen).VersionFilter() }, "init", text, "ab cd"},
-		{"Repetitions", func() pasteScreen { return screens.NewRepetitionsScreen(7, 80, plainStyles()) },
-			func(s pasteScreen) string { return fmt.Sprint(s.(*screens.RepetitionsScreen).Value()) }, "7", nums, "1234"},
+		{"Repetitions", func() pasteScreen { return screens.NewRepetitionsScreen(nil, nil, 80, 0, plainStyles()) },
+			func(s pasteScreen) string { return repetitionsValue(s.(*screens.RepetitionsScreen).Value()) }, "none", nums, "1234"},
 		{"MaxConcurrentRuns", func() pasteScreen { return screens.NewMaxConcurrentRunsScreen(7, 80, plainStyles()) },
 			func(s pasteScreen) string { return fmt.Sprint(s.(*screens.MaxConcurrentRunsScreen).Value()) }, "7", nums, "1234"},
 	}

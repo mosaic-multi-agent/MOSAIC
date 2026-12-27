@@ -159,6 +159,12 @@ func (r *Reader) Read(ctx context.Context, path string, visit func(domain.Event)
 			})
 		}
 
+		// Claude Code writes these entries itself; no model call stands behind
+		// them, so they are not handed on and their content is not judged.
+		if domain.EventType(wire.Event) == domain.EventUsageRecord && domain.ModelID(wire.Model).IsSynthetic() {
+			continue
+		}
+
 		if tf, bad := tierFinding(wire.TokenUsage, path, lineNum); bad {
 			findings = append(findings, tf)
 		}

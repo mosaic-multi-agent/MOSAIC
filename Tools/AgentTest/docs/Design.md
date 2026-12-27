@@ -316,7 +316,7 @@ A failed launch (§11.3) is in no report, so a new report has no run of kind not
 - The JSON per-run fields and `exclusions` keep the recorded evidence unfiltered.
 - Labels are by the observed model only. A model name may appear in a cause or an exclusion detail, never in a headline or as a label. The text report prints an `observed subject model:` line for verified runs only. The report file name never carries the selected model.
 
-These fields feed the results storage and summary system. The numeric `test_id` allows the summary generator to track a test across renames (when `test_name` changes but `test_id` stays the same). The `test_version` allows the summary generator to flag stored results that were collected against an older version of a test's assertions.
+These fields feed the results storage and summary system. The numeric `test_id` allows the summary generator to track a test across renames (when `test_name` changes but `test_id` stays the same). The `test_version` lets the internal summary list tests whose stored results come from different versions of the test (`TestResultsDesign.md` §4.4).
 
 ---
 
@@ -348,7 +348,9 @@ A stub is chosen by agent and artifact where its `match` names an `input_artifac
 
 ### 5.3 Release Conditions
 
-A stub may hold its reply until another dispatch has `started` or `finished` (`release_when`). A dispatch is started once numbered, and finished once delivered, failed or refused. Time passing never releases a held reply. This lets a test fix the order in which the members of a burst finish.
+A stub may hold its reply until one or several other dispatches have `started`, or have `finished` (`release_when`). One condition names one event and either a single dispatch or a list of them; the reply is released only when every named dispatch has had the event. A dispatch is started once numbered, and finished once delivered, failed or refused. Time passing never releases a held reply. This lets a test fix the order in which the members of a burst finish, and keep it independent of the order in which they start.
+
+Pre-flight checks every named dispatch. It rejects one that no stub can answer (under `on_unmatched: halt`) and stubs that wait for each other to finish or for themselves.
 
 A reply still waiting for its condition when the run ends fails the run with `REPLY_HELD`, except after an early stop, where it is only reported. The same holds when the harness gives up on the waiting collaborator first (Claude Code does so after 10 minutes): the subject did not start the awaited dispatch, so this is a result about the subject and not a fault of the tool. In a run that ended normally, an uncollected reply that waited for nothing is an infrastructure fault.
 
@@ -370,6 +372,7 @@ Without its plugin a harness would run real collaborators, so the plugin must pr
 - Before a dispatch is answered, a status other than `active` refuses it and stops the run.
 - While the subject runs, the runner stops it when the plugin is `inactive`, when the interceptor left a stop file, or when there is still no proof after 60 seconds.
 - On OpenCode V2 the proof exists before the subject's first output line, so the status is also checked at that line.
+- A short file conflict on the marker is no fault: the plugin tries the write again for a while and records a fault only if it keeps failing, and the tool reads a marker again for a moment when it cannot be opened or is incomplete.
 - On OpenCode V2 every other agent able to run as a subagent is given a model no provider serves (`unavailable/unavailable`), so a native dispatch fails before reaching a model.
 
 **Known limit (OpenCode V2):** a native dispatch that passes its own `model`, or a session started through `execute`, escapes the stand-in model. Only the start check covers it, and that depends on timing. The run is still an infrastructure failure.

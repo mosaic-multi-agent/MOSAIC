@@ -118,7 +118,7 @@ func TestRun_Failure_LockAcquisitionTimeoutRefuses(t *testing.T) {
 		<-holderDone
 	}()
 
-	stopTicking := h.Clock.startTicking(500 * time.Millisecond) // fast-forward past the 5s acquisition timeout
+	stopTicking := h.Clock.startTicking(500 * time.Millisecond) // fast-forward past the acquisition timeout
 	defer stopTicking()
 
 	reply, exitCode, _ := run(t, h.Config, domain.PhasePre, researcherPre(t))

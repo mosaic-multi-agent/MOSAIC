@@ -109,10 +109,20 @@
         ]
       },
       "release_when": {
-        "started": {
-          "agent": "test-writer-tdd",
-          "output_artifact": "Orchestration-{run_id}/Domain-Billing/Stage-2/PlanProgress.md"
-        }
+        "started": [
+          {
+            "agent": "test-writer-tdd",
+            "output_artifact": "Orchestration-{run_id}/Domain-Billing/Stage-1/PlanProgress.md"
+          },
+          {
+            "agent": "test-writer-tdd",
+            "output_artifact": "Orchestration-{run_id}/Domain-Billing/Stage-2/PlanProgress.md"
+          },
+          {
+            "agent": "test-writer-tdd",
+            "output_artifact": "Orchestration-{run_id}/Domain-Catalog/Stage-1/PlanProgress.md"
+          }
+        ]
       }
     },
     {

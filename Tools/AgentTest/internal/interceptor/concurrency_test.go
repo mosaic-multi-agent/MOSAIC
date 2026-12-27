@@ -39,8 +39,15 @@ type systemClock struct{}
 func (systemClock) Now() time.Time { return time.Now() }
 
 func TestMain(m *testing.M) {
-	if os.Getenv("GO_WANT_HELPER_PROCESS") == "1" {
+	switch os.Getenv("GO_WANT_HELPER_PROCESS") {
+	case "1":
 		runHelperInterceptor()
+		return
+	case helperHeld:
+		runHeldHelper()
+		return
+	case helperBurn:
+		burnCPU()
 		return
 	}
 	os.Exit(m.Run())

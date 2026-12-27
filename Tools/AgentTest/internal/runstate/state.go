@@ -15,6 +15,11 @@ import (
 type store struct {
 	controlDir string
 	clock      domain.Clock
+
+	// beforeTakeover is a test seam, nil outside tests. It is called after a
+	// lock has been inspected and found takeable, and before the store takes
+	// any step toward removing it, so a test can force a change of hands.
+	beforeTakeover func()
 }
 
 func (s *store) statePath() string {
@@ -78,8 +83,9 @@ func readState(path string) (domain.RunState, error) {
 // commitState writes state atomically: write to a temporary file, then
 // rename it over the real path. No reader can ever observe a partial
 // document, and a crash between the write and the rename leaves the
-// previous state readable rather than a truncated one.
-func commitState(path string, state domain.RunState) error {
+// previous state readable rather than a truncated one. Nothing is committed
+// once ownsLock reports false.
+func commitState(path string, state domain.RunState, ownsLock func() bool) error {
 	data, err := json.Marshal(state)
 	if err != nil {
 		return fmt.Errorf("runstate: failed to marshal state: %w", err)
@@ -88,7 +94,13 @@ func commitState(path string, state domain.RunState) error {
 	if err := retryTransientWindowsIO(func() error { return os.WriteFile(tmpPath, data, 0o644) }); err != nil {
 		return fmt.Errorf("runstate: failed to write temp state document %s: %w", tmpPath, err)
 	}
-	if err := retryTransientWindowsIO(func() error { return os.Rename(tmpPath, path) }); err != nil {
+	commit := func() error {
+		if !ownsLock() {
+			return ErrLockLost
+		}
+		return os.Rename(tmpPath, path)
+	}
+	if err := retryTransientWindowsIO(commit); err != nil {
 		return fmt.Errorf("runstate: failed to commit state document %s: %w", path, err)
 	}
 	return nil
@@ -98,11 +110,11 @@ func commitState(path string, state domain.RunState) error {
 // perform I/O: the guarded section is meant to be a read-modify-write of one
 // small document, kept off any I/O other than that.
 func (s *store) Update(mutate func(domain.RunState) (domain.RunState, error)) (UpdateResult, error) {
-	reclaimed, priorHolder, err := s.acquireLock()
+	grant, err := s.acquireLock()
 	if err != nil {
 		return UpdateResult{}, err
 	}
-	defer s.releaseLock()
+	defer s.releaseLock(grant.own)
 
 	current, err := readState(s.statePath())
 	if err != nil {
@@ -116,9 +128,10 @@ func (s *store) Update(mutate func(domain.RunState) (domain.RunState, error)) (U
 		return UpdateResult{}, err
 	}
 
-	if err := commitState(s.statePath(), next); err != nil {
+	ownsLock := func() bool { return s.ownsLock(grant.own) }
+	if err := commitState(s.statePath(), next, ownsLock); err != nil {
 		return UpdateResult{}, err
 	}
 
-	return UpdateResult{State: next, LockReclaimed: reclaimed, PriorHolder: priorHolder}, nil
+	return UpdateResult{State: next, LockReclaimed: grant.reclaimed, PriorHolder: grant.priorHolder}, nil
 }

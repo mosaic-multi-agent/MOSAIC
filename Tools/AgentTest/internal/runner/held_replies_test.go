@@ -31,10 +31,10 @@ func trackedAgent(seq int, agent string, state domain.DispatchState, output stri
 func waitingFor(event domain.ReleaseEvent, d domain.TrackedDispatch) domain.TrackedDispatch {
 	d.ReleaseWhen = &domain.ReleaseCondition{
 		Event: event,
-		Dispatch: domain.DispatchSelector{
+		Dispatches: []domain.DispatchSelector{{
 			Identity: domain.CollaboratorIdentity{ToolName: "Task", AgentIdentity: "planner"},
 			Artifact: domain.ArtifactRef{Direction: domain.ArtifactOutput, Spellings: []string{"billing.md"}},
-		},
+		}},
 	}
 	return d
 }
@@ -122,7 +122,7 @@ func TestRun_ReplyThatWaitedForNothingAndWasNeverCollected_IsAFault(t *testing.T
 
 func TestRun_AwaitingNamesTheMatchNumber(t *testing.T) {
 	held := waitingFor(domain.ReleaseOnStarted, trackedAgent(1, "reviewer", domain.DispatchWaiting, "d.md"))
-	held.ReleaseWhen.Dispatch.Match = 2
+	held.ReleaseWhen.Dispatches[0].Match = 2
 
 	ev := runLeaving(t, completed, held)
 

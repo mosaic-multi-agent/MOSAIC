@@ -125,7 +125,7 @@ func (s RunState) NextOrdinal(id CollaboratorIdentity) int {
 	return s.CollaboratorCounters[id.Key()] + 1
 }
 
-// LockInfo records who holds the runstate lock, so liveness and staleness
+// LockInfo records who holds the runstate lock, so liveness and ownership
 // are decidable by another process.
 type LockInfo struct {
 	PID        int       `json:"pid"`

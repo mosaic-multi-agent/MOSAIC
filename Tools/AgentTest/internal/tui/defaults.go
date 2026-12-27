@@ -6,13 +6,13 @@ package tui
 // displays the suite file's actual authored default (a number, not a generic
 // label) and marks whether that number is a suite default or a user override.
 
-// SuiteDefaults holds the declared defaults from a suite file, resolved
-// before run start so the TUI can show actual values.
+import "mosaic-agent-test/internal/tui/screens"
+
+// SuiteDefaults is what a suite runs when the user sets nothing.
 type SuiteDefaults struct {
-	// Repetitions is the number of times each test runs by default, as
-	// declared in the suite file. Nil means the suite declares no default
-	// and the tool's own built-in default applies.
-	Repetitions *int
+	// Repetitions covers every test of the suite. Nil means the counts cannot
+	// be determined.
+	Repetitions *screens.RepetitionRange
 }
 
 // SettingProvenance names the source of a displayed setting value.

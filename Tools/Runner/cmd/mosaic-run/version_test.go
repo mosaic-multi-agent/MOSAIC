@@ -9,12 +9,6 @@ import (
 	"mosaic-run/internal/cli"
 )
 
-func TestToolVersion_IsBumpedForVersionFlag(t *testing.T) {
-	if ToolVersion != "1.17.2" {
-		t.Fatalf("ToolVersion = %q, want 1.17.2", ToolVersion)
-	}
-}
-
 // TestVersionRequested: only the first case is evidence for new behavior; the
 // false cases are regression coverage that keeps every other invocation out of
 // the version path (the combination outcome is asserted by the dispatch and

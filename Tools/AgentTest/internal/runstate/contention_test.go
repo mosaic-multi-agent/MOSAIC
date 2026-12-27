@@ -50,7 +50,7 @@ var _ domain.Clock = realClock{}
 func TestStore_Update_SafeUnderSimultaneousAccess(t *testing.T) {
 	dir := t.TempDir()
 	// Use the real wall clock: the lock protocol's backoff depends on real
-	// time. The test is bounded by AcquireTimeout (5 s), which is well within
+	// time. The test is bounded by AcquireTimeout, which is well within
 	// Go's default test timeout.
 	store := runstate.NewStore(dir, realClock{})
 

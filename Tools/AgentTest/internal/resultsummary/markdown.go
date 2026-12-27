@@ -391,6 +391,8 @@ func renderModelResultsSectionUser(sb *strings.Builder, v VersionSummary) {
 //   - problem-areas: tests with lowest pass rates or highest spread (with sample-size)
 //   - infrastructure-failures: tests flagged as infra failures (with sample-size)
 //   - exclusions-detail: per-exclusion table, or placeholder when empty
+//   - changed-tests: tests with results of more than one test version
+//   - agenttest-versions: the AgentTest version of each report
 //
 // Analysis placeholders (each wrapped in <!-- analysis:name --> markers):
 //   - internal-analysis: space for test-owner commentary
@@ -418,6 +420,16 @@ func RenderInternalSummary(v VersionSummary) string {
 	sb.WriteString("<!-- generated:exclusions-detail -->\n")
 	renderExclusionsDetailSection(&sb, v)
 	sb.WriteString("<!-- /generated:exclusions-detail -->\n\n")
+
+	// generated:changed-tests
+	sb.WriteString("<!-- generated:changed-tests -->\n")
+	renderChangedTestsSection(&sb, v)
+	sb.WriteString("<!-- /generated:changed-tests -->\n\n")
+
+	// generated:agenttest-versions
+	sb.WriteString("<!-- generated:agenttest-versions -->\n")
+	renderToolVersionsSection(&sb, v)
+	sb.WriteString("<!-- /generated:agenttest-versions -->\n\n")
 
 	// analysis:internal-analysis (empty placeholder for test-owner commentary)
 	sb.WriteString("<!-- analysis:internal-analysis -->\n")

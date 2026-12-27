@@ -51,7 +51,7 @@ import (
 	"mosaic-agent-test/internal/tui"
 )
 
-const ToolVersion = "2.1.1"
+const ToolVersion = "2.2.0"
 
 func main() {
 	args := os.Args[1:]

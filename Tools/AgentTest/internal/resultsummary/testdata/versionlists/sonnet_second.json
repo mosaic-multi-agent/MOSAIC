@@ -1,0 +1,17 @@
+{
+  "schema_version": "1",
+  "suite_id": "nested-blocks",
+  "started_at": "2026-12-03T10:00:00Z",
+  "tests": [
+    {
+      "test_name": "eight-domains",
+      "test_id": 97,
+      "aggregate": { "counted": 1, "passed": 0, "infrastructure_failure": true, "total_cost": { "total_usd": 0.1, "attribution": "unavailable" } },
+      "runs": [
+        { "run": { "run_id": "c", "test_name": "eight-domains", "run_number": 1 }, "subject_model": "anthropic/claude-sonnet-5-5", "harness_id": "claude-code", "verdict": "FAIL", "duration_ms": 1000 }
+      ]
+    }
+  ],
+  "total_cost": { "total_usd": 0.1, "attribution": "unavailable" },
+  "infrastructure_failures": 1
+}

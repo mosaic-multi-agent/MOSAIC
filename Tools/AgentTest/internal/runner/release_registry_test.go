@@ -16,14 +16,14 @@ func TestControlDocument_RegistryKeepsReleaseConditionsWithTheRunID(t *testing.T
 	identity := domain.CollaboratorIdentity{ToolName: "Task", AgentIdentity: "w"}
 	condition := domain.ReleaseCondition{
 		Event: domain.ReleaseOnFinished,
-		Dispatch: domain.DispatchSelector{
+		Dispatches: []domain.DispatchSelector{{
 			Identity: identity,
 			Artifact: domain.ArtifactRef{
 				Direction: domain.ArtifactInput,
 				Spellings: []string{"Orchestration-{run_id}/Plan.md"},
 			},
 			Match: 2,
-		},
+		}},
 	}
 	reg := domain.StubRegistry{
 		SchemaVersion: 1,
@@ -50,12 +50,16 @@ func TestControlDocument_RegistryKeepsReleaseConditionsWithTheRunID(t *testing.T
 	if got == nil {
 		t.Fatal("ReleaseWhen = nil, want the condition")
 	}
-	if got.Event != domain.ReleaseOnFinished || got.Dispatch.Identity != identity || got.Dispatch.Match != 2 ||
-		got.Dispatch.Artifact.Direction != domain.ArtifactInput ||
-		!slices.Equal(got.Dispatch.Artifact.Spellings, []string{"Orchestration-r1/Plan.md"}) {
+	if len(got.Dispatches) != 1 {
+		t.Fatalf("Dispatches = %+v, want one", got.Dispatches)
+	}
+	sel := got.Dispatches[0]
+	if got.Event != domain.ReleaseOnFinished || sel.Identity != identity || sel.Match != 2 ||
+		sel.Artifact.Direction != domain.ArtifactInput ||
+		!slices.Equal(sel.Artifact.Spellings, []string{"Orchestration-r1/Plan.md"}) {
 		t.Errorf("ReleaseWhen = %+v, want the condition with the run ID filled in", got)
 	}
-	if condition.Dispatch.Artifact.Spellings[0] != "Orchestration-{run_id}/Plan.md" {
-		t.Errorf("the authored registry was changed: %v", condition.Dispatch.Artifact.Spellings)
+	if condition.Dispatches[0].Artifact.Spellings[0] != "Orchestration-{run_id}/Plan.md" {
+		t.Errorf("the authored registry was changed: %v", condition.Dispatches[0].Artifact.Spellings)
 	}
 }

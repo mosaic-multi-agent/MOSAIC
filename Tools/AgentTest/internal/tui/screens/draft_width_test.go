@@ -34,6 +34,12 @@ const digitValue = "111112222233333444445555566666777778888899999"
 
 const textValue = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
+// repetitionsAtWidth adapts the Repetitions screen, whose Resize also takes a
+// height, to draftScreen with an unlimited height.
+type repetitionsAtWidth struct{ *screens.RepetitionsScreen }
+
+func (r repetitionsAtWidth) Resize(width int) { r.RepetitionsScreen.Resize(width, 0) }
+
 func entryCases() []entryCase {
 	st := plainStyles()
 	return []entryCase{
@@ -41,7 +47,9 @@ func entryCases() []entryCase {
 		{"StoreInput", func(w int) draftScreen { return screens.NewStoreInputScreen("", w, st) }, textValue},
 		{"ReportPath", func(w int) draftScreen { return screens.NewReportPathScreen("", w, st) }, textValue},
 		{"CatalogFolder", func(w int) draftScreen { return screens.NewCatalogFolderScreen("", w, st) }, textValue},
-		{"Repetitions", func(w int) draftScreen { return screens.NewRepetitionsScreen(1, w, st) }, digitValue},
+		{"Repetitions", func(w int) draftScreen {
+			return repetitionsAtWidth{screens.NewRepetitionsScreen(nil, nil, w, 0, st)}
+		}, digitValue},
 		{"MaxConcurrentRuns", func(w int) draftScreen { return screens.NewMaxConcurrentRunsScreen(1, w, st) }, digitValue},
 	}
 }

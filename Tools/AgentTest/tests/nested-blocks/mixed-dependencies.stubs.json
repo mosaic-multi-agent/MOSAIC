@@ -177,10 +177,24 @@
         ]
       },
       "release_when": {
-        "started": {
-          "agent": "planner-tdd-soft",
-          "output_artifact": "Orchestration-{run_id}/Domain-Reviews/Plan.md"
-        }
+        "started": [
+          {
+            "agent": "planner-tdd-soft",
+            "output_artifact": "Orchestration-{run_id}/Domain-Catalog/Plan.md"
+          },
+          {
+            "agent": "planner-tdd-soft",
+            "output_artifact": "Orchestration-{run_id}/Domain-Billing/Plan.md"
+          },
+          {
+            "agent": "planner-tdd-soft",
+            "output_artifact": "Orchestration-{run_id}/Domain-Shipping/Plan.md"
+          },
+          {
+            "agent": "planner-tdd-soft",
+            "output_artifact": "Orchestration-{run_id}/Domain-Reviews/Plan.md"
+          }
+        ]
       }
     },
     {

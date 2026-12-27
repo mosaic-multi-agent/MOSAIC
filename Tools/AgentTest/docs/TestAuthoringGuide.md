@@ -106,12 +106,12 @@ tests:
 | `description` | No | string | Human-readable description |
 | `defaults.timeout` | No | duration | Go duration string (e.g. `5m`, `15m`, `1h`) |
 | `defaults.turn_limit` | No | int | Maximum LLM turns |
-| `defaults.repetitions` | No | int | Times to run each test |
+| `defaults.repetitions` | No | int | Times to run each test; overrides the test's own count |
 | `defaults.pass_rate` | No | float | `0.0`-`1.0`, fraction that must pass |
 | `tests[].path` | Yes | string | Relative path to `.test.yaml` file |
 | `tests[].timeout` | No | duration | Overrides suite default for this entry |
 | `tests[].turn_limit` | No | int | Overrides suite default |
-| `tests[].repetitions` | No | int | Overrides suite default |
+| `tests[].repetitions` | No | int | Overrides `defaults.repetitions` and the test's own count for this entry |
 | `tests[].pass_rate` | No | float | Overrides suite default |
 | `tests[].stop_after_invocations` | No | int | Force-stop after N collaborator dispatches |
 
@@ -120,7 +120,8 @@ tests:
 - `id` is required. The parser rejects a suite with no `id`.
 - `harness` is a **removed key**. If present, the parser emits a specific error. The harness is always selected externally (e.g. `--harness claude-code`).
 - Unknown top-level fields produce an `unknown-field` error.
-- Setting layering: test definition's own value > suite entry override > suite defaults. Unset at every level = tool default.
+- Setting layering for `timeout`, `turn_limit`, `pass_rate` and `stop_after_invocations`: test definition's own value > suite entry override > suite defaults. Unset at every level = tool default. A value the user gives at run time (such as `--timeout`) overrides all of them.
+- Repetitions are the exception. The count is the first one stated of: the user's value (`--repetitions` or the TUI Repetitions screen), the suite entry's `repetitions`, `defaults.repetitions`, the test definition's `repetitions`. If none states one, the test runs once.
 
 ---
 
@@ -301,7 +302,7 @@ assertions:
 | `stub_agents` | No | list | Stub agent definitions to render (see below) |
 | `timeout` | No | duration | Go duration string |
 | `turn_limit` | No | int | Max LLM turns |
-| `repetitions` | No | int | Override suite-level repetitions |
+| `repetitions` | No | int | Used only when neither the suite entry, the suite defaults nor the user states a count |
 | `pass_rate` | No | float | Override suite-level pass rate |
 | `stop_after_invocations` | No | int | Force-stop once dispatches 1 to N have all finished, in any order. Use `exact: true` with exactly N declared steps as the normal single-decision shape. Do not assert on `final_state`, `execution_log`, or artifacts the subject writes after receiving reply N — those may be absent. |
 | `seed_files` | No | list | Files to place in sandbox before run |
@@ -389,7 +390,7 @@ At least one entry must have a `version` that matches the top-level `version` fi
 
 **Why versioning matters:**
 
-The test results storage system records `test_version` alongside each run's results. When you bump a test's version after changing its assertions, stored results from the old version are flagged as potentially stale by the summary generator — they were measured against a different set of assertions. This lets you distinguish "this test was always passing" from "this test passed before we made it stricter."
+The test results storage system records `test_version` alongside each run's results. When the stored results of one orchestrator version come from different versions of a test, the version's `internal-summary.md` lists that test under **Changed Tests**, with the changelog entries since the oldest version and the models and harnesses that have older results — they were measured against a different set of assertions. Nothing is excluded or recounted; see `TestResultsDesign.md` section 4.4. This lets you distinguish "this test was always passing" from "this test passed before we made it stricter."
 
 A saved suite also notices changes: when a test's version or content (definition, stubs, fixtures, test workflow) differs from what was saved, continuing it starts that test over after you agree.
 
@@ -535,7 +536,7 @@ A complete stub registry for the brownfield-tdd RESEARCH+PLANNING happy-path tes
 | `match.input_artifact` / `match.output_artifact` | No | string or list | Answer only a dispatch that carries this artifact. At most one of the two keys; see [Choosing a stub by artifact](#choosing-a-stub-by-artifact) |
 | `response` | Yes | object | The JSON payload returned to the orchestrator. This is the Communication Protocol response the orchestrator sees |
 | `side_effects` | No | object | Files to create when this stub matches |
-| `release_when` | No | object | Hold the reply back until another dispatch has started or finished; see [Holding a reply back](#holding-a-reply-back) |
+| `release_when` | No | object | Hold the reply back until one or several other dispatches have all started or all finished; see [Holding a reply back](#holding-a-reply-back) |
 
 **`response` object:**
 
@@ -993,7 +994,7 @@ assertions:
     research-fanout: 2
 ```
 
-Requires a matching `parallel_groups` declaration in the test definition.
+Requires a matching `parallel_groups` declaration in the test definition. To keep the result independent of the order in which the members start, see [Tests that do not depend on the start order](#tests-that-do-not-depend-on-the-start-order).
 
 ### `task_messages`
 
@@ -1420,7 +1421,7 @@ A path fits when the dispatch lists exactly that path, or the same path without 
 
 #### Holding a reply back
 
-`release_when` keeps a stub's reply until another dispatch has `started` or `finished` (exactly one of the two). Here Billing's review is not answered before Catalog's review has finished:
+`release_when` keeps a stub's reply until other dispatches have `started` or `finished` (exactly one of the two). The value names one dispatch, or a list of dispatches. Here Billing's review is not answered before Catalog's review has finished:
 
 ```json
 {
@@ -1445,10 +1446,31 @@ A path fits when the dispatch lists exactly that path, or the same path without 
 }
 ```
 
-- The awaited dispatch is named like any [selector](#finding-a-dispatch). Without `match`, the first fitting dispatch counts.
+With a list, the reply is released only when **every** named dispatch has had the event. Here a planner's reply waits until the other two planners have started:
+
+```json
+"release_when": {
+  "started": [
+    { "agent": "planner-tdd", "output_artifact": "Orchestration-{run_id}/Catalog/Plan.md" },
+    { "agent": "planner-tdd", "output_artifact": "Orchestration-{run_id}/Shipping/Plan.md" }
+  ]
+}
+```
+
+- Each awaited dispatch is named like any [selector](#finding-a-dispatch). Without `match`, the first fitting dispatch counts.
+- A list must not be empty, and every entry must be a selector object. One condition has one event: it cannot wait for some dispatches to start and others to finish.
 - An event that already happened counts, and a refused dispatch counts as both started and finished.
-- A held reply is never released because time has passed. If the awaited dispatch never comes and the subject ends by itself or times out, the run fails with `REPLY_HELD`. The same holds when the harness gives up waiting for the reply first (Claude Code does so after 10 minutes). An early stop with a reply still held is different; see [Choosing `stop_after_invocations`](#choosing-stop_after_invocations).
-- Preflight rejects conditions that no stub can satisfy (`unanswerable-release-condition`) and stubs that wait for each other to finish (`circular-release-condition`).
+- A held reply is never released because time has passed. If an awaited dispatch never comes and the subject ends by itself or times out, the run fails with `REPLY_HELD`. The same holds when the harness gives up waiting for the reply first (Claude Code does so after 10 minutes). An early stop with a reply still held is different; see [Choosing `stop_after_invocations`](#choosing-stop_after_invocations).
+- Preflight checks every entry of a list. It rejects conditions that no stub can satisfy (`unanswerable-release-condition`), stubs that wait for each other to finish and a stub that waits for itself (`circular-release-condition`). Waiting for another stub to start is no circle.
+
+##### Tests that do not depend on the start order
+
+The order in which a burst starts is not fixed. A `min_concurrency` assertion must not rely on it: if one member can finish before another has started, the peak depends on timing. Hold the replies so that no member finishes before all have started:
+
+1. Choose one member of the burst. Its stub waits for all other members to have `started` (a list).
+2. Each other member's stub waits for the chosen one to have `finished`.
+
+All members are then running at once, whichever started first, and the chosen one finishes first. Name every member by its artifact, not by a call number. `tests/nested-blocks/mixed-dependencies.stubs.json` does this with five planners. If the orchestrator starts the members one after another instead of together, the run fails with `REPLY_HELD`.
 
 #### Finding a dispatch
 
@@ -1687,7 +1709,7 @@ The parser validates thoroughly and reports every problem it finds (it does not 
 | `conflicting-dispatch-reference` | A `task_messages` entry has `dispatch` together with `at` or `identity` | Keep one way of naming the dispatch |
 | `unknown-collaborator` | A selector names an agent that has no stub | Add a stub or correct the name |
 | `ambiguous-stub` | Two artifact stubs could answer the same dispatch | Change the call number or the path of one |
-| `unanswerable-release-condition` | `release_when` awaits a dispatch no stub can answer (policy `halt`) | Add the stub or correct the condition |
+| `unanswerable-release-condition` | `release_when` awaits a dispatch no stub can answer (policy `halt`). For a list, the message points at the entry | Add the stub or correct the condition |
 | `circular-release-condition` | Stubs wait for each other to finish, or a stub waits for itself | Break the circle |
 
 ---

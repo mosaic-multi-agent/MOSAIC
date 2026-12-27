@@ -366,6 +366,29 @@ handling in the orchestrator's routing logic.
 <!-- /analysis:version-trend -->
 ```
 
+### 4.4 Results from Different Test or Tool Versions
+
+Tests and AgentTest are sometimes corrected while results for one orchestrator version are still being collected. The per-version `internal-summary.md` therefore has two generated sections:
+
+- **Changed tests.** Tests whose stored results within this orchestrator version come from more than one `test_version`. Each entry shows the newest version among the results, what changed since the oldest one (from the test's changelog), and every model and harness with older results, including that version and passed/counted runs. A test whose results all come from one version is not listed, even when its definition has changed since: those results are comparable with each other. If the changelog text cannot be found, the test is listed without it.
+- **AgentTest versions.** The `tool_version` of each report, with suite, model and harness.
+
+Tests are matched by numeric `test_id`, so a renamed test is still recognised. A test without an ID is matched by suite and name.
+
+In detail:
+
+- A changed test is headed by every suite it has results in, its ID and its newest name. Entries are sorted by first suite, then ID.
+- Older results are combined into one line per model, harness and test version, across all reports and suites.
+- A run without a recorded test version counts as version `unknown`, which is older than every recorded one.
+- Passed and counted runs read `not known` for a line when a report holds several versions of the test and the runs do not add up to its totals.
+- The changelog text reads `not available` when the test has no ID, its definition cannot be found or its changelog has no entry in that range.
+- When no test has results from different versions, the section says so: "No test has results from different versions."
+- The AgentTest versions table has one row per report, with its start time (`-` when not recorded). A report without a `tool_version` shows `unknown`.
+
+Both sections are information only. They change no pass rate or verdict and exclude no report. The maintainer decides whether a correction could noticeably move an older result, and then retests it, removes the report, or keeps it.
+
+`user-summary.md` and the cross-version summary do not mention version differences. They contain the results the maintainer stands behind, and a count of older tests would raise doubt without saying how much a result could change.
+
 ---
 
 ## 5. Data Available in Report JSON
@@ -390,7 +413,7 @@ For reference, these fields in the report schema feed the storage and summary sy
 
 **Per-run:**
 - `run.test_name` — the test definition's `name` (in the run key; the key field was named `test_id` before the rename)
-- `test_version` — the test definition's `version` at the time the run was executed (new field; enables staleness detection in the summary generator)
+- `test_version` — the test definition's `version` at the time the run was executed (used by the internal summary, §4.4)
 - `test_id` — the test definition's numeric `id` (new per-run field; integer)
 - `harness_id` — which harness adapter produced this run
 - `subject_model` - model selected for the subject (a selection, never a label)
@@ -409,16 +432,6 @@ For reference, these fields in the report schema feed the storage and summary sy
 ---
 
 ## 6. Open Questions
-
-### 6.0 Staleness Detection
-
-The `resultsummary` package can flag stored results that were collected against an older version of a test definition. When the summary generator reads a stored report, it compares each run's `test_version` against the current test definition's `version` field (read from the `.test.yaml` file at summary time).
-
-If the stored `test_version` is lower than the current definition's `version`, the run's results are marked stale in the summary output — for example, a note in the per-test table such as "(results from v1; current definition is v2)". Stale results are not rejected or excluded from aggregation; they are included with a visual marker so the reader can assess relevance.
-
-This detection is informational only. The summary generator does not refuse to generate summaries for stale results, and stale results do not affect verdict aggregation. The reader decides whether old results are still meaningful given what changed.
-
-**Implementation note:** The `resultsummary` package (`internal/resultsummary`) is implemented and reads stored results from the `resultstore` package. The `TestStats` struct carries `TestName` (display name) and `NumericID` (stable identity) for cross-rename tracking. When a test is renamed (`name` changes) but its numeric `id` is unchanged, the summary generator can match historical results to the current definition by numeric ID.
 
 ### 6.1 Multiple Models in One Report
 

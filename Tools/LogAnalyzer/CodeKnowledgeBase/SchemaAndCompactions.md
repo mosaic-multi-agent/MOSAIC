@@ -40,6 +40,14 @@ Digest version 1.2.0 stores `ended_at` and `shape` per compaction and restores t
 - **Digest 1.6.0** (`digest/reason_codes.go`). Invocation entries carry `status_reason_codes` (omitted when unknown or open, `[]` when known and none) and `malformed_reason_codes` (a number, omitted when 0). The text of a badly formatted value is never written. A missing or wrongly typed value reads as unknown and never invalidates the digest; this is decided by the key, not the version.
 - **Report JSON** (`cli/json_status_reasons.go`). Added keys only, `schema_version` stays `"1"`: `status_reason_codes` per dispatch and timeline entry (`null` when open) and `status_reasons` per run object (also `unattributable`) and on `across_runs`. Lists are never null. `total` output is unchanged.
 
+## Synthetic entries (not model calls)
+
+Claude Code writes assistant messages of its own after a failed API call, with the model `<synthetic>` (`domain.ModelID.IsSynthetic`) and no tokens. They never count as calls.
+
+- `logread` does not hand on a `usage_record` with this model and raises no finding about its content.
+- A `turn` or `invocation_end` with this model keeps status, reason codes, role and times. Without tokens it adds no usage; with tokens (a session sum) the usage is kept without a model (`analysis/aggregate_synthetic.go`). The invocation's model is then that of the instance's last real `usage_record`, else empty.
+- The Claude Code transcript reader leaves such messages out of `AssistantIDs`, so the transcript check does not expect a usage record for them.
+
 ## Field inventory
 
 | Field | Decision | Reason |

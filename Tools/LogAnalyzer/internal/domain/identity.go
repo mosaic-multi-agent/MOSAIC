@@ -31,6 +31,12 @@ type ModelID string
 // IsEmpty reports whether the model identifier is the empty string.
 func (m ModelID) IsEmpty() bool { return m == "" }
 
+// SyntheticModel is the model Claude Code names on messages it writes itself.
+const SyntheticModel ModelID = "<synthetic>"
+
+// IsSynthetic reports whether m is exactly SyntheticModel.
+func (m ModelID) IsSynthetic() bool { return m == SyntheticModel }
+
 // ProviderID is a models.dev provider identifier as logged ("" = not logged).
 type ProviderID string
 

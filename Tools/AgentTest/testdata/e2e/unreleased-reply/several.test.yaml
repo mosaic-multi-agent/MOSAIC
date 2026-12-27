@@ -1,0 +1,31 @@
+schema_version: 1
+name: several
+id: 93
+version: 1
+changelog:
+  - version: 1
+    date: "2026-01-01"
+    changes: "Initial."
+description: >
+  Two of three planners start; the first reply waits for the other two starts.
+layer: subagent
+negative: false
+
+subject:
+  identity: standin-subject
+  agent: standin-subject
+  workflows: []
+  infrastructure_agents: []
+  opening_message: |
+    Run the collaborators and finish.
+  allowed_tools: [Task]
+
+stub_registry: several.stubs.json
+stub_agents:
+  - identity: { tool: dispatch, agent: planner-tdd }
+    source: ../stub-agent-placeholder.md
+timeout: 30s
+turn_limit: 20
+
+assertions:
+  protocol_violations: 0

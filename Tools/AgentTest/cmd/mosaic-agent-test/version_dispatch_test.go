@@ -150,9 +150,3 @@ func TestRunVersion_WriteFailure_ReturnsNonZero(t *testing.T) {
 		t.Error("runVersion with a failing writer returned 0, want a failure exit code")
 	}
 }
-
-func TestToolVersion_IsBumped(t *testing.T) {
-	if ToolVersion != "2.1.1" {
-		t.Errorf("ToolVersion = %q, want %q", ToolVersion, "2.1.1")
-	}
-}

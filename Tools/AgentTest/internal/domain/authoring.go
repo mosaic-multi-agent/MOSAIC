@@ -135,10 +135,11 @@ const (
 	ReleaseOnFinished ReleaseEvent = "finished"
 )
 
-// ReleaseCondition holds a reply back until an event of another dispatch.
+// ReleaseCondition holds a reply back until every named dispatch has started or
+// has finished.
 type ReleaseCondition struct {
-	Event    ReleaseEvent
-	Dispatch DispatchSelector
+	Event      ReleaseEvent
+	Dispatches []DispatchSelector // at least one
 }
 
 // StubMatch keys a Stub on the composite collaborator identity plus the

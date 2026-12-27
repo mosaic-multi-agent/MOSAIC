@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"mosaic-agent-test/internal/domain"
 )
@@ -40,7 +41,10 @@ func expandStubArtifacts(registry domain.StubRegistry, runID string) domain.Stub
 		stubs[i].Match.Artifact = stubs[i].Match.Artifact.ExpandRunID(runID)
 		if cond := stubs[i].ReleaseWhen; cond != nil {
 			expanded := *cond
-			expanded.Dispatch = cond.Dispatch.ExpandRunID(runID)
+			expanded.Dispatches = slices.Clone(cond.Dispatches)
+			for k, sel := range cond.Dispatches {
+				expanded.Dispatches[k] = sel.ExpandRunID(runID)
+			}
 			stubs[i].ReleaseWhen = &expanded
 		}
 	}

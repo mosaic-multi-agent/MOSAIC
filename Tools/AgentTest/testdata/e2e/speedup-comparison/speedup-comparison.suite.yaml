@@ -9,7 +9,7 @@ description: >
 defaults:
   timeout: 90s
   turn_limit: 5
-  repetitions: 1
+  repetitions: 6
   pass_rate: 1.0
 tests:
   - path: speedup-subject.test.yaml

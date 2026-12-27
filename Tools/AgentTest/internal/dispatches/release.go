@@ -1,6 +1,6 @@
 package dispatches
 
-// Whether the event a held reply waits for has happened.
+// Whether the events a held reply waits for have happened.
 
 import "mosaic-agent-test/internal/domain"
 
@@ -22,18 +22,35 @@ func FromTracked(tracked []domain.TrackedDispatch) []Dispatch {
 	return out
 }
 
-// Released reports whether cond allows a reply to be released. No condition
-// always does. A selector without a match number means the first fitting
-// dispatch, because a later second one cannot be known yet.
-func Released(cond *domain.ReleaseCondition, all []Dispatch, runID string) bool {
+// Missing returns the awaited dispatches that have not reached the state cond
+// asks for, in declared order. It is empty for a nil cond.
+func Missing(cond *domain.ReleaseCondition, all []Dispatch, runID string) []domain.DispatchSelector {
 	if cond == nil {
-		return true
+		return nil
 	}
-	sel := cond.Dispatch
+	var missing []domain.DispatchSelector
+	for _, sel := range cond.Dispatches {
+		if !reached(sel, cond.Event, all, runID) {
+			missing = append(missing, sel)
+		}
+	}
+	return missing
+}
+
+// Released reports whether cond allows a reply to be released: nothing is
+// missing. No condition always does.
+func Released(cond *domain.ReleaseCondition, all []Dispatch, runID string) bool {
+	return len(Missing(cond, all, runID)) == 0
+}
+
+// reached reports whether the awaited dispatch has had the event. A selector
+// without a match number means the first fitting dispatch, because a later
+// second one cannot be known yet.
+func reached(sel domain.DispatchSelector, event domain.ReleaseEvent, all []Dispatch, runID string) bool {
 	sel.Match = max(sel.Match, 1)
 	found := Find(sel, all, runID)
 	if found.Status != Found {
 		return false
 	}
-	return cond.Event == domain.ReleaseOnStarted || found.Dispatch.Finished
+	return event == domain.ReleaseOnStarted || found.Dispatch.Finished
 }

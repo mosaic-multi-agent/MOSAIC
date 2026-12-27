@@ -4,24 +4,39 @@ import (
 	"bufio"
 	"encoding/json"
 	"io"
+	"slices"
 	"strings"
+
+	"mosaic-log-analyzer/internal/domain"
 )
 
+// The model fields are raw so that an unexpected type never drops a record.
 type claudeAssistant struct {
-	Type    string `json:"type"`
-	UUID    string `json:"uuid"`
+	Type    string          `json:"type"`
+	UUID    string          `json:"uuid"`
+	Model   json.RawMessage `json:"model"`
 	Message struct {
-		ID string `json:"id"`
+		ID    string          `json:"id"`
+		Model json.RawMessage `json:"model"`
 	} `json:"message"`
 }
 
 type claudeWithContent struct {
-	Type    string `json:"type"`
-	UUID    string `json:"uuid"`
+	Type    string          `json:"type"`
+	UUID    string          `json:"uuid"`
+	Model   json.RawMessage `json:"model"`
 	Message struct {
 		ID      string          `json:"id"`
+		Model   json.RawMessage `json:"model"`
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
+}
+
+// isSyntheticModel reports whether raw is the model Claude Code names on
+// messages it writes itself.
+func isSyntheticModel(raw json.RawMessage) bool {
+	var s string
+	return json.Unmarshal(raw, &s) == nil && domain.ModelID(s).IsSynthetic()
 }
 
 // readClaudeJSONL streams a Claude Code transcript once and returns the
@@ -33,8 +48,8 @@ func readClaudeJSONL(r io.Reader, wantPrompt bool) (ids []string, prompt string,
 	seen := map[string]bool{}
 	promptPending := wantPrompt
 
-	addID := func(typ, uuid, msgID string) {
-		if typ != "assistant" {
+	addID := func(typ, uuid, msgID string, models ...json.RawMessage) {
+		if typ != "assistant" || slices.ContainsFunc(models, isSyntheticModel) {
 			return
 		}
 		id := msgID
@@ -57,12 +72,12 @@ func readClaudeJSONL(r io.Reader, wantPrompt bool) (ids []string, prompt string,
 						promptPending = false
 						prompt, hasPrompt = claudePromptText(rec.Message.Content)
 					}
-					addID(rec.Type, rec.UUID, rec.Message.ID)
+					addID(rec.Type, rec.UUID, rec.Message.ID, rec.Model, rec.Message.Model)
 				}
 			} else {
 				var rec claudeAssistant
 				if json.Unmarshal(line, &rec) == nil {
-					addID(rec.Type, rec.UUID, rec.Message.ID)
+					addID(rec.Type, rec.UUID, rec.Message.ID, rec.Model, rec.Message.Model)
 				}
 			}
 		}

@@ -7,6 +7,10 @@
 - **The response the Runner logs itself keeps `status_reason_codes`.** This applies to OpenCode and OpenCode V2 when the logging plugin did not record the end of an invocation. The Runner's dispatch log carries the field too. Routing is unaffected
 - **Windows: Ctrl+C reaches only the Runner,** which then stops the running agent itself
 
+### LogAnalyzer v1.8.1
+#### Bugfixes
+- **Messages Claude Code writes itself after a failed API call (model `<synthetic>`) are no longer counted as model calls.** They caused an unpriced model, incomplete costs, extra calls, a final context of 0 and false compactions or capture gaps. Existing logs are now reported correctly, and AgentTest's model check no longer sees them
+
 ### LogAnalyzer v1.8.0
 #### Changes
 - **Status reason codes are read from agent responses** and shown with the status of a single dispatch on the Session screen and in the detail lines under the Timeline chart
@@ -15,6 +19,18 @@
 - **By status and Across runs have a reasons page (`v`):** a tree of reasons with returns, their cost and the cost of the likely rework after them, a detail view per reason, and counts of returns without a code, badly formatted values and unknown codes
 - **`report --format json` carries the same information** per run and across runs, as added keys
 - **Digest format 1.6.0** keeps the codes, and of badly formatted values only their number. Digests from earlier versions open with unknown codes
+
+### AgentTest v2.2.0
+#### Changes
+- **The order of the repetition settings changed.** The count is now the first one stated of: your value (`--repetitions` or the TUI), the test's line in the suite file, the suite-wide count, the test's own count; otherwise 1. Before, the test's own count won over the suite. All other settings are unchanged. A saved suite whose counts change through this cannot be continued
+- **The Repetitions screen's input holds only your own value.** The defaults of all selected suites are listed separately, a suite with different counts as a range. Enter with nothing entered keeps each suite's defaults; a value applies to all selected suites and can be erased later
+- **A held reply can wait for several dispatches** (`release_when` with a list), all started or all finished
+- **The internal summary has two new sections:** tests with results from different test versions, and the AgentTest version of each report
+- **The tests `mixed-dependencies`, `eight-domains` and `parallel-at-two-levels` no longer depend on the start order of parallel dispatches** (test version 2)
+#### Bugfixes
+- **A busy machine no longer makes runs fail.** A short file conflict on the plugin marker is no fault, and waiting for the run-state lock lasts longer under load. A stuck lock is still reported
+- **A lock is no longer taken over from a process that has just acquired it**
+- **Claude Code's `<synthetic>` log entries no longer make a run `MODEL UNVERIFIED`** (needs LogAnalyzer v1.8.1)
 
 ### AgentTest v2.1.1
 #### Bugfixes

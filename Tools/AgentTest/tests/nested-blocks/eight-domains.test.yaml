@@ -1,8 +1,11 @@
 schema_version: 1
 name: eight-domains
 id: 98
-version: 1
+version: 2
 changelog:
+  - version: 2
+    date: "2026-12-27"
+    changes: "The stub that replies first now waits for all seven other members of the group to have started, not just Returns, so the measured concurrency no longer depends on the order in which the dispatches are started."
   - version: 1
     date: "2026-12-24"
     changes: "Initial."
@@ -11,8 +14,8 @@ description: >
   nothing and start together, each with its own planner. Integration waits
   for all of them. A forgotten domain leaves the replies held or a selector
   without a dispatch; a domain dispatched twice is an extra. The last domain
-  replies once the one before it has started; the others reply after the
-  last one has finished.
+  replies once all the others have started; they reply after the last one
+  has finished.
 
 layer: orchestrator
 negative: false

@@ -19,18 +19,24 @@ type instanceSources struct {
 	ends        []endGaps // one entry per invocation_end, in stream order
 	recordModel bool      // some counted usage_record names a model
 	recordUsage bool      // some counted usage_record carries a token_usage key
+	// lastRecordModel is the model of the last counted usage_record that is not
+	// synthetic; empty without such a record.
+	lastRecordModel domain.ModelID
 }
 
 // noteEnd remembers the gaps of one invocation_end event for the later decision.
-func (s *instanceSources) noteEnd(end *domain.InvocationEndFields) {
+func (s *instanceSources) noteEnd(model domain.ModelID, hasUsage bool) {
 	s.ends = append(s.ends, endGaps{
-		missingModel: end.Model.IsEmpty(),
-		missingUsage: !end.HasUsage,
+		missingModel: model.IsEmpty(),
+		missingUsage: !hasUsage,
 	})
 }
 
 // noteRecord remembers what a usage_record event supplies for its instance.
 func (s *instanceSources) noteRecord(rec *domain.UsageRecordFields) {
+	if !rec.Model.IsSynthetic() {
+		s.lastRecordModel = rec.Model
+	}
 	if !rec.Model.IsEmpty() {
 		s.recordModel = true
 	}

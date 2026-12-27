@@ -44,6 +44,9 @@ type modScenario struct {
 	FailLog           bool        `json:"failLog,omitempty"`
 	AbortCalls        []abortCall `json:"abortCalls,omitempty"`
 	Steps             []modStep   `json:"steps"`
+	// MarkerFailMs makes writing the marker fail for this long after the first
+	// attempt, -1 for ever.
+	MarkerFailMs int `json:"markerFailMs,omitempty"`
 }
 
 // abortCall makes the host reject one release call of a dispatch, counted from
@@ -74,6 +77,8 @@ type modRun struct {
 	MissingProgram bool
 	// CallLimitMs replaces the mod's own time limit of one release call.
 	CallLimitMs int
+	// BeforeStart is called with the marker's path before the mod runs.
+	BeforeStart func(markerPath string)
 }
 
 // setCallLimit rewrites the release call limit defined in the copied mod.
@@ -119,6 +124,17 @@ type modDriverResult struct {
 		ForwardedUnchanged bool   `json:"forwardedUnchanged"`
 		ResultUnchanged    bool   `json:"resultUnchanged"`
 	} `json:"toolCalls"`
+	// MarkerAttempts holds the time in ms of each write of the marker while
+	// MarkerFailMs was set.
+	MarkerAttempts []int64 `json:"markerAttempts"`
+	// MarkerWrites and MarkerWriteFailures count the writes of the marker that
+	// succeeded and that were rejected.
+	MarkerWrites        int `json:"markerWrites"`
+	MarkerWriteFailures int `json:"markerWriteFailures"`
+	// RejectedFaultWrites holds the file name of each harness fault whose write
+	// was rejected because of FailFaultWrites.
+	RejectedFaultWrites []string `json:"rejectedFaultWrites"`
+
 	LoadError string `json:"loadError"`
 	StepError string `json:"stepError"`
 }
@@ -194,6 +210,9 @@ func runMod(t *testing.T, run modRun) modOutcome {
 	scriptDir := t.TempDir()
 	sb := newSandbox(t, t.TempDir())
 	writeDefaultDefinition(t, sb)
+	if run.BeforeStart != nil {
+		run.BeforeStart(filepath.Join(sb.ControlDir, pluginMarkerFile))
+	}
 
 	interceptor := node
 	if run.MissingProgram {

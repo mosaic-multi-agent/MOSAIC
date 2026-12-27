@@ -1,71 +1,109 @@
 package screens
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 )
 
-// RepetitionsScreen accepts numeric input for the repetition count.
-// Only digit characters are accepted; non-digit keys are silently ignored.
-// Enter confirms the current draft value and sets Done; Esc sets Back.
+// RepetitionsScreen accepts the user's repetition count and lists what each
+// selected suite runs without one. Only digits are accepted; an empty input or
+// zero means there is no override. Enter confirms the input and sets Done; Esc
+// sets Back. Up, Down, PgUp and PgDn scroll a suite list that does not fit.
 type RepetitionsScreen struct {
-	value  int // last confirmed value (or initial)
-	entry  *draftEntry
-	width  int
-	styles Styles
-	done   bool
-	back   bool
+	entry    *draftEntry
+	override *int // confirmed value, nil when there is none
+	defaults []SuiteRepetitions
+	offset   int // first visible line of the suite list
+	width    int
+	height   int // 0 or less means unlimited
+	styles   Styles
+	done     bool
+	back     bool
 }
 
-// NewRepetitionsScreen creates a RepetitionsScreen initialized to initial.
-func NewRepetitionsScreen(initial int, width int, styles Styles) *RepetitionsScreen {
-	return &RepetitionsScreen{
-		entry:  newDigitEntry(width),
-		value:  initial,
-		width:  width,
-		styles: styles,
+// NewRepetitionsScreen creates the screen. override is the user's current
+// value, nil when there is none. height 0 or less means unlimited.
+func NewRepetitionsScreen(override *int, defaults []SuiteRepetitions, width, height int, styles Styles) *RepetitionsScreen {
+	s := &RepetitionsScreen{
+		entry:    newDigitEntry(width),
+		override: copyCount(override),
+		defaults: defaults,
+		width:    width,
+		height:   height,
+		styles:   styles,
 	}
+	s.showConfirmed()
+	return s
 }
 
-// Update processes a key message. Digit keys append to the draft; Enter
-// commits the draft and sets Done; Esc sets Back; non-digit keys are ignored.
+// Update processes a key message.
 func (s *RepetitionsScreen) Update(msg tea.Msg) tea.Cmd {
 	key, ok := msg.(tea.KeyMsg)
-	if !ok {
+	if !ok || s.scroll(key.Type) {
 		return nil
 	}
 	res := s.entry.update(key)
 	switch {
 	case res.submitted:
-		if res.draft != "" {
-			if n, err := strconv.Atoi(res.draft); err == nil {
-				s.value = n
-			}
-		}
-		s.done = true
+		s.submit(res.draft)
 	case res.back:
 		s.back = true
 	}
 	return nil
 }
 
-// View renders the repetitions screen with theme-resolved styles.
-func (s *RepetitionsScreen) View() string {
-	display := s.entry.draft()
-	if display == "" {
-		display = fmt.Sprintf("%d", s.value)
+// submit confirms draft. A draft that is not a count stays in the input and
+// leaves the confirmed value unchanged; the screen explains why.
+func (s *RepetitionsScreen) submit(draft string) {
+	// The submitting entry has cleared itself; put the input back.
+	s.entry.field.SetValue(draft)
+	value, err := parseOverride(draft)
+	if err != nil {
+		return
 	}
-	title := s.styles.Title.Render("Repetitions")
-	value := s.entry.render(display, s.styles.Selected)
-	help := s.styles.Help.Render("type digits  backspace delete  enter confirm  esc back")
-	content := title + "\n\n  " + value + "\n\n" + help
-	if s.width > 0 {
-		return lipgloss.NewStyle().Width(s.width).Render(content)
+	s.override = value
+	s.done = true
+}
+
+// parseOverride reads an input as an override, nil when it asks for none.
+func parseOverride(input string) (*int, error) {
+	if input == "" {
+		return nil, nil
 	}
-	return content
+	n, err := strconv.Atoi(input)
+	switch {
+	case errors.Is(err, strconv.ErrRange):
+		return nil, errors.New("the number is too large")
+	case err != nil:
+		return nil, errors.New("this is not a number")
+	case n == 0:
+		return nil, nil
+	}
+	return &n, nil
+}
+
+// enterEffect states what Enter does with the input as it is now.
+func (s *RepetitionsScreen) enterEffect() string {
+	value, err := parseOverride(s.entry.draft())
+	switch {
+	case err != nil:
+		return fmt.Sprintf("Enter: %s, nothing is confirmed", err)
+	case value == nil:
+		return "Enter: each suite keeps its own default"
+	}
+	return fmt.Sprintf("Enter: %d repetitions for all selected suites", *value)
+}
+
+// showConfirmed puts the confirmed value into the input.
+func (s *RepetitionsScreen) showConfirmed() {
+	text := ""
+	if s.override != nil {
+		text = strconv.Itoa(*s.override)
+	}
+	s.entry.field.SetValue(text)
 }
 
 // Done reports whether the user confirmed the repetition count.
@@ -74,27 +112,30 @@ func (s *RepetitionsScreen) Done() bool { return s.done }
 // Back reports whether the user pressed Esc to navigate backward.
 func (s *RepetitionsScreen) Back() bool { return s.back }
 
-// Reset clears the Done and Back flags, discards any in-progress digit
-// draft, and clears the edited flag so the screen behaves as if freshly entered.
+// Reset clears the Done and Back flags and puts the confirmed value back into
+// the input.
 func (s *RepetitionsScreen) Reset() {
 	s.done = false
 	s.back = false
 	s.entry.reset()
+	s.showConfirmed()
 }
 
-// WasEdited reports whether the user has pressed at least one digit or
-// backspace key since the screen was created or last Reset. Callers use this
-// to distinguish "user pressed Enter without typing" (WasEdited false, initial
-// value should not be committed as an override) from "user typed something"
-// (WasEdited true, the confirmed Value should be committed).
-func (s *RepetitionsScreen) WasEdited() bool { return s.entry.edited }
-
-// Resize updates the available width without affecting Done, Back, or the
-// current value.
-func (s *RepetitionsScreen) Resize(width int) {
+// Resize updates the available width and height without affecting Done, Back,
+// or the current value.
+func (s *RepetitionsScreen) Resize(width, height int) {
 	s.width = width
+	s.height = height
 	s.entry.setWidth(width)
 }
 
-// Value returns the currently confirmed repetition count.
-func (s *RepetitionsScreen) Value() int { return s.value }
+// Value returns the confirmed override, nil when there is none.
+func (s *RepetitionsScreen) Value() *int { return copyCount(s.override) }
+
+func copyCount(n *int) *int {
+	if n == nil {
+		return nil
+	}
+	v := *n
+	return &v
+}

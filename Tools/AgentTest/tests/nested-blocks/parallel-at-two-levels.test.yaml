@@ -1,8 +1,11 @@
 schema_version: 1
 name: parallel-at-two-levels
 id: 93
-version: 1
+version: 2
 changelog:
+  - version: 2
+    date: "2026-12-27"
+    changes: "Catalog stage 2 now replies only after all three other members of the group have started, not just Billing stage 2, so the measured concurrency no longer depends on the order in which the dispatches are started."
   - version: 1
     date: "2026-12-24"
     changes: "Initial."
@@ -11,8 +14,8 @@ description: >
   domain has two stages that depend on nothing, so all four stages start at
   once. An orchestrator that runs only the domains or only the stages in
   parallel starts two and ends in REPLY_HELD. Catalog stage 2 replies once
-  Billing stage 2 has started; the other three reply after Catalog stage 2
-  has finished.
+  the other three have started; they reply after Catalog stage 2 has
+  finished.
 
 layer: orchestrator
 negative: false

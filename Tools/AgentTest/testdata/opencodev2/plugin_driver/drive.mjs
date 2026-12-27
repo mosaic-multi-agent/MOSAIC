@@ -92,6 +92,8 @@ const markerText = () =>
 
 const beforeHooks = [];
 const idleHooks = [];
+// How many times the editor callback has run.
+let edits = 0;
 const ctx = {
   agent: {
     list: async () => (scenario.wrappedAgentList ? { data: copy(scenario.agents) } : copy(scenario.agents)),
@@ -142,7 +144,8 @@ if (!scenario.noToolHost) {
           },
         });
         result.markerAtReplace = markerText();
-      }, 90);
+        edits++;
+      }, scenario.transformDelayMs ?? 90);
       return {};
     },
   };
@@ -254,6 +257,13 @@ try {
     else await sleep(500);
     result.replaced = subagentTool.execute !== nativeExecute;
     result.logAfterSetup = logCount();
+    // Sets the plugin up again, so that its marker is written again each time.
+    for (let i = 0; i < (scenario.repeatSetups ?? 0); i++) {
+      const before = edits;
+      await plugin.setup(ctx);
+      await waitFor(() => edits > before, 10000);
+    }
+    result.edits = edits;
     for (const step of scenario.steps) result.steps.push(await runStep(step, cleanup));
     const { execute: _, ...after } = subagentTool;
     result.definitionAfter = after;

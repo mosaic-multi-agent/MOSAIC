@@ -56,9 +56,8 @@ var (
 	ErrSandboxNotFound   = errors.New("workspace: sandbox not found")
 )
 
-// defaultStalenessThreshold mirrors runstate.StalenessThreshold. It cannot
-// import that constant: runstate is a consumer of workspace, and importing
-// it back here would create a cycle.
+// defaultStalenessThreshold is the age from which a sandbox may be cleaned up
+// when the caller names none.
 const defaultStalenessThreshold = 30 * time.Second
 
 // subjectDirName and controlDirName are the two children of a sandbox root.

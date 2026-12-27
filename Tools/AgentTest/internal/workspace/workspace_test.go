@@ -260,8 +260,7 @@ func TestReap_DryRunReportsWithoutDeleting(t *testing.T) {
 func TestReap_ReclaimsAWorkspaceAgedPastOlderThanEvenWithALivePID(t *testing.T) {
 	// Arrange: the holder's PID is genuinely alive, but the lock is older
 	// than the staleness threshold — the age-based ("stale") reclaim path,
-	// distinct from the dead-holder path covered above. Mirrors the lock
-	// protocol's separate staleness-threshold reclaim.
+	// distinct from the dead-holder path covered above.
 	clock := newFakeClock()
 	root := t.TempDir()
 	mgr := workspace.NewManager(root, clock)

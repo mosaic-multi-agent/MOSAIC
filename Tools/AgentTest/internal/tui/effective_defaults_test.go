@@ -117,7 +117,7 @@ func TestSettingsEntries_Repetitions_ResolverReturnsDefault_ShowsNumber(t *testi
 	suiteDefault := 3
 	o := newFixtureOptions([]string{"suite-a.yaml"}, newFakeSuiteRunner())
 	o.ResolveSuiteDefaults = testResolver(map[string]SuiteDefaults{
-		"suite-a.yaml": {Repetitions: intPtr(suiteDefault)},
+		"suite-a.yaml": fixedDefaults(suiteDefault),
 	})
 	m := NewModel(o)
 	// No user override set; the suite's authored default (3) should show.
@@ -134,62 +134,27 @@ func TestSettingsEntries_Repetitions_ResolverReturnsDefault_ShowsNumber(t *testi
 	t.Errorf("SettingsEntries() produced no SettingRepetitions entry")
 }
 
-// TestSettingsEntries_Repetitions_SuiteDeclaresNoDefault_DegradesToLabel
-// verifies that when ResolveSuiteDefaults returns SuiteDefaults{Repetitions:
-// nil} (the suite file declares no repetitions default), the entry degrades
-// gracefully to a non-empty label. It must not show a raw "0" (zero is not a
-// valid repetitions count and would mislead the user).
-func TestSettingsEntries_Repetitions_SuiteDeclaresNoDefault_DegradesToLabel(t *testing.T) {
+// TestSettingsEntries_Repetitions_CountsNotDetermined_ShowsNotKnown verifies
+// that a suite whose counts cannot be determined is shown as not known, never
+// as a number.
+func TestSettingsEntries_Repetitions_CountsNotDetermined_ShowsNotKnown(t *testing.T) {
 	o := newFixtureOptions([]string{"suite-a.yaml"}, newFakeSuiteRunner())
 	o.ResolveSuiteDefaults = testResolver(map[string]SuiteDefaults{
-		"suite-a.yaml": {Repetitions: nil}, // suite declares no default
+		"suite-a.yaml": {Repetitions: nil}, // counts cannot be determined
 	})
 	m := NewModel(o)
 
-	entries := m.SettingsEntries()
-	for _, e := range entries {
-		if e.Kind == SettingRepetitions {
-			if e.Display == "" {
-				t.Errorf("SettingsEntry{Kind: %q}.Display is empty when suite declares no default; want a non-empty fallback label", e.Kind)
-			}
-			if e.Display == "0" {
-				t.Errorf("SettingsEntry{Kind: %q}.Display = %q; must not show '0' when the suite declares no repetitions default (would mislead the user into thinking zero tests run)", e.Kind, e.Display)
-			}
-			return
-		}
-	}
-	t.Errorf("SettingsEntries() produced no SettingRepetitions entry")
+	assertRepetitionsEntry(t, m, "suite-a.yaml: not known (suite defaults)")
 }
 
-// TestSettingsEntries_Repetitions_ResolverError_DegradesToUnknown verifies
-// that when ResolveSuiteDefaults returns an error, the repetitions entry
-// degrades to an "unknown" or fallback display rather than blocking or
-// panicking. Navigation must remain functional after a parse failure
-// (AC10.2's "degrade to ProvenanceUnknown rather than blocking").
-func TestSettingsEntries_Repetitions_ResolverError_DegradesToUnknown(t *testing.T) {
+// TestSettingsEntries_Repetitions_ResolverError_ShowsNotKnown verifies that a
+// suite whose resolver fails is shown as not known.
+func TestSettingsEntries_Repetitions_ResolverError_ShowsNotKnown(t *testing.T) {
 	o := newFixtureOptions([]string{"suite-a.yaml"}, newFakeSuiteRunner())
 	o.ResolveSuiteDefaults = alwaysErrorResolver("suite file is malformed")
 	m := NewModel(o)
 
-	var entries []SettingsEntry
-	func() {
-		defer func() {
-			if r := recover(); r != nil {
-				t.Fatalf("SettingsEntries() panicked after resolver error: %v", r)
-			}
-		}()
-		entries = m.SettingsEntries()
-	}()
-
-	for _, e := range entries {
-		if e.Kind == SettingRepetitions {
-			if e.Display == "" {
-				t.Errorf("SettingsEntry{Kind: %q}.Display is empty after resolver error; want an 'unknown' or fallback label", e.Kind)
-			}
-			return
-		}
-	}
-	t.Errorf("SettingsEntries() produced no SettingRepetitions entry after resolver error")
+	assertRepetitionsEntry(t, m, "suite-a.yaml: not known (suite defaults)")
 }
 
 // ---------------------------------------------------------------------------
@@ -204,7 +169,7 @@ func TestSettingsEntries_Repetitions_ResolverError_DegradesToUnknown(t *testing.
 func TestSettingsEntries_Repetitions_SuiteDefault_ShowsDefaultProvenance(t *testing.T) {
 	o := newFixtureOptions([]string{"suite-a.yaml"}, newFakeSuiteRunner())
 	o.ResolveSuiteDefaults = testResolver(map[string]SuiteDefaults{
-		"suite-a.yaml": {Repetitions: intPtr(5)},
+		"suite-a.yaml": fixedDefaults(5),
 	})
 	m := NewModel(o)
 	// No user override.
@@ -232,7 +197,7 @@ func TestSettingsEntries_Repetitions_UserOverride_ShowsOverrideValue(t *testing.
 	userOverride := 9
 	o := newFixtureOptions([]string{"suite-a.yaml"}, newFakeSuiteRunner())
 	o.ResolveSuiteDefaults = testResolver(map[string]SuiteDefaults{
-		"suite-a.yaml": {Repetitions: intPtr(suiteDefault)},
+		"suite-a.yaml": fixedDefaults(suiteDefault),
 	})
 	m := NewModel(o)
 	m.repetitions = intPtr(userOverride) // user explicitly set an override
@@ -257,7 +222,7 @@ func TestSettingsEntries_Repetitions_UserOverride_ShowsOverrideValue(t *testing.
 func TestSettingsEntries_Repetitions_UserOverride_ShowsOverrideProvenance(t *testing.T) {
 	o := newFixtureOptions([]string{"suite-a.yaml"}, newFakeSuiteRunner())
 	o.ResolveSuiteDefaults = testResolver(map[string]SuiteDefaults{
-		"suite-a.yaml": {Repetitions: intPtr(3)},
+		"suite-a.yaml": fixedDefaults(3),
 	})
 	m := NewModel(o)
 	m.repetitions = intPtr(7) // user override
@@ -285,7 +250,7 @@ func TestSettingsEntries_Repetitions_OverrideAndSuiteDefault_DisplayDiffer(t *te
 	// but the provenance must differ so the labels are not identical.
 	o := newFixtureOptions([]string{"suite-a.yaml"}, newFakeSuiteRunner())
 	o.ResolveSuiteDefaults = testResolver(map[string]SuiteDefaults{
-		"suite-a.yaml": {Repetitions: intPtr(5)},
+		"suite-a.yaml": fixedDefaults(5),
 	})
 
 	// With suite default.
@@ -331,8 +296,8 @@ func TestSuiteNavigation_MovingCursor_UpdatesRepetitionsDefault(t *testing.T) {
 	suiteBDefault := 7
 	o := newFixtureOptions([]string{"suite-a.yaml", "suite-b.yaml"}, newFakeSuiteRunner())
 	o.ResolveSuiteDefaults = testResolver(map[string]SuiteDefaults{
-		"suite-a.yaml": {Repetitions: intPtr(suiteADefault)},
-		"suite-b.yaml": {Repetitions: intPtr(suiteBDefault)},
+		"suite-a.yaml": fixedDefaults(suiteADefault),
+		"suite-b.yaml": fixedDefaults(suiteBDefault),
 	})
 	m := NewModel(o)
 	m = advanceToRunFlow(t, m) // navigate through mode-select to ScreenSuiteSelect
@@ -378,8 +343,8 @@ func TestSuiteNavigation_MovingCursorBack_RestoresPreviousSuiteDefault(t *testin
 	suiteBDefault := 8
 	o := newFixtureOptions([]string{"suite-a.yaml", "suite-b.yaml"}, newFakeSuiteRunner())
 	o.ResolveSuiteDefaults = testResolver(map[string]SuiteDefaults{
-		"suite-a.yaml": {Repetitions: intPtr(suiteADefault)},
-		"suite-b.yaml": {Repetitions: intPtr(suiteBDefault)},
+		"suite-a.yaml": fixedDefaults(suiteADefault),
+		"suite-b.yaml": fixedDefaults(suiteBDefault),
 	})
 	m := NewModel(o)
 
@@ -413,7 +378,7 @@ func TestStartSuite_SuiteDefault_NoUserOverride_PreflightGetsNilRepetitions(t *t
 	runner := newFakeSuiteRunner()
 	o := newFixtureOptions([]string{"suite-a.yaml"}, runner)
 	o.ResolveSuiteDefaults = testResolver(map[string]SuiteDefaults{
-		"suite-a.yaml": {Repetitions: intPtr(4)},
+		"suite-a.yaml": fixedDefaults(4),
 	})
 	o.Preflight = func(in preflight.Input) (preflight.Plan, authoring.Report) {
 		captured = in
@@ -444,7 +409,7 @@ func TestStartSuite_UserOverride_PreflightGetsOverrideValue(t *testing.T) {
 	runner := newFakeSuiteRunner()
 	o := newFixtureOptions([]string{"suite-a.yaml"}, runner)
 	o.ResolveSuiteDefaults = testResolver(map[string]SuiteDefaults{
-		"suite-a.yaml": {Repetitions: intPtr(2)}, // suite default differs from user override
+		"suite-a.yaml": fixedDefaults(2), // suite default differs from user override
 	})
 	o.Preflight = func(in preflight.Input) (preflight.Plan, authoring.Report) {
 		captured = in

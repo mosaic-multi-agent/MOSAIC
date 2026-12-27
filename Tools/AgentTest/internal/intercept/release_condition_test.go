@@ -28,7 +28,7 @@ func awaited(agent, artifact string, match int) domain.DispatchSelector {
 // heldStub answers the agent's first call, releasing the reply only on the event.
 func heldStub(agent string, event domain.ReleaseEvent, sel domain.DispatchSelector) domain.Stub {
 	stub := directStub(agent, 1, heldReply)
-	stub.ReleaseWhen = &domain.ReleaseCondition{Event: event, Dispatch: sel}
+	stub.ReleaseWhen = &domain.ReleaseCondition{Event: event, Dispatches: []domain.DispatchSelector{sel}}
 	return stub
 }
 
@@ -104,7 +104,7 @@ func TestDirect_ReleaseCondition_IsKeptWithTheTrackedDispatch(t *testing.T) {
 
 	got := s.tracked("held").ReleaseWhen
 
-	if got == nil || got.Event != domain.ReleaseOnFinished || got.Dispatch.Match != 2 {
+	if got == nil || got.Event != domain.ReleaseOnFinished || len(got.Dispatches) != 1 || got.Dispatches[0].Match != 2 {
 		t.Errorf("ReleaseWhen = %+v, want the stub's condition", got)
 	}
 }
@@ -250,7 +250,8 @@ func TestDirect_ReleaseCondition_TwoCopiesAreReleasedInReverseOrder(t *testing.T
 	}
 	first := copyStub("x.md", `{"copy":"x"}`)
 	first.ReleaseWhen = &domain.ReleaseCondition{
-		Event: domain.ReleaseOnFinished, Dispatch: awaited("worker", "y.md", 0),
+		Event:      domain.ReleaseOnFinished,
+		Dispatches: []domain.DispatchSelector{awaited("worker", "y.md", 0)},
 	}
 	s := newDirectSession(t, directRegistry(first, copyStub("y.md", `{"copy":"y"}`)))
 	s.preOut("worker", "x", "x.md")

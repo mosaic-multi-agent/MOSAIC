@@ -26,6 +26,9 @@ const PERMISSION_DENIED = "Permission denied: subagent";
 const INTERCEPTOR_TIMEOUT_MS = 60000;
 // Release calls start this far apart; the total waiting time is not limited.
 const RELEASE_INTERVAL_MS = 400;
+// How long writing the marker is tried, and the longest pause between tries.
+const MARKER_LIMIT_MS = 1500;
+const MARKER_PAUSE_MS = 20;
 const FAULTS_DIR = __FAULTS_DIR__;
 const MARKER_PATH = __MARKER_PATH__;
 const RUN_ID = __RUN_ID__;
@@ -59,15 +62,30 @@ function writeFault(token, cause) {
   } catch {}
 }
 
+// pause blocks for ms, as the host callback that writes the marker is
+// synchronous.
+function pause(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
 // writeMarker states whether this run's subagent tool was replaced. Without a
-// marker saying it was, the run is not trusted.
+// marker saying it was, the run is not trusted. Replacing the marker fails on
+// Windows while it is open for reading, so it is tried again for a while.
 function writeMarker(attached) {
-  try {
-    const temporary = MARKER_PATH + ".tmp";
-    writeFileSync(temporary, JSON.stringify({ run_id: RUN_ID, attached }));
-    renameSync(temporary, MARKER_PATH);
-  } catch (e) {
-    writeFault("", "the plugin marker could not be written: " + (e && e.message));
+  const temporary = MARKER_PATH + ".tmp";
+  const deadline = Date.now() + MARKER_LIMIT_MS;
+  for (let wait = 1; ; wait = Math.min(wait * 2, MARKER_PAUSE_MS)) {
+    try {
+      writeFileSync(temporary, JSON.stringify({ run_id: RUN_ID, attached }));
+      renameSync(temporary, MARKER_PATH);
+      return;
+    } catch (e) {
+      if (Date.now() >= deadline) {
+        writeFault("", "the plugin marker could not be written: " + (e && e.message));
+        return;
+      }
+    }
+    pause(wait);
   }
 }
 
