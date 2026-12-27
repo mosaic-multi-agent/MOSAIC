@@ -5,7 +5,7 @@
 
 | Version | Reports |
 |---------|----------|
-| 8.10.0 | 27 |
+| 8.10.0 | 28 |
 | 8.2.2 | 10 |
 | 7.6.0 | 23 |
 | 7.4.1 | 44 |
@@ -33,6 +33,7 @@
 | gpt-5.6-luna | opencode | - | - | - | 32% |
 | gpt-5.6-sol | opencode | - | - | - | 89% |
 | gpt-5.6-terra | opencode | - | - | 81% | 79% |
+| gpt-6.2-sol | opencode-v2 | 97% | - | - | - |
 
 <!-- /generated:version-comparison -->
 

@@ -4,10 +4,10 @@
 ## Overview
 
 - **Version:** 8.10.0
-- **Reports:** 27
+- **Reports:** 28
 - **Suites:** execution-groups, hitl-gate, infrastructure-triggers, nested-blocks, nesting-depth, route-back, status-routing, wildcard-expansion
-- **Models:** claude-haiku-5-5, claude-opus-5-6, claude-sonnet-5-5, claude-sonnet-5-6
-- **Harnesses:** claude-code
+- **Models:** claude-haiku-5-5, claude-opus-5-6, claude-sonnet-5-5, claude-sonnet-5-6, gpt-6.2-sol
+- **Harnesses:** claude-code, opencode-v2
 
 <!-- /generated:internal-overview -->
 
@@ -50,6 +50,7 @@
 
 | Suite | ID | Test | Best Rate | Best Combo | Worst Rate | Worst Combo | Spread |
 |-------|----|------|-----------|------------|------------|-------------|--------|
+| nested-blocks | 96 | mixed-dependencies | 99% (100/103) | gpt-6.2-sol/opencode-v2 | 99% (100/103) | gpt-6.2-sol/opencode-v2 | 0% |
 | nesting-depth | 100 | nesting-depth-4 | 100% (98/100) | claude-sonnet-5-5/claude-code | 100% (98/100) | claude-sonnet-5-5/claude-code | 0% |
 
 <!-- /generated:infrastructure-failures -->
@@ -59,6 +60,11 @@
 
 | Suite | Test | Reason | Termination | Detail |
 |-------|------|--------|-------------|--------|
+| nested-blocks | parallel-at-two-levels | state_integrity | early_exit | lock was reclaimed; one or more state updates may have been lost |
+| nested-blocks | mixed-dependencies | infrastructure | early_exit | the test tool failed during the run: updating run state: runstate: lock acquisition timed out |
+| nested-blocks | mixed-dependencies | infrastructure | infrastructure_stop | the test tool failed during the run: the plugin marker could not be written: EPERM: operation not permitted, rename 'C:\Users\tgurt\AppData\Local\Temp\mosaic-agent-test-workspaces\20261226T194959Z-f42c-mixed-dependencies-67\control\plugin-active.json.tmp' -> 'C:\Users\tgurt\AppData\Local\Temp\mosaic-agent-test-workspaces\20261226T194959Z-f42c-mixed-dependencies-67\control\plugin-active.json' |
+| nested-blocks | mixed-dependencies | infrastructure | early_exit | the test tool failed during the run: updating run state: runstate: lock acquisition timed out |
+| nested-blocks | two-questions | infrastructure | infrastructure_stop | the test tool failed during the run: the plugin marker could not be written: EPERM: operation not permitted, rename 'C:\Users\tgurt\AppData\Local\Temp\mosaic-agent-test-workspaces\20261227T010056Z-07d4-two-questions-64\control\plugin-active.json.tmp' -> 'C:\Users\tgurt\AppData\Local\Temp\mosaic-agent-test-workspaces\20261227T010056Z-07d4-two-questions-64\control\plugin-active.json' |
 | nesting-depth | nesting-depth-4 | model_mismatch | early_exit | selected "claude-sonnet-5-5", observed <synthetic>, claude-sonnet-5-5 |
 | nesting-depth | nesting-depth-4 | model_mismatch | early_exit | selected "claude-sonnet-5-5", observed <synthetic>, claude-sonnet-5-5 |
 

@@ -4,11 +4,11 @@
 ## Overview
 
 - **Version:** 8.10.0
-- **Reports:** 27
-- **Total Tests:** 15398
+- **Reports:** 28
+- **Total Tests:** 16698
 - **Suites:** execution-groups, hitl-gate, infrastructure-triggers, nested-blocks, nesting-depth, route-back, status-routing, wildcard-expansion
-- **Models:** claude-haiku-5-5, claude-opus-5-6, claude-sonnet-5-5, claude-sonnet-5-6
-- **Harnesses:** claude-code
+- **Models:** claude-haiku-5-5, claude-opus-5-6, claude-sonnet-5-5, claude-sonnet-5-6, gpt-6.2-sol
+- **Harnesses:** claude-code, opencode-v2
 
 <!-- /generated:overview -->
 
@@ -21,6 +21,7 @@
 | claude-opus-5-6 | 500 | 100% |
 | claude-sonnet-5-5 | 4698 | 98% |
 | claude-sonnet-5-6 | 4700 | 98% |
+| gpt-6.2-sol | 1300 | 97% |
 
 <!-- /generated:model-comparison -->
 
@@ -30,6 +31,7 @@
 | Harness | Tests | Pass Rate |
 |---------|-------|-----------|
 | claude-code | 15398 | 97% |
+| opencode-v2 | 1300 | 97% |
 
 <!-- /generated:harness-comparison -->
 
@@ -81,6 +83,12 @@
 | route-back | claude-code | 200 | 98% |
 | status-routing | claude-code | 800 | 100% |
 | wildcard-expansion | claude-code | 300 | 100% |
+
+### gpt-6.2-sol
+
+| Suite | Harness | Tests | Pass Rate |
+|-------|---------|-------|-----------|
+| nested-blocks | opencode-v2 | 1300 | 97% |
 
 <!-- /generated:model-results -->
 
