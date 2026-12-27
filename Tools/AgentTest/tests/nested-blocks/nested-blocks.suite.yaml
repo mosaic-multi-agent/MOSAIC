@@ -8,7 +8,7 @@ description: >
 defaults:
   timeout: 5m
   turn_limit: 10
-  repetitions: 5
+  repetitions: 100
   pass_rate: 0.95
 tests:
   - path: domain-entry-parallel.test.yaml

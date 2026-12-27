@@ -5,8 +5,8 @@
 
 | Version | Reports |
 |---------|----------|
+| 8.10.0 | 27 |
 | 8.2.2 | 10 |
-| 8.10.0 | 1 |
 | 7.6.0 | 23 |
 | 7.4.1 | 44 |
 
@@ -17,18 +17,19 @@
 <!-- generated:version-comparison -->
 ## Version Comparison
 
-| Model | Harness | 8.2.2 | 8.10.0 | 7.6.0 | 7.4.1 |
+| Model | Harness | 8.10.0 | 8.2.2 | 7.6.0 | 7.4.1 |
 |-------|--------|--------|--------|--------|--------|
 | claude-fable-5 | claude-code | - | - | - | 39% |
 | claude-haiku-4-5 | claude-code | - | - | 51% | 52% |
-| claude-haiku-5-5 | claude-code | 86% | - | - | - |
+| claude-haiku-5-5 | claude-code | 95% | 86% | - | - |
 | claude-opus-4-6 | claude-code | - | - | - | 78% |
 | claude-opus-5 | claude-code | - | - | 50% | 96% |
 | claude-opus-5-5 | claude-code | - | - | 92% | - |
+| claude-opus-5-6 | claude-code | 100% | - | - | - |
 | claude-sonnet-4-6 | claude-code | - | - | - | 86% |
 | claude-sonnet-5 | claude-code | - | - | 90% | 83% |
-| claude-sonnet-5-5 | claude-code | 93% | - | 95% | - |
-| claude-sonnet-5-6 | claude-code | - | 100% | - | - |
+| claude-sonnet-5-5 | claude-code | 98% | 93% | 95% | - |
+| claude-sonnet-5-6 | claude-code | 98% | - | - | - |
 | gpt-5.6-luna | opencode | - | - | - | 32% |
 | gpt-5.6-sol | opencode | - | - | - | 89% |
 | gpt-5.6-terra | opencode | - | - | 81% | 79% |

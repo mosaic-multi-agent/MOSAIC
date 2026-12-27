@@ -448,6 +448,8 @@ A subject that never dispatches a collaborator, for example one that aborts earl
 
 The evidence carries two things for the subject model: the **selected** model (what the run was configured to use) and the **observed** model(s) (what the run's logs say the subject session used). After the subject finishes and before teardown, the runner asks the observed-model port, which delegates to `mosaic-log-analyzer report`, for the observed models. A missing port or a port error is recorded as "no evidence"; the selection is never substituted for an observation. Models used by stub invocations are neither verified nor recorded.
 
+A message the harness writes itself, such as Claude Code's `<synthetic>` entry for a failed API call, is not a model call and never an observed model. A run with only such entries has no evidence.
+
 A run is **valid** only when every observed subject model equals the selected subject model by exact string equality (an alias, a case difference or a suffix difference is a mismatch). Otherwise the run is invalid:
 
 - **Mismatch:** an observed model differs from the selection.

@@ -7,7 +7,7 @@ description: >
 defaults:
   timeout: 10m
   turn_limit: 40
-  repetitions: 5
+  repetitions: 100
   pass_rate: 0.0
 tests:
   - path: nesting-depth-3.test.yaml
