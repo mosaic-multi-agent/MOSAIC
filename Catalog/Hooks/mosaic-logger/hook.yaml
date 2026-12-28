@@ -1,6 +1,6 @@
 schema_version: "1"
 id: mosaic-logger
-version: 1.13.0
+version: 1.13.1
 # description is user-facing: the Deploy tool shows it in the hook picker.
 # Keep it short and actionable; maintainer detail belongs in the comments below.
 description: >-
@@ -74,8 +74,16 @@ variants:
         target: mosaic_logger_provider.py
       - source: mosaic_logger_pending_dispatch.py
         target: mosaic_logger_pending_dispatch.py
+      - source: mosaic_logger_dispatch_link.py
+        target: mosaic_logger_dispatch_link.py
+      - source: mosaic_logger_reassign.py
+        target: mosaic_logger_reassign.py
+      - source: mosaic_logger_reassign_content.py
+        target: mosaic_logger_reassign_content.py
       - source: mosaic_logger_start_identity.py
         target: mosaic_logger_start_identity.py
+      - source: mosaic_logger_settle.py
+        target: mosaic_logger_settle.py
       - source: mosaic_logger_runstate.py
         target: mosaic_logger_runstate.py
       - source: mosaic_logger_export.py

@@ -33,6 +33,8 @@ DEBUG_ENV_VAR = "MOSAIC_LOGGER_DEBUG"
 WORKSPACE_ENV_VAR = "CLAUDE_PROJECT_DIR"
 USAGE_STATE_DIRNAME = ".usage-state"
 COMPLETION_CLAIM_DIRNAME = ".completion"
+REASSIGN_DIRNAME = ".reassign"
+GUARDS_DIRNAME = ".guards"
 
 # ---------------------------------------------------------------------------
 # Timestamp helpers (module-internal; used by core and callers)
@@ -311,6 +313,14 @@ class LogPaths:
         """
         return self.pending_dispatch_dir() / f"{sanitize_component(session_id)}.jsonl"
 
+    def dispatch_calls_entry(self, session_id: str) -> pathlib.Path:
+        """<...>/.pending-dispatch/<sanitize_component(session_id)>.calls
+
+        All captured dispatches of a session, kept for the whole session. The
+        extension keeps it apart from the queue files.
+        """
+        return self.pending_dispatch_dir() / f"{sanitize_component(session_id)}.calls"
+
     def quarantine_dir(self, run_id: str) -> pathlib.Path:
         """<root>/<run_id>/.quarantine/
 
@@ -367,6 +377,21 @@ class LogPaths:
         agent's current cycle.
         """
         return self.completion_claim_dir(run_id) / f"{sanitize_component(agent_id)}.json"
+
+    def reassign_dir(self, run_id: str, agent_id: str) -> pathlib.Path:
+        """<root>/<run_id>/.reassign/<sanitize_component(agent_id)>/
+
+        State of an unfinished move of one agent's log.
+        """
+        return self.run_root(run_id) / REASSIGN_DIRNAME / sanitize_component(agent_id)
+
+    def invocation_guard_entry(self, run_id: str, agent_id: str) -> pathlib.Path:
+        """Lock target guarding one agent's invocation folder."""
+        return self.run_root(run_id) / GUARDS_DIRNAME / f"agent-{sanitize_component(agent_id)}"
+
+    def assignment_guard_entry(self, run_id: str) -> pathlib.Path:
+        """Lock target guarding who holds which ID in a run."""
+        return self.run_root(run_id) / GUARDS_DIRNAME / "assignments"
 
 
 def build_paths(workspace_root: pathlib.Path,

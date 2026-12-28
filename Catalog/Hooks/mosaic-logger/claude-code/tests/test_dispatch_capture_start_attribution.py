@@ -110,16 +110,16 @@ class TestFollowingDispatchOfTheSameType(_FlowCase):
         self.assertEqual(sorted([_FIRST, _SECOND]), self.folders())
         self.assertEqual([], self.queued_ids())
 
-    def test_two_parallel_dispatches_start_in_arrival_order(self):
+    def test_two_parallel_dispatches_are_not_assigned_by_start_order(self):
         self.capture(_FIRST, "tu-1")
         self.capture(_SECOND, "tu-2")
         self.catch_all(_FIRST, "tu-1")
         self.catch_all(_SECOND, "tu-2")
         self.start("agent-aaa")
         self.start("agent-bbb")
-        self.assertEqual(_FIRST, self.mapped_instance("agent-aaa"))
-        self.assertEqual(_SECOND, self.mapped_instance("agent-bbb"))
-        self.assertEqual([], self.queued_ids())
+        self.assertRegex(self.mapped_instance("agent-aaa"), fallback_pattern(_TYPE))
+        self.assertRegex(self.mapped_instance("agent-bbb"), fallback_pattern(_TYPE))
+        self.assertEqual([_FIRST, _SECOND], self.queued_ids())
 
 
 if __name__ == "__main__":

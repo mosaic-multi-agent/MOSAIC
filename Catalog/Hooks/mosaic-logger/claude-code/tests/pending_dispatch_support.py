@@ -34,6 +34,10 @@ while not os.path.exists(go) and time.time() < deadline:
 if mode == "take":
     got = pending.take_pending_dispatch(paths, session, arg1 or None)
     print(json.dumps(got.agent_instance_id if got else None))
+elif mode == "capture":
+    import mosaic_logger
+    mosaic_logger.dispatch_capture(arg1)
+    print(json.dumps(True))
 else:
     ok = pending.put_pending_dispatch(paths, session, arg1, None, agent_type=arg2 or None)
     print(json.dumps(bool(ok)))
@@ -103,7 +107,9 @@ def run_actors(workspace, specs, session=SESSION):
     """Run one process per (mode, arg1, arg2) spec, released together.
 
     Returns each process's decoded JSON output in spec order. Modes: 'take'
-    (arg1 = agent type) and 'put' (arg1 = instance id, arg2 = agent type).
+    (arg1 = agent type), 'put' (arg1 = instance id, arg2 = agent type) and
+    'capture' (arg1 = PreToolUse payload JSON; the workspace comes from the
+    CLAUDE_PROJECT_DIR the actors inherit).
     """
     workspace = pathlib.Path(workspace)
     control = workspace / ".actors"

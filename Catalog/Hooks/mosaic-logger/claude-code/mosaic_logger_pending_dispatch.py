@@ -1,7 +1,7 @@
 """mosaic_logger_pending_dispatch.py - the per-session pending-dispatch queue.
 
-Owns: appending a captured dispatch (put) and consuming the oldest fresh dispatch of a
-given agent type (take). Both run under the same sidecar lock on the queue file, so a take's
+Owns: appending a captured dispatch (put) and consuming the only waiting dispatch of a
+given agent type (take), and removing the dispatch of a known call (discard). All run under the same sidecar lock on the queue file, so a take's
 read-select-rewrite and every append are mutually exclusive, also across processes.
 """
 
@@ -15,8 +15,30 @@ import mosaic_logger_locked_append as locked_append
 
 PENDING_DISPATCH_MAX_AGE_SECONDS = 120
 
-PendingDispatch = collections.namedtuple(
-    "PendingDispatch", ["agent_instance_id", "run_id", "prompt"])
+class PendingDispatch(collections.namedtuple(
+        "PendingDispatch", ["agent_instance_id", "run_id", "prompt"])):
+    """One captured dispatch. call_id is an attribute, not a tuple element."""
+
+    def __new__(cls, agent_instance_id, run_id, prompt, call_id: "str | None" = None):
+        self = super().__new__(cls, agent_instance_id, run_id, prompt)
+        self._call_id = call_id
+        return self
+
+    @property
+    def call_id(self) -> "str | None":
+        """tool_use_id of the 'Agent' call; None when unknown."""
+        return getattr(self, "_call_id", None)
+
+
+class _Ambiguous:
+    """Marker type: several fresh dispatches of one type are waiting. Falsy."""
+
+    def __bool__(self) -> bool:
+        return False
+
+
+AMBIGUOUS = _Ambiguous()
+
 
 _NON_ALNUM_RE = re.compile(r"[\W_]+", re.UNICODE)
 
@@ -58,6 +80,7 @@ def put_pending_dispatch(
     extracted_run_id: "str | None",
     prompt: "str | None" = None,
     agent_type: "str | None" = None,
+    call_id: "str | None" = None,
 ) -> bool:
     """Append one dispatch line to the session queue under the queue lock.
 
@@ -74,7 +97,9 @@ def put_pending_dispatch(
             entry["agent_type"] = agent_type
         if prompt is not None:
             entry["prompt"] = prompt
-        data = (json.dumps(entry, ensure_ascii=False) + "\n").encode("utf-8")
+        if isinstance(call_id, str) and call_id:
+            entry["call_id"] = call_id
+        data =(json.dumps(entry, ensure_ascii=False) + "\n").encode("utf-8")
         return locked_append.locked_append(
             paths.pending_dispatch_entry(session_id), data, core.debug_log)
     except Exception as exc:
@@ -124,15 +149,41 @@ def _write_queue(path, lines: "list[str]") -> bool:
         return False
 
 
+def discard_pending_dispatch(
+    paths: "core.LogPaths", session_id: "str | None", call_id: "str | None"
+) -> bool:
+    """Remove the queue entries with this call_id, whatever their age.
+
+    True when none remains; False when the queue could not be locked, read or
+    rewritten, and for an empty call_id. Creates no file.
+    """
+    try:
+        if not isinstance(call_id, str) or not call_id:
+            return False
+        path = paths.pending_dispatch_entry(session_id)
+        if not path.exists():
+            return True
+        with locked_append.holding_lock(path, core.debug_log) as held:
+            if not held:
+                return False
+            lines = [ln for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            kept = [ln for ln in lines
+                    if (_parse_valid(ln) or {}).get("call_id") != call_id]
+            return len(kept) == len(lines) or _write_queue(path, kept)
+    except Exception as exc:
+        core.debug_log("pending-dispatch: discard failed", exc)
+        return False
+
+
 def take_pending_dispatch(
     paths: "core.LogPaths",
     session_id: str,
     agent_type: "str | None",
     max_age_seconds: int = PENDING_DISPATCH_MAX_AGE_SECONDS,
 ) -> "PendingDispatch | None":
-    """Consume and return the oldest fresh dispatch whose type matches agent_type.
+    """Consume and return the only fresh dispatch whose type matches agent_type.
 
-    Returns None for an empty/absent type (queue untouched), when no fresh matching
+    Returns AMBIGUOUS, consuming nothing, when several are waiting. Returns None for an empty/absent type (queue untouched), when no fresh matching
     entry exists, when the lock was not obtained, or when the consumption could not be
     made durable. Stale and corrupt lines are dropped on rewrite. Never raises.
     """
@@ -164,14 +215,19 @@ def _take_locked(path, agent_type: str, max_age_seconds: float) -> "PendingDispa
         entry = _parse_valid(raw)
         if entry is not None and _is_fresh(entry, now, max_age_seconds):
             kept.append((raw, entry))
-    chosen = next((i for i, (_, e) in enumerate(kept)
-                   if agent_types_match(_entry_type(e), agent_type)), None)
+    matches = [i for i, (_, e) in enumerate(kept)
+               if agent_types_match(_entry_type(e), agent_type)]
+    chosen = matches[0] if len(matches) == 1 else None
     remaining = [raw for i, (raw, _) in enumerate(kept) if i != chosen]
     if chosen is None:
         if len(kept) != len([ln for ln in text.splitlines() if ln.strip()]):
             _write_queue(path, remaining)
-        return None
+        return AMBIGUOUS if matches else None
     if not _write_queue(path, remaining):
         return None
     entry = kept[chosen][1]
-    return PendingDispatch(entry["agent_instance_id"], entry.get("run_id"), entry.get("prompt"))
+    call_id = entry.get("call_id")
+    if not (isinstance(call_id, str) and call_id):
+        call_id = None
+    return PendingDispatch(entry["agent_instance_id"], entry.get("run_id"), entry.get("prompt"),
+                           call_id=call_id)

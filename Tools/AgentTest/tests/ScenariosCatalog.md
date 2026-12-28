@@ -93,8 +93,6 @@ Each scenario is one verifiable routing condition. Scenarios are atomic — whet
 
 ### Nested Blocks
 
-Planned scenarios and their order are in `NestedBlockTests-Progress.md`. Rows are added here when a test exists.
-
 | ID | Scenario | Expected | Status |
 |----|----------|----------|--------|
 | T1 | Domain block entry with `dispatch: parallel`: two independent domains, one with a UI and one without, and two dependent domains | At once: ui-designer for the UI domain, planner-tdd-soft for the other (empty UI block skipped). Nothing for the dependent domains | Tested |

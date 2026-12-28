@@ -78,11 +78,25 @@
 
 ## Hooks
 
+### mosaic-logger v1.13.1
+#### Changes
+- **Claude Code: the folder and ID of a running agent can change.** When several copies of one agent are waiting to start, a started agent is first logged under a placeholder ID. It moves to its real ID once Claude Code's link between the agent and its dispatch can be read, normally at the latest when the agent finishes
+#### Bugfixes
+- **Claude Code: parallel copies of one agent no longer swap logs.** With only one copy waiting, its ID is used from the start and checked against the link later
+- **A placeholder ID remains when Claude Code gives no link information or the session is cut off.** It also remains when an agent turns out to have been logged under another dispatch's ID and its own dispatch was never recorded; that prompt is then removed from its log. LogAnalyzer may report `instance_prompt_mismatch` for placeholder IDs
+- Logs already written are not repaired
+
 ### mosaic-logger v1.13.0
 #### Changes
 - **OpenCode V2: a native session uses a valid `MOSAIC_RUN_ID` as its run** until a MOSAIC dispatch names one. Without the variable nothing changes
 #### Bugfixes
 - OpenCode V2: the harness's wrapper around replies of background subagents is no longer logged as part of the reply
+
+## Orchestration System
+- **Communication Protocol v1.14** (from v1.13): subagents can return the optional field `status_reason_codes`, which lists why they returned their status, for example `tests.false_green`. The codes are for statistics only and never affect routing
+
+## Catalog
+- **Subagents report status reason codes.** Every subagent except `orchestration-review` has default codes in its new `StatusReasonCodes` project region, which you can edit or replace. LogAnalyzer v1.8.0 shows them
 
 # 0.8.2 (2026-12-10)
 

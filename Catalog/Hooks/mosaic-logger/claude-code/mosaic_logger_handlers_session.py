@@ -8,10 +8,13 @@ Also exposes emit_run_start and emit_run_end, called by the dispatcher's
 run-identity resolution.
 """
 
+import contextlib
+
 import mosaic_logger_core as core
 import mosaic_logger_export as export
 import mosaic_logger_manifest_version as manifest_version
 import mosaic_logger_runstate as runstate
+import mosaic_logger_settle as settle
 import mosaic_logger_transcript as transcript
 import mosaic_logger_usage as usage
 
@@ -177,6 +180,13 @@ def _compaction_destination(ctx: "core.HookContext"):
     return ctx.paths.orchestrator_events(run_id)
 
 
+def _append_compaction(ctx: "core.HookContext", event: dict) -> None:
+    """Append a compaction event, for a subagent under its settled identity."""
+    guard = settle.settled_invocation(ctx) if ctx.agent_id else contextlib.nullcontext()
+    with guard:
+        core.append_event(_compaction_destination(ctx), event)
+
+
 def handle_pre_compact(ctx: "core.HookContext") -> None:
     """Emit compaction with phase 'pre', trigger and tokens_before.
 
@@ -191,7 +201,7 @@ def handle_pre_compact(ctx: "core.HookContext") -> None:
         trigger=ctx.field("trigger"),
         tokens_before=_token_count(ctx, "tokens_before"),
     )
-    core.append_event(_compaction_destination(ctx), event)
+    _append_compaction(ctx, event)
 
     usage.emit_usage_records(
         ctx, ctx.transcript_path, None, "orchestrator_transcript"
@@ -210,7 +220,7 @@ def handle_post_compact(ctx: "core.HookContext") -> None:
         phase="post",
         tokens_after=_token_count(ctx, "tokens_after"),
     )
-    core.append_event(_compaction_destination(ctx), event)
+    _append_compaction(ctx, event)
 
     usage.emit_usage_records(
         ctx, ctx.transcript_path, None, "orchestrator_transcript"

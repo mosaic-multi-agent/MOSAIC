@@ -105,6 +105,7 @@ Project regions are **slots declared in the catalog's source file for you to fil
 | `OutputArtifactTemplate` | Capabilities | Your preferred structure for this agent's output artifact |
 | `SeverityThresholds` | Capabilities | Which issue severities require rework (validation agents only) |
 | `SeverityDefinitions` | Capabilities | What each severity level means in your project (validation agents only) |
+| `StatusReasonCodes` | ErrorHandling | Codes for the reasons this agent may report with its status, counted by LogAnalyzer. Ships with defaults |
 | `ContextLimits` | ExecutionPhilosophy | Context window thresholds and guidance |
 
 Some project regions ship with **default content** — a starting point the catalog provides. After the first deploy, the content is yours. Even if the catalog updates the default in a future version, your copy is never overwritten.

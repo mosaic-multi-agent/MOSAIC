@@ -1,7 +1,7 @@
 ---
 id: agent-template-architecture
 type: specification
-version: "2.8"
+version: "2.9"
 name: "Agent Template Architecture"
 description: "The structure of a MOSAIC agent file: frontmatter schema, the four region kinds and their ownership, canonical document order, the per-role region matrix, and what each section must contain."
 author: MOSAIC
@@ -455,6 +455,8 @@ A mapping that could be pasted into any agent unchanged is a mapping that has no
 
 An agent may add a subsection where one distinction is repeatedly got wrong in practice, as several do for `NEEDS_CLARIFICATION` versus `BLOCKED`.
 
+**Optionally** `<StatusReasonCodes type="project">`, after the mapping: the codes the agent may put in `status_reason_codes`, each with the case it is used for. It carries default content (§2.1.1). The field, the code format and who owns what are in `CommunicationProtocol.md` §4.5. An agent without the region is valid and simply reports no codes, as `orchestration-review` does.
+
 ### 4.6 ExecutionPhilosophy
 
 **Purpose:** the working posture — how the agent should think about context, quality, and its own limits.
@@ -542,6 +544,7 @@ Most are carried by MOSAIC's own sources, declared empty so a project can see th
 | `OutputArtifactTemplate` | `Capabilities` | The project's expected structure for this agent's output artifact |
 | `SeverityThresholds` | `Capabilities` | Which issue severities require rework (validation agents) |
 | `SeverityDefinitions` | `Capabilities` | What each severity means in this project (validation agents) |
+| `StatusReasonCodes` | `ErrorHandling` | The reason codes this agent may report with its status (§4.5) |
 | `ContextLimits` | `ExecutionPhilosophy` | Context window thresholds and guidance |
 
 The catalogue is not the full set of project regions. An agent may declare its own project region in its own source for knowledge only that agent needs, as `test-runner` does with `TestCommands`. Such a region is not catalogued here. External-platform knowledge always takes this route or a custom region, never a catalogued name (§4.7).
@@ -865,6 +868,7 @@ A change to this schema is never local. The table below lists what must be check
 
 | Version | Date | Summary |
 |---------|------|---------|
+| 2.9 | 2026-12-28 | **`StatusReasonCodes` catalogued.** New optional project region in `ErrorHandling`, after the status mapping, with default codes for the protocol's `status_reason_codes` field (§4.5, §6.2). |
 | 2.8 | 2026-12-08 | §3.4 no longer restates the bump tiers; `AgentVersioning.md` is their single source. Its tiers and this section's had disagreed on whether a scope or goal change is major. |
 | 2.7 | 2026-12-07 | §8: the orchestrators' shared Routing Policy has a design source, `OrchestrationSemantics.md` §6; amendments start there and both copies follow. No schema change. |
 | 2.6 | 2026-12-05 | **Environment independence.** New principle 11 and new §4.7. Core text assumes no model, harness, tool, external platform, OS or shell, project or workflow. Precision means precision about the contract, not about one vendor's behaviour. §4.7 has a table of where each kind of environment knowledge goes. External-platform knowledge goes in an agent-specific project region when the agent always needs it, otherwise in a custom region, and never under a catalogued name (§6.2 now says the catalogue is not the full set of project regions). A platform-bound agent names its platform in `name` and `description`, following the `-git` agents. Review rule 19r added. §11's harness non-goal now says that keeping harness content out of core text is in scope. |

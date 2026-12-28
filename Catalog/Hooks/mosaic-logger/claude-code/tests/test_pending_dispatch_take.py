@@ -1,6 +1,6 @@
-"""take_pending_dispatch: type-matched, oldest-first consumption of the queue.
+"""take_pending_dispatch: type-matched consumption of the queue.
 
-The queue is a per-session JSONL file. A start takes the oldest fresh entry of
+The queue is a per-session JSONL file. A start takes the only fresh entry of
 its own agent type; entries of other types stay untouched and in order; an
 untyped start takes nothing; consumed entries are gone from the file. Also the
 type helpers and the type stored by put_pending_dispatch.
@@ -21,12 +21,10 @@ from pending_dispatch_support import QueueCase, SESSION, entry, queue_path, read
 
 class TestTypeMatchedConsumption(QueueCase):
 
-    def test_takes_the_oldest_entry_of_the_requested_type(self):
-        write_queue(self.paths, [entry("Research#1", "Research"),
-                                 entry("Planner#2", "Planner"),
+    def test_takes_the_only_entry_of_the_requested_type(self):
+        write_queue(self.paths, [entry("Planner#2", "Planner"),
                                  entry("Research#3", "Research")])
 
-        self.assertEqual("Research#1", self.take_id("Research"))
         self.assertEqual("Research#3", self.take_id("Research"))
         self.assertIsNone(self.take_id("Research"))
 
@@ -36,12 +34,12 @@ class TestTypeMatchedConsumption(QueueCase):
         self.assertIsNone(self.take_id("Research"))
 
     def test_entries_of_other_types_stay_in_their_original_order(self):
-        write_queue(self.paths, [entry("Research#1", "Research"), entry("Planner#2", "Planner"),
-                                 entry("Research#3", "Research"), entry("Planner#4", "Planner")])
+        write_queue(self.paths, [entry("Planner#2", "Planner"), entry("Research#3", "Research"),
+                                 entry("Planner#4", "Planner"), entry("Writer#5", "Writer")])
 
         self.take("Research")
 
-        self.assertEqual(["Planner#2", "Research#3", "Planner#4"], read_queue_ids(self.paths))
+        self.assertEqual(["Planner#2", "Planner#4", "Writer#5"], read_queue_ids(self.paths))
 
     def test_a_miss_leaves_the_queue_file_unchanged(self):
         write_queue(self.paths, [entry("Planner#2", "Planner")])
@@ -52,11 +50,11 @@ class TestTypeMatchedConsumption(QueueCase):
         self.assertEqual(before, queue_path(self.paths).read_bytes())
 
     def test_consumed_entry_is_removed_from_the_queue_file(self):
-        write_queue(self.paths, [entry("Research#1", "Research"), entry("Research#2", "Research")])
+        write_queue(self.paths, [entry("Research#1", "Research"), entry("Planner#2", "Planner")])
 
         self.take("Research")
 
-        self.assertEqual(["Research#2"], read_queue_ids(self.paths))
+        self.assertEqual(["Planner#2"], read_queue_ids(self.paths))
 
     def test_stored_agent_type_wins_over_the_instance_id_prefix(self):
         write_queue(self.paths, [entry("Alias#1", "Research")])

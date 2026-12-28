@@ -1,8 +1,9 @@
 """mosaic_logger_start_identity.py - decides the invocation identity of a SubagentStart.
 
 Rules, first that applies wins: continue an existing invocation of the harness agent id;
-the type-matched pending dispatch; an explicit agent_instance_id line in the task message;
-the unique fallback id. Only the second rule consumes a queue entry.
+the only waiting dispatch of the agent's type; a placeholder when several are waiting; an
+explicit agent_instance_id line in the task message; the unique fallback id. Only the second
+rule consumes a queue entry.
 """
 
 import collections
@@ -18,9 +19,15 @@ SOURCE_TASK_MESSAGE = "task_message"
 SOURCE_FALLBACK = "fallback"
 
 StartIdentity = collections.namedtuple(
-    "StartIdentity", ["agent_instance_id", "run_id", "prompt", "source"])
+    "StartIdentity", ["agent_instance_id", "run_id", "prompt", "source", "dispatch_call_id"],
+    defaults=[None])
 
 _PREFIX_UNSAFE_RE = re.compile(r"[#\s]")
+
+
+def placeholder_instance_id(agent_type: "str | None") -> str:
+    """A new unique ID in the fallback form {type}_{timestamp}-{4hex}."""
+    return runstate.fallback_instance_id(_fallback_prefix(agent_type))
 
 
 def started_agent_type(ctx: "core.HookContext") -> "str | None":
@@ -34,7 +41,7 @@ def started_agent_type(ctx: "core.HookContext") -> "str | None":
     return None
 
 
-def _task_message(ctx: "core.HookContext") -> "str | None":
+def task_message(ctx: "core.HookContext") -> "str | None":
     value = ctx.field("agent_prompt")
     return value if isinstance(value, str) and value else None
 
@@ -60,17 +67,21 @@ def _resolve(ctx: "core.HookContext") -> "StartIdentity":
         return existing
     agent_type = started_agent_type(ctx)
     dispatch = pending.take_pending_dispatch(ctx.paths, ctx.session_id, agent_type)
-    message = _task_message(ctx)
+    message = task_message(ctx)
+    if dispatch is pending.AMBIGUOUS:
+        # Any candidate could be another agent's; the harness link decides later.
+        return StartIdentity(placeholder_instance_id(agent_type),
+                             core.effective_run_id(ctx), message, SOURCE_FALLBACK)
     if dispatch is not None:
         if dispatch.run_id and not ctx.run_id:
             runstate.adopt_run_id(ctx, dispatch.run_id)
         prompt = dispatch.prompt if dispatch.prompt is not None else message
         return StartIdentity(dispatch.agent_instance_id, core.effective_run_id(ctx),
-                             prompt, SOURCE_DISPATCH)
+                             prompt, SOURCE_DISPATCH, dispatch.call_id)
     explicit = runstate.extract_instance_id(message)
     if explicit:
         return StartIdentity(explicit, core.effective_run_id(ctx), message, SOURCE_TASK_MESSAGE)
-    return StartIdentity(runstate.fallback_instance_id(_fallback_prefix(agent_type)),
+    return StartIdentity(placeholder_instance_id(agent_type),
                          core.effective_run_id(ctx), message, SOURCE_FALLBACK)
 
 

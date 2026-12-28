@@ -9,7 +9,9 @@ import os
 import re
 
 import mosaic_logger_core as core
+import mosaic_logger_reassign as reassign
 import mosaic_logger_runstate as runstate
+import mosaic_logger_settle as settle
 import mosaic_logger_start_identity as start_identity
 import mosaic_logger_export as export
 import mosaic_logger_transcript as transcript
@@ -121,8 +123,14 @@ def _complete_from_handback(ctx: "core.HookContext") -> None:
         core.debug_log("handback: observed without an agent_id; no completion")
         return
 
+    with settle.settled_invocation(ctx) as (agent_instance_id, mapped):
+        _write_handback_completion(ctx, agent_instance_id, mapped)
+
+
+def _write_handback_completion(ctx: "core.HookContext", agent_instance_id: str,
+                               mapped: bool) -> None:
+    agent_id = ctx.agent_id
     run_id = core.effective_run_id(ctx)
-    agent_instance_id, mapped = runstate.resolve_invocation(ctx.paths, run_id, agent_id)
     if not mapped:
         core.debug_log(
             f"handback: observed for unmapped agent_id={agent_id!r} "
@@ -223,15 +231,15 @@ def _complete_from_handback(ctx: "core.HookContext") -> None:
 # Handlers
 # ---------------------------------------------------------------------------
 
-def _write_invocation_start(ctx: "core.HookContext", run_id: str,
-                            agent_instance_id: str, agent_prompt: "str | None") -> None:
+def _write_invocation_start(ctx: "core.HookContext",
+                            identity: "start_identity.StartIdentity") -> None:
     """Mapping first, then invocation_start, the input turn and 01_input.md."""
+    run_id = identity.run_id
     agent_type = start_identity.started_agent_type(ctx)
     # A new cycle for this agent_id must be able to complete.
     runstate.clear_completion_claim(ctx.paths, run_id, ctx.agent_id)
-    runstate.put_agent_mapping(
-        ctx.paths, run_id, ctx.agent_id, agent_instance_id, agent_type
-    )
+    identity = settle.register_start(ctx, identity)
+    agent_instance_id, agent_prompt = identity.agent_instance_id, identity.prompt
     sink = ctx.paths.invocation_events(run_id, agent_instance_id)
     core.append_event(sink, core.build_event(
         "invocation_start", ctx,
@@ -254,8 +262,9 @@ def handle_subagent_start(ctx: "core.HookContext") -> None:
 
     The identity comes from start_identity.resolve_start_identity: an existing
     invocation of this agent_id (a re-fired start writes nothing into its
-    folder), else the type-matched pending dispatch, else an explicit
-    agent_instance_id line in the task message, else a unique fallback id.
+    folder), else the only waiting dispatch of its type, else (several waiting)
+    a placeholder, else an explicit agent_instance_id line in the task message,
+    else a unique fallback id.
 
     Never raises.
     """
@@ -264,15 +273,17 @@ def handle_subagent_start(ctx: "core.HookContext") -> None:
 
     identity = start_identity.resolve_start_identity(ctx)
     run_id = identity.run_id
-    agent_instance_id = identity.agent_instance_id
 
     if identity.source == start_identity.SOURCE_EXISTING:
         core.debug_log(
             f"subagent-start: continued existing invocation for "
-            f"agent_id={ctx.agent_id!r} agent_instance_id={agent_instance_id!r}"
+            f"agent_id={ctx.agent_id!r} "
+            f"agent_instance_id={identity.agent_instance_id!r}"
         )
     else:
-        _write_invocation_start(ctx, run_id, agent_instance_id, identity.prompt)
+        # Guarded so that nobody moves a half-written start.
+        with reassign.holding_invocation(ctx.paths, run_id, ctx.agent_id):
+            _write_invocation_start(ctx, identity)
 
     # Raw usage_record events from the orchestrator transcript (NOT the
     # subagent's) to the orchestrator stream.
@@ -334,11 +345,40 @@ def handle_subagent_stop(ctx: "core.HookContext") -> None:
 
     run_id = core.effective_run_id(ctx)
 
-    # 1. Resolve agent_instance_id via mapping (so start and end agree on folder)
-    agent_instance_id, mapped = runstate.resolve_invocation(
-        ctx.paths, run_id, ctx.agent_id
+    # 1. Resolve the settled agent_instance_id (so start and end agree on folder)
+    with settle.settled_invocation(ctx) as (agent_instance_id, mapped):
+        quarantined = _write_stopped_invocation(ctx, run_id, agent_instance_id, mapped)
+    if quarantined is None:
+        return
+
+    # The orchestrator's own data is written outside the agent's guard.
+    usage.emit_usage_records(
+        ctx, ctx.transcript_path, None, "orchestrator_transcript"
     )
 
+    # 8. Refresh 00_orchestrator_session.raw from the orchestrator's transcript
+    export.export_transcript(
+        ctx.transcript_path,
+        ctx.paths.orchestrator_raw(run_id, ctx.session_id),
+        "transcript_path",
+        owner_session_id=ctx.session_id,
+    )
+
+    # 9. Emit the quarantine diagnostic last, once the write is complete.
+    if quarantined:
+        core.debug_log(
+            f"subagent-stop: quarantined for run_id={run_id!r} "
+            f"agent_id={ctx.agent_id!r}"
+        )
+
+
+def _write_stopped_invocation(ctx: "core.HookContext", run_id: str,
+                              agent_instance_id: str, mapped: bool) -> "bool | None":
+    """Write a stopped agent's events, output, usage and transcript export.
+
+    Returns whether they went to quarantine, or None when the firing was
+    discarded and nothing was written.
+    """
     quarantined = False
     if not mapped:
         outcome = classify_unmapped_stop(ctx)
@@ -347,7 +387,7 @@ def handle_subagent_stop(ctx: "core.HookContext") -> None:
                 f"subagent-stop: discarded for run_id={run_id!r} "
                 f"agent_id={ctx.agent_id!r}"
             )
-            return
+            return None
         quarantined = True
 
     # 2. Resolve the events/output/raw destinations for this outcome.
@@ -436,13 +476,10 @@ def handle_subagent_stop(ctx: "core.HookContext") -> None:
     #         quarantined, so the one-stream-per-record property holds even
     #         then)
     #       - the orchestrator transcript -> always the orchestrator stream,
-    #         regardless of quarantine status
+    #         regardless of quarantine status (emitted by the caller)
     usage.emit_usage_records(
         ctx, agent_transcript_path, agent_instance_id, "agent_transcript",
         sink_override=events_path,
-    )
-    usage.emit_usage_records(
-        ctx, ctx.transcript_path, None, "orchestrator_transcript"
     )
 
     # 7. Export agent transcript to 04_session.raw + 04_session.meta.json
@@ -451,21 +488,7 @@ def handle_subagent_stop(ctx: "core.HookContext") -> None:
         raw_path,
         "agent_transcript_path",
     )
-
-    # 8. Refresh 00_orchestrator_session.raw from the orchestrator's transcript
-    export.export_transcript(
-        ctx.transcript_path,
-        ctx.paths.orchestrator_raw(run_id, ctx.session_id),
-        "transcript_path",
-        owner_session_id=ctx.session_id,
-    )
-
-    # 9. Emit the quarantine diagnostic last, once the write is complete.
-    if quarantined:
-        core.debug_log(
-            f"subagent-stop: quarantined for run_id={run_id!r} "
-            f"agent_id={ctx.agent_id!r}"
-        )
+    return quarantined
 
 
 HANDLERS = {

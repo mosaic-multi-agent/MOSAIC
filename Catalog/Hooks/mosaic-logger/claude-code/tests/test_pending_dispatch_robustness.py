@@ -25,10 +25,10 @@ class TestCorruptLines(QueueCase):
 
     def test_a_corrupt_line_does_not_block_the_valid_entries(self):
         write_queue(self.paths, [entry("Research#1", "Research"), "{broken json",
-                                 entry("Research#2", "Research")])
+                                 entry("Planner#2", "Planner")])
 
         self.assertEqual("Research#1", self.take_id("Research"))
-        self.assertEqual("Research#2", self.take_id("Research"))
+        self.assertEqual("Planner#2", self.take_id("Planner"))
 
     def test_a_corrupt_line_before_the_first_entry_is_skipped(self):
         write_queue(self.paths, ["not json at all", entry("Research#1", "Research")])
@@ -65,13 +65,13 @@ class TestStaleEntries(QueueCase):
         self.assertEqual("Research#1", self.take_id("Research"))
         self.assertIsNone(self.take_id("Research"))
 
-    def test_a_stale_entry_between_fresh_ones_is_skipped(self):
-        write_queue(self.paths, [entry("Research#1", "Research"),
+    def test_stale_entries_before_the_fresh_one_are_skipped(self):
+        write_queue(self.paths, [entry("Research#1", "Research", age=500),
                                  entry("Research#2", "Research", age=500),
                                  entry("Research#3", "Research")])
 
-        self.assertEqual("Research#1", self.take_id("Research"))
         self.assertEqual("Research#3", self.take_id("Research"))
+        self.assertIsNone(self.take_id("Research"))
 
     def test_a_stale_entry_of_the_wanted_type_behind_a_fresh_entry_of_another_type(self):
         write_queue(self.paths, [entry("Planner#1", "Planner"),
@@ -140,22 +140,23 @@ class TestFailedRewrite(QueueCase):
         self.assertEqual("Planner#2", self.take_id("Planner"))
 
     def test_no_entry_is_handed_out_twice_when_one_rewrite_fails_among_several(self):
-        write_queue(self.paths, [entry("Research#1", "Research"), entry("Research#2", "Research"),
-                                 entry("Research#3", "Research")])
+        write_queue(self.paths, [entry("Research#1", "Research"), entry("Planner#2", "Planner"),
+                                 entry("Writer#3", "Writer")])
 
         with mock.patch.object(core, "atomic_replace", return_value=False) as replace:
             first = self.take_id("Research")
-        later = self.drain("Research")
+        later = [got for kind in ("Research", "Planner", "Writer") for got in self.drain(kind)]
 
         self.assertTrue(replace.called, "the rewrite failure was never injected")
         returned = ([first] if first else []) + later
         self.assertEqual(len(returned), len(set(returned)), returned)
 
     def test_every_rewrite_failing_still_never_returns_an_entry_twice(self):
-        write_queue(self.paths, [entry("Research#1", "Research"), entry("Research#2", "Research")])
+        write_queue(self.paths, [entry("Research#1", "Research"), entry("Planner#2", "Planner")])
 
         with mock.patch.object(core, "atomic_replace", return_value=False) as replace:
-            returned = [r for r in (self.take_id("Research") for _ in range(4)) if r]
+            takes = ("Research", "Planner", "Research", "Planner")
+            returned = [r for r in (self.take_id(kind) for kind in takes) if r]
             self.assertTrue(replace.called, "the rewrite failure was never injected")
             self.assertTrue(pending.put_pending_dispatch(
                 self.paths, SESSION, "Research#9", None, agent_type="Research"))
@@ -198,16 +199,16 @@ class TestFailedRewrite(QueueCase):
         self.assertEqual([], read_queue_ids(self.paths))
 
     def test_a_failed_rewrite_followed_by_a_successful_one_hands_out_each_entry_once(self):
-        write_queue(self.paths, [entry("Research#1", "Research"), entry("Research#2", "Research")])
+        write_queue(self.paths, [entry("Research#1", "Research"), entry("Planner#2", "Planner")])
         path = self.lock_queue_file_read_only()
 
         with mock.patch.object(core, "atomic_replace", return_value=False):
             failing = self.take_id("Research")
         os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
-        later = self.drain("Research")
+        later = self.drain("Research") + self.drain("Planner")
 
         returned = ([failing] if failing else []) + later
-        self.assertEqual(["Research#1", "Research#2"], returned)
+        self.assertEqual(["Research#1", "Planner#2"], returned)
 
 
 class TestSharedQueueLock(QueueCase):

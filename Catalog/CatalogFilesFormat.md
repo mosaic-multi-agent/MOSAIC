@@ -376,7 +376,7 @@ them. A source region may instead carry default content: the deploy tool copies
 that content on initial deployment, then treats the deployed region as project
 owned and preserves it byte-identically on every update. Later changes to the
 source default affect new deployments only. `SeverityThresholds` in validation
-agents is the primary current example. On schema reorder, project regions follow
+agents and `StatusReasonCodes` are the current examples. On schema reorder, project regions follow
 the source's new position automatically. No project-declared injection is ever
 required to be filled.
 
@@ -386,6 +386,7 @@ required to be filled.
 | `OutputArtifactTemplate` | `Capabilities` |
 | `SeverityThresholds` | `Capabilities` |
 | `SeverityDefinitions` | `Capabilities` |
+| `StatusReasonCodes` | `ErrorHandling` |
 | `ContextLimits` | `ExecutionPhilosophy` |
 
 `ArtifactProvenanceExtension` is retired: the stamp it extended folded into the

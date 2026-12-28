@@ -29,35 +29,33 @@ class _ProcessCase(QueueCase):
 class TestConcurrentTakes(_ProcessCase):
 
     def test_parallel_takes_each_get_their_own_entry_and_leave_the_queue_empty(self):
-        ids = [f"Research#{n}" for n in range(1, 7)]
-        write_queue(self.paths, [entry(i, "Research") for i in ids])
+        kinds = [f"Research{n}" for n in range(1, 7)]
+        write_queue(self.paths, [entry(f"{k}#1", k) for k in kinds])
 
-        results = run_actors(self.workspace, [("take", "Research", None)] * 6)
+        results = run_actors(self.workspace, [("take", k, None) for k in kinds])
 
-        self.assertEqual(sorted(ids), sorted(results))
+        self.assertEqual([f"{k}#1" for k in kinds], results)
         self.assertEqual([], self.raw_queue_lines())
 
     def test_more_takes_than_entries_hand_each_entry_out_exactly_once(self):
-        write_queue(self.paths, [entry("Research#1", "Research"), entry("Research#2", "Research")])
+        write_queue(self.paths, [entry("Research#1", "Research"), entry("Planner#2", "Planner")])
 
-        results = run_actors(self.workspace, [("take", "Research", None)] * 5)
+        results = run_actors(self.workspace, [("take", "Research", None)] * 3
+                             + [("take", "Planner", None)] * 2)
 
         handed_out = [r for r in results if r is not None]
-        self.assertEqual(["Research#1", "Research#2"], sorted(handed_out))
+        self.assertEqual(["Planner#2", "Research#1"], sorted(handed_out))
         self.assertEqual(3, results.count(None))
         self.assertEqual([], self.raw_queue_lines())
 
-    def test_parallel_takes_of_different_types_each_get_an_entry_of_their_type(self):
-        write_queue(self.paths, [entry("Research#1", "Research"), entry("Planner#2", "Planner"),
-                                 entry("Research#3", "Research"), entry("Planner#4", "Planner")])
+    def test_parallel_takes_of_a_type_with_several_entries_remove_nothing(self):
+        ids = [f"Research#{n}" for n in range(1, 4)]
+        write_queue(self.paths, [entry(i, "Research") for i in ids])
 
-        results = run_actors(self.workspace, [
-            ("take", "Planner", None), ("take", "Research", None),
-            ("take", "Planner", None), ("take", "Research", None)])
+        results = run_actors(self.workspace, [("take", "Research", None)] * 4)
 
-        self.assertEqual({"Planner#2", "Planner#4"}, {results[0], results[2]})
-        self.assertEqual({"Research#1", "Research#3"}, {results[1], results[3]})
-        self.assertEqual([], self.raw_queue_lines())
+        self.assertEqual([None] * 4, results)
+        self.assertEqual(ids, read_queue_ids(self.paths))
 
     def test_a_take_of_an_unwanted_type_removes_nothing_under_contention(self):
         write_queue(self.paths, [entry("Planner#1", "Planner"), entry("Planner#2", "Planner")])
@@ -71,14 +69,14 @@ class TestConcurrentTakes(_ProcessCase):
 class TestConcurrentTakesAndPuts(_ProcessCase):
 
     def test_appends_during_takes_are_not_lost_and_taken_entries_do_not_return(self):
-        seeded = [f"Research#{n}" for n in range(1, 5)]
-        write_queue(self.paths, [entry(i, "Research") for i in seeded])
+        kinds = [f"Research{n}" for n in range(1, 5)]
+        write_queue(self.paths, [entry(f"{k}#1", k) for k in kinds])
         added = [f"Planner#{n}" for n in range(1, 5)]
-        specs = [("take", "Research", None)] * 4 + [("put", i, "Planner") for i in added]
+        specs = [("take", k, None) for k in kinds] + [("put", i, "Planner") for i in added]
 
         results = run_actors(self.workspace, specs)
 
-        self.assertEqual(sorted(seeded), sorted(results[:4]))
+        self.assertEqual([f"{k}#1" for k in kinds], results[:4])
         self.assertEqual([True] * 4, results[4:])
         remaining = [json.loads(ln) for ln in self.raw_queue_lines()]
         self.assertEqual(sorted(added), sorted(e["agent_instance_id"] for e in remaining))

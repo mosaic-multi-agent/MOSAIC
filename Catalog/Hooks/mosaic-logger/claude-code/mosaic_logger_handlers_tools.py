@@ -15,8 +15,10 @@ import json
 import mosaic_logger_core as core
 import mosaic_logger_runstate as runstate
 import mosaic_logger_usage as usage
+import mosaic_logger_dispatch_link as dispatch_link
 import mosaic_logger_handlers_invocation as invocation
 import mosaic_logger_runner_mode as runner_mode
+import mosaic_logger_settle as settle
 
 HANDBACK_TOOL_NAME = "SubagentHandback"
 DISPATCH_TOOL_NAMES = ("Agent", "Task")
@@ -35,6 +37,16 @@ def resolve_destination(ctx: "core.HookContext"):
         ctx.paths, run_id, ctx.agent_id
     )
     return ctx.paths.invocation_events(run_id, agent_instance_id)
+
+
+def _append_tool_event(ctx: "core.HookContext", event: dict) -> None:
+    """Append a tool event, for a subagent under its settled identity."""
+    if not ctx.agent_id:
+        core.append_event(resolve_destination(ctx), event)
+        return
+    with settle.settled_invocation(ctx) as (agent_instance_id, _mapped):
+        run_id = core.effective_run_id(ctx)
+        core.append_event(ctx.paths.invocation_events(run_id, agent_instance_id), event)
 
 
 def _resolve_usage_scope(ctx: "core.HookContext"):
@@ -90,8 +102,9 @@ def capture_dispatch(ctx: "core.HookContext") -> None:
     """Record a subagent dispatch from a PreToolUse payload.
 
     When tool_name is a dispatch tool and tool_input.prompt carries an agent
-    instance id, adopts the prompt's run id (if any) and queues one pending
-    dispatch for ctx.session_id. Writes no event and reads no transcript.
+    instance id, adopts the prompt's run id (if any), records the dispatch
+    under its call ID and queues it as pending for ctx.session_id. Writes no
+    event and reads no transcript.
     Both 'Agent' and 'Task' are accepted because Claude Code may dispatch
     subagents under either name depending on the harness version.
     Never raises.
@@ -117,6 +130,20 @@ def capture_dispatch(ctx: "core.HookContext") -> None:
         except Exception as exc:
             # A failed binding write must not prevent the queue write.
             core.debug_log("capture_dispatch: run adoption failed", exc)
+        call_id = ctx.field("tool_use_id")
+        # Recorded first, so a start that takes the queue entry already finds it.
+        try:
+            dispatch_link.record_dispatch(
+                ctx.paths,
+                ctx.session_id,
+                call_id,
+                agent_instance_id,
+                extracted_run_id,
+                prompt=prompt,
+                agent_type=dispatch_type,
+            )
+        except Exception as exc:
+            core.debug_log("capture_dispatch: dispatch record failed", exc)
         runstate.put_pending_dispatch(
             ctx.paths,
             ctx.session_id,
@@ -124,6 +151,7 @@ def capture_dispatch(ctx: "core.HookContext") -> None:
             extracted_run_id,
             prompt=prompt,
             agent_type=dispatch_type,
+            call_id=call_id,
         )
     except Exception as exc:
         core.debug_log("capture_dispatch failed", exc)
@@ -140,7 +168,7 @@ def handle_pre_tool_use(ctx: "core.HookContext") -> None:
         tool_name=ctx.field("tool_name"),
         tool_input=ctx.field("tool_input"),
     )
-    core.append_event(resolve_destination(ctx), event)
+    _append_tool_event(ctx, event)
 
     # Deliberate reversal of the "no transcript reads" property on this
     # high-frequency path, gated by tool_capture_enabled() (design decision,
@@ -174,7 +202,7 @@ def handle_post_tool_use(ctx: "core.HookContext") -> None:
         tool_name=ctx.field("tool_name"),
         tool_output=_output_text(ctx),
     )
-    core.append_event(resolve_destination(ctx), event)
+    _append_tool_event(ctx, event)
     _emit_tool_usage_records(ctx)
     if ctx.field("tool_name") == HANDBACK_TOOL_NAME:
         invocation.complete_from_handback(ctx)
@@ -192,7 +220,7 @@ def handle_post_tool_use_failure(ctx: "core.HookContext") -> None:
         tool_output=tool_output,
         error=error,
     )
-    core.append_event(resolve_destination(ctx), event)
+    _append_tool_event(ctx, event)
     _emit_tool_usage_records(ctx)
 
 

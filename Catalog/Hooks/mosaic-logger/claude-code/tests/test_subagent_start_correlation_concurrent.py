@@ -1,9 +1,9 @@
 """Concurrent SubagentStart hooks, each a separate process.
 
 Parallel dispatches are queued, then the starts run at the same time through the
-real hook entry point (mosaic_logger.py as a subprocess). Every start must get
-its own dispatch, no dispatch may go to two starts, and the queue must be empty
-afterwards.
+real hook entry point (mosaic_logger.py as a subprocess). A type with one waiting
+dispatch is handed out to exactly one start; a type with several hands out none
+at start, and each agent gets its own id through its harness link.
 """
 
 import json
@@ -16,7 +16,8 @@ import threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from correlation_support import (
-    RUN_ID, SESSION_ID, CorrelationCase, pre_dispatch_payload, start_payload,
+    RUN_ID, SESSION_ID, CorrelationCase, fallback_pattern, pre_dispatch_payload,
+    start_payload, stop_payload, write_agent_meta,
 )
 
 _ENTRY_POINT = str(pathlib.Path(__file__).resolve().parent.parent / "mosaic_logger.py")
@@ -56,20 +57,31 @@ class TestConcurrentStartsThroughTheHookEntryPoint(CorrelationCase):
         self.replay(*[pre_dispatch_payload(instance, agent_type, f"tu-{i}")
                       for i, (instance, agent_type) in enumerate(specs)])
 
-    def test_parallel_dispatches_of_one_type_each_get_their_own_id(self):
+    def assert_placeholders(self, ids):
+        self.assertEqual(len(ids), len(set(ids)))
+        for instance in ids:
+            self.assertRegex(instance, fallback_pattern("Research"))
+
+    def test_parallel_dispatches_of_one_type_each_get_their_own_id_through_the_link(self):
         specs = [(f"Research#{n}", "Research") for n in range(1, 5)]
         self.dispatch_all(specs)
 
         self.run_starts_concurrently(
             [start_payload(f"agt-{n}", "Research") for n in range(1, 5)])
 
-        ids = [self.mapped_instance(f"agt-{n}") for n in range(1, 5)]
-        self.assertEqual(sorted(i for i, _ in specs), sorted(ids))
+        self.assert_placeholders([self.mapped_instance(f"agt-{n}") for n in range(1, 5)])
+        for n in range(1, 5):
+            write_agent_meta(self.session_path, f"agt-{n}", f"tu-{n - 1}")
+        self.run_starts_concurrently(
+            [stop_payload(f"agt-{n}", "Research", self.session_path) for n in range(1, 5)])
+
+        for n in range(1, 5):
+            self.assertEqual(f"Research#{n}", self.mapped_instance(f"agt-{n}"))
         self.assertEqual([], self.queue_lines())
-        self.assertEqual(sorted(ids), self.folders())
+        self.assertEqual(sorted(i for i, _ in specs), self.folders())
         self.assert_no_unknown_agent_folder()
 
-    def test_repeated_rounds_never_hand_one_dispatch_to_two_starts(self):
+    def test_repeated_rounds_never_hand_out_one_of_several_dispatches(self):
         for round_no in range(3):
             session = f"{SESSION_ID}-round-{round_no}"
             instances = [f"Research#{round_no}{n}" for n in range(3)]
@@ -81,33 +93,29 @@ class TestConcurrentStartsThroughTheHookEntryPoint(CorrelationCase):
                 [start_payload(f"agt-{round_no}-{n}", "Research", session_id=session)
                  for n in range(3)])
 
-            ids = [self.mapped_instance(f"agt-{round_no}-{n}") for n in range(3)]
-            self.assertEqual(sorted(instances), sorted(ids), f"round {round_no}")
-            self.assertEqual([], self.queue_lines(session), f"round {round_no}")
+            self.assert_placeholders(
+                [self.mapped_instance(f"agt-{round_no}-{n}") for n in range(3)])
+            self.assertEqual(3, len(self.queue_lines(session)), f"round {round_no}")
 
-    def test_parallel_dispatches_of_two_types_land_in_matching_folders(self):
-        specs = [("Research#1", "Research"), ("TestWriter#2", "TestWriter"),
-                 ("Research#3", "Research"), ("TestWriter#4", "TestWriter")]
-        self.dispatch_all(specs)
+    def test_parallel_dispatches_of_different_types_land_in_matching_folders(self):
+        kinds = ["Research", "TestWriter", "Planner", "Reviewer"]
+        self.dispatch_all([(f"{kind}#1", kind) for kind in kinds])
 
-        self.run_starts_concurrently([
-            start_payload("agt-w1", "TestWriter"), start_payload("agt-r1", "Research"),
-            start_payload("agt-w2", "TestWriter"), start_payload("agt-r2", "Research")])
+        self.run_starts_concurrently(
+            [start_payload(f"agt-{kind}", kind) for kind in reversed(kinds)])
 
-        writers = {self.mapped_instance("agt-w1"), self.mapped_instance("agt-w2")}
-        researchers = {self.mapped_instance("agt-r1"), self.mapped_instance("agt-r2")}
-        self.assertEqual({"TestWriter#2", "TestWriter#4"}, writers)
-        self.assertEqual({"Research#1", "Research#3"}, researchers)
+        for kind in kinds:
+            self.assertEqual(f"{kind}#1", self.mapped_instance(f"agt-{kind}"))
         self.assertEqual([], self.queue_lines())
 
-    def test_more_starts_than_dispatches_leave_the_surplus_on_unique_fallbacks(self):
-        self.dispatch_all([("Research#1", "Research"), ("Research#2", "Research")])
+    def test_one_dispatch_and_several_starts_hand_it_out_exactly_once(self):
+        self.dispatch_all([("Research#1", "Research")])
 
         self.run_starts_concurrently(
             [start_payload(f"agt-{n}", "Research") for n in range(1, 5)])
 
         ids = [self.mapped_instance(f"agt-{n}") for n in range(1, 5)]
         self.assertEqual(4, len(set(ids)))
-        self.assertEqual({"Research#1", "Research#2"}, {i for i in ids if "#" in i})
+        self.assertEqual(["Research#1"], [i for i in ids if "#" in i])
         self.assertEqual([], self.queue_lines())
         self.assert_no_unknown_agent_folder()

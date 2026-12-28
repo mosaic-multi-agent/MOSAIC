@@ -10,6 +10,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -83,6 +84,41 @@ def write_agent_transcript(session_path, agent_id, records):
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
     return target
+
+
+def write_agent_meta(session_path, agent_id, call_id, **fields):
+    """Write (replace) the harness link file beside the agent transcript.
+
+    call_id None leaves toolUseId out. Works for paths over 260 characters.
+    """
+    base = str(session_path)[:-len(".jsonl")]
+    target = pathlib.Path(base) / "subagents" / f"agent-{agent_id}.meta.json"
+    data = dict(fields)
+    if call_id is not None:
+        data["toolUseId"] = call_id
+    write_long_path(target, json.dumps(data).encode("utf-8"))
+    return target
+
+
+def write_long_path(path, data):
+    """Write bytes to path, creating its folder, also beyond 260 characters."""
+    full = _extended(path)
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    with open(full, "wb") as handle:
+        handle.write(data)
+
+
+def remove_long_tree(path):
+    """Delete a folder tree that may hold paths beyond 260 characters."""
+    shutil.rmtree(_extended(path), ignore_errors=True)
+
+
+def _extended(path):
+    """Absolute form of path, with the Windows extended-length prefix."""
+    full = os.path.abspath(str(path))
+    if sys.platform == "win32" and not full.startswith("\\\\?\\"):
+        full = "\\\\?\\" + full
+    return full
 
 
 def read_jsonl(path):
@@ -173,3 +209,29 @@ class CorrelationCase(unittest.TestCase):
     def assert_no_unknown_agent_folder(self):
         for run in [RUN_ID, "unknown-run"]:
             self.assertNotIn("unknown-agent", self.folders(run))
+
+
+class LinkCase(CorrelationCase):
+    """Capture dispatches and resolve agents through their harness link files."""
+
+    def capture(self, *payloads):
+        """Fire only the synchronous dispatch capture for each payload."""
+        for payload in payloads:
+            mosaic_logger.dispatch_capture(json.dumps(payload))
+
+    def lookup(self, agent_id, session_id=SESSION_ID):
+        import mosaic_logger_dispatch_link as dispatch_link
+        return dispatch_link.lookup_dispatch(
+            self.paths, session_id, str(self.session_path), agent_id)
+
+    def link(self, agent_id, call_id, **fields):
+        return write_agent_meta(self.session_path, agent_id, call_id, **fields)
+
+    def record(self, call_id, instance, session_id=SESSION_ID, run_id=RUN_ID, **kwargs):
+        import mosaic_logger_dispatch_link as dispatch_link
+        return dispatch_link.record_dispatch(
+            self.paths, session_id, call_id, instance, run_id, **kwargs)
+
+    def calls_file(self, session_id=SESSION_ID):
+        """The dispatch record store of a session, at its documented location."""
+        return self.paths.pending_dispatch_dir() / f"{session_id}.calls"

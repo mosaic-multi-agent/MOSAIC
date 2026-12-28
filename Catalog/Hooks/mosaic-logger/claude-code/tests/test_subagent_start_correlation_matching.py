@@ -1,8 +1,9 @@
 """Which instance id a SubagentStart receives.
 
-Order of sources: the oldest pending dispatch of the started agent's type; else
-an explicit agent_instance_id line in the started agent's task message; else a
-unique fallback id {prefix}_{timestamp}-{4 hex} with the agent type as prefix.
+Order of sources: the only pending dispatch of the started agent's type; with
+several waiting, a unique fallback id; with none, an explicit agent_instance_id
+line in the started agent's task message, else a unique fallback id
+{prefix}_{timestamp}-{4 hex} with the agent type as prefix.
 A bare Name#Number mention in a task message is never an id source, and the
 literal 'unknown-agent' is never produced.
 
@@ -55,9 +56,9 @@ class TestTypeMatchedStarts(CorrelationCase):
         )
 
         self.assertEqual("TestWriter#2", self.mapped_instance("agt-a"))
-        self.assertEqual("Research#1", self.mapped_instance("agt-b"))
-        self.assertEqual("Research#3", self.mapped_instance("agt-c"))
-        self.assert_folder_prefixes_match_agent_types()
+        self.assertRegex(self.mapped_instance("agt-b"), fallback_pattern("Research"))
+        self.assertRegex(self.mapped_instance("agt-c"), fallback_pattern("Research"))
+        self.assertEqual(["Research#1", "Research#3"], self.queued_ids())
 
     def test_dispatch_of_another_type_is_never_consumed(self):
         self.replay(
@@ -78,7 +79,7 @@ class TestTypeMatchedStarts(CorrelationCase):
         self.assertEqual("TestWriter#2", self.mapped_instance("agt-writer"))
         self.assertEqual([], self.queued_ids())
 
-    def test_oldest_dispatch_of_the_type_goes_first(self):
+    def test_several_dispatches_of_one_type_are_not_assigned_by_age(self):
         self.replay(
             pre_dispatch_payload("Research#1", "Research", "tu-1"),
             pre_dispatch_payload("Research#2", "Research", "tu-2"),
@@ -86,8 +87,9 @@ class TestTypeMatchedStarts(CorrelationCase):
             start_payload("agt-b", "Research"),
         )
 
-        self.assertEqual("Research#1", self.mapped_instance("agt-a"))
-        self.assertEqual("Research#2", self.mapped_instance("agt-b"))
+        self.assertRegex(self.mapped_instance("agt-a"), fallback_pattern("Research"))
+        self.assertRegex(self.mapped_instance("agt-b"), fallback_pattern("Research"))
+        self.assertEqual(["Research#1", "Research#2"], self.queued_ids())
 
     def test_dispatch_capture_records_the_subagent_type(self):
         self.replay(pre_dispatch_payload("Alias#1", "Research", "tu-1"))

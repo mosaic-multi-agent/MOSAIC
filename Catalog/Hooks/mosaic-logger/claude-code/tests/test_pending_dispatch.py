@@ -1099,9 +1099,9 @@ class TestEndToEndPreToolUseToSubagentStart(unittest.TestCase):
         self.assertIsNotNone(mapping)
         self.assertEqual("contracts-designer#17", mapping["agent_instance_id"])
 
-    def test_fifo_ordering_for_multiple_dispatches_of_one_type(self):
+    def test_several_dispatches_of_one_type_are_not_assigned_at_start(self):
         """Two PreToolUse firings followed by two SubagentStart firings of the
-        same agent type: oldest-first ordering."""
+        same agent type: neither start is given one of the dispatch ids."""
         prompt_a = '{"agent_instance_id": "agent-first#1"}'
         prompt_b = '{"agent_instance_id": "agent-first#2"}'
 
@@ -1111,11 +1111,9 @@ class TestEndToEndPreToolUseToSubagentStart(unittest.TestCase):
         tools.capture_dispatch(pre_ctx_a)
         tools.capture_dispatch(pre_ctx_b)
 
-        # First SubagentStart pops first dispatch.
         start_ctx_a = self._start_ctx("harness-first-001", agent_type="agent-first")
         invocation.handle_subagent_start(start_ctx_a)
 
-        # Second SubagentStart pops second dispatch.
         start_ctx_b = self._start_ctx("harness-second-002", agent_type="agent-first")
         invocation.handle_subagent_start(start_ctx_b)
 
@@ -1126,12 +1124,11 @@ class TestEndToEndPreToolUseToSubagentStart(unittest.TestCase):
             self.paths, "unknown-run", "harness-second-002"
         )
 
+        placeholder = r"^agent-first_\d{8}T\d{6}Z-[0-9a-f]{4}$"
         self.assertIsNotNone(mapping_a)
-        self.assertEqual("agent-first#1", mapping_a["agent_instance_id"],
-                         "First SubagentStart must receive first dispatch (FIFO)")
+        self.assertRegex(mapping_a["agent_instance_id"], placeholder)
         self.assertIsNotNone(mapping_b)
-        self.assertEqual("agent-first#2", mapping_b["agent_instance_id"],
-                         "Second SubagentStart must receive second dispatch (FIFO)")
+        self.assertRegex(mapping_b["agent_instance_id"], placeholder)
 
     def test_subagent_start_without_prior_pre_tool_use_gets_unique_fallback(self):
         """SubagentStart with no prior PreToolUse for that session gets a unique

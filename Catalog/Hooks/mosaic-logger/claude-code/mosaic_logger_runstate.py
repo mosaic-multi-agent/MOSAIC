@@ -160,19 +160,7 @@ def is_valid_run_id(value: object) -> bool:
 PENDING_DISPATCH_MAX_AGE_SECONDS = pending_dispatch.PENDING_DISPATCH_MAX_AGE_SECONDS
 
 
-def put_pending_dispatch(
-    paths: "core.LogPaths",
-    session_id: str,
-    agent_instance_id: str,
-    extracted_run_id: "str | None",
-    prompt: "str | None" = None,
-    agent_type: "str | None" = None,
-) -> bool:
-    """Queue a pending dispatch; delegates to mosaic_logger_pending_dispatch."""
-    return pending_dispatch.put_pending_dispatch(
-        paths, session_id, agent_instance_id, extracted_run_id,
-        prompt=prompt, agent_type=agent_type,
-    )
+put_pending_dispatch = pending_dispatch.put_pending_dispatch
 
 
 # ---------------------------------------------------------------------------
