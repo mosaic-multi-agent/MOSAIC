@@ -8,9 +8,9 @@ type InjectionDirReporter interface {
 	// InjectionDirName returns the HarnessInjections directory name (a catalogpaths.HarnessDirName*
 	// value, e.g. "OpenCode") that the built-in module with the given harness id passed to its
 	// content-directory resolver when it was constructed, whether or not construction succeeded.
-	// ok is false for an unknown id, for an id whose entry is descriptor-only or external (also
-	// when such an entry overrides a built-in of the same id), and for a built-in that asked for
-	// no directory.
+	// ok is false for an unknown id, for an id whose entry is descriptor-only (also when it
+	// overrides a built-in of the same id) or external, and for a built-in that asked for no
+	// directory.
 	InjectionDirName(harnessID string) (dirName string, ok bool)
 }
 

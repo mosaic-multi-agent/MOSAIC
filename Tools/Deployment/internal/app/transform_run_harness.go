@@ -46,6 +46,11 @@ func (r *transformRun) resolveHarnesses(ctx context.Context) error {
 		return fmt.Errorf("cannot resolve target harness %q: %w", r.tgtID, err)
 	}
 	r.tgt = tgt
+	// Only the target writes harness regions; the source needs no harness text.
+	if err := loadHarnessText(tgt); err != nil {
+		return err
+	}
+	r.s.warnIgnoredToolDestinations(ctx, src, tgt)
 	return nil
 }
 
@@ -102,9 +107,22 @@ func (r *transformRun) makePlan() error {
 	plan, err := r.s.planTransform(transformPlanInput{
 		Workspace: r.workspace, Source: r.src, Target: r.tgt, Overwrite: r.req.Overwrite,
 	})
+	// Planning turns a failed request into a skip, so the modules are asked for their failure.
+	if failure := r.moduleFailure(); failure != nil {
+		return failure
+	}
 	if err != nil {
 		return err
 	}
 	r.plan = plan
 	return nil
+}
+
+// moduleFailure returns the error that ends the run when a request of the source or the target
+// module has failed, and nil otherwise.
+func (r *transformRun) moduleFailure() error {
+	if err := moduleFailure(r.src); err != nil {
+		return err
+	}
+	return moduleFailure(r.tgt)
 }

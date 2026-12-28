@@ -109,20 +109,10 @@ func descriptorTier(t *testing.T) tierFixture {
 
 func externalTier(t *testing.T) tierFixture {
 	root := t.TempDir()
-	const id = "tier-external"
-	// Incidental copy: the versions the tests vary are written into the harness dir; the frozen
-	// catalog only supplies the reference module's content. The module is built with go build
-	// (the Go toolchain must be on PATH).
-	src := filepath.Join("..", "..", "testdata", "frozen-catalog", "Catalog", "HarnessInjections", "OpenCode")
-	for _, name := range []string{"HarnessInjections.md", "HarnessInjectionsOrchestrator.md"} {
-		data, err := os.ReadFile(filepath.Join(src, name))
-		if err != nil {
-			t.Fatalf("read fixture %s: %v", name, err)
-		}
-		tierWriteDoc(t, filepath.Join(root, "Catalog", "HarnessInjections", "OpenCode"), name, string(data))
-	}
+	const id = "opencode-external"
+	// The reference module reads the injection files in the folder of its executable, which is
+	// the harness folder. The module is built with go build (the Go toolchain must be on PATH).
 	dir := filepath.Join(root, "MosaicDeploy", "harnesses", id)
-	tierWriteDoc(t, dir, "harness.yaml", tierYAMLDoc(id))
 	bin := tierBuildReferenceModule(t)
 	data, err := os.ReadFile(bin)
 	if err != nil {
@@ -132,13 +122,25 @@ func externalTier(t *testing.T) tierFixture {
 	if runtime.GOOS == "windows" {
 		execName += ".exe"
 	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("create harness folder: %v", err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, execName), data, 0o755); err != nil {
 		t.Fatalf("write module binary: %v", err)
 	}
 	return tierFixture{
 		name: "external",
 		resolve: func(t *testing.T) domain.HarnessModule {
-			return tierResolve(t, registry.Options{MosaicRoot: root, AllowExternal: true}, id)
+			mod := tierResolve(t, registry.Options{MosaicRoot: root, AllowExternal: true}, id)
+			external, ok := mod.(domain.ExternalHarnessModule)
+			if !ok {
+				t.Fatalf("Resolve(%q) does not return a domain.ExternalHarnessModule", id)
+			}
+			// External versions are known once the run has loaded the harness text.
+			if err := external.LoadHarnessText(); err != nil {
+				t.Fatalf("LoadHarnessText: %v", err)
+			}
+			return external
 		},
 		write: func(t *testing.T, shared, orch string) { tierWriteBoth(t, dir, shared, orch) },
 	}

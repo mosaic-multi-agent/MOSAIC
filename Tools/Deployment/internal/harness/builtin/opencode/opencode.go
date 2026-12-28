@@ -67,10 +67,6 @@ type module struct {
 // time. Editing those files and rerunning the tool changes the injected content with no
 // rebuild required. The descriptor YAML remains embedded.
 func New(opts registry.BuiltinOptions) (domain.HarnessModule, error) {
-	desc, err := descriptor.Parse(embeddedDescriptor, "builtin:opencode")
-	if err != nil {
-		return nil, fmt.Errorf("parse embedded opencode descriptor: %w", err)
-	}
 	contentDir, err := opts.ResolveContentDir(catalogpaths.HarnessDirNameOpenCode)
 	if err != nil {
 		return nil, fmt.Errorf("opencode: %w", err)
@@ -78,6 +74,16 @@ func New(opts registry.BuiltinOptions) (domain.HarnessModule, error) {
 	content, err := injectionfile.LoadDir(contentDir)
 	if err != nil {
 		return nil, fmt.Errorf("opencode: load harness content: %w", err)
+	}
+	return NewWithContent(content)
+}
+
+// NewWithContent returns the OpenCode module with the given harness content. It reads no file.
+// Empty content gives a module that fills no region and has empty injection versions.
+func NewWithContent(content injectionfile.HarnessContent) (domain.HarnessModule, error) {
+	desc, err := descriptor.Parse(embeddedDescriptor, "builtin:opencode")
+	if err != nil {
+		return nil, fmt.Errorf("parse embedded opencode descriptor: %w", err)
 	}
 	desc.InjectionsVersion = content.SharedVersion
 	desc.OrchestratorInjectionsVersion = content.OrchestratorVersion

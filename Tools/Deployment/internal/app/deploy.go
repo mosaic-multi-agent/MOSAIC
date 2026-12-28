@@ -28,6 +28,10 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 		return domain.RunSummary{}, err
 	}
 	defer module.Close() //nolint:errcheck // best-effort resource release; a close failure must not fail a completed run
+	if err := loadHarnessText(module); err != nil {
+		return domain.RunSummary{}, err
+	}
+	s.warnIgnoredToolDestinations(ctx, module)
 
 	harnessRef := module.Ref()
 
@@ -142,6 +146,11 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 	if err != nil {
 		return domain.RunSummary{}, withRemovedLayerHint(err, s.deployedWorkflowIDs(module, workspace, scope, true))
 	}
+	probeSet, err = s.supportedSet(probeSet, module, scope)
+	if err != nil {
+		return domain.RunSummary{}, err
+	}
+	infraAgents = agentsWithin(infraAgents, probeSet.Agents)
 
 	// Build a set of infrastructure agent keys to exclude from the first model-resolution
 	// batch. Including infra agents in probeSet makes their target paths probeable, but their
@@ -235,6 +244,9 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 	resolveMigratingModels(modelRes.models, append(migratingAgents, migratingInfra...), module, req.AgentModels, suppliedTiers)
 
 	customTools, skippedTools := s.resolveCustomTools(ctx, harnessID, req.CustomTools, req.SkipAll, module, probeSet.Agents)
+	if err := moduleFailure(module); err != nil {
+		return domain.RunSummary{}, err
+	}
 
 	// A rewritten agent keeps its deployed model unless this run resolved one for it.
 	keepDeployedModels(modelRes.models,
@@ -293,6 +305,9 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 	p.ConflictReport = report
 	p.ExperimentalHarnesses = domain.ExperimentalHarnessesOf(module.Ref())
 	s.annotateToolsChanges(&p, module, customTools, skippedTools, scope, newDeployedBytes(workspace, nil).withMigratedAgents(p).canonicalReader(module.Descriptor()), probeSet.Agents, infraAgents)
+	if err := moduleFailure(module); err != nil {
+		return domain.RunSummary{}, err
+	}
 	ans, rerr := s.deps.Interaction.Review(ctx, p)
 	if rerr != nil {
 		return domain.RunSummary{}, rerr
@@ -321,6 +336,7 @@ func (s *service) DeployNew(ctx context.Context, req DeployRequest) (domain.RunS
 
 	now := s.now()
 	execReq := deploy.ExecRequest{
+		ModuleFailure:     moduleFailureCheck(module),
 		Plan:              p,
 		MosaicRoot:        s.deps.MosaicRoot,
 		Content:           deployedRule.keepingUnchangedMigrations(p, contentFn),

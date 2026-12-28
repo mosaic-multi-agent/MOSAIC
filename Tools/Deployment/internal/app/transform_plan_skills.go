@@ -97,9 +97,11 @@ func (s *service) planSkill(in transformPlanInput, root, relDir, key string, sou
 		sk.Reason = "skills are not supported by " + unsupportedSkillHarness(srcDesc, tgtDesc)
 		return sk, nil
 	}
+	if err := setSkillDestinations(in.Target, &sk); err != nil || sk.Skip == SkipUnsupported {
+		return sk, err
+	}
 	exists := false
-	for _, f := range sk.Files {
-		dest := slashJoin(sk.DestinationDir, f)
+	for _, dest := range sk.Destinations {
 		if sourceFiles[strings.ToLower(path.Clean(dest))] {
 			sk.Action, sk.Skip = PlanSkip, SkipDestinationIsSource
 			sk.Reason = "destination " + dest + " is a source file and is never written"

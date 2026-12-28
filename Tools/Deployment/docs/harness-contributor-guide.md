@@ -35,6 +35,8 @@ Built-in harnesses are compiled into MOSAIC's binary. The existing harnesses (Op
 
 If you're building harness support **outside the MOSAIC repository** — for a private harness, a custom integration, or your own catalog — the external module tier lets you do that without modifying MOSAIC's source. An external module is a standalone executable that MOSAIC launches as a subprocess. See [External module](#external-module) for the full implementation guide.
 
+The module supplies **everything harness-specific**, injections included, and decides where it comes from. If your harness's instructions live on a server behind a login, this is the tier for it.
+
 ---
 
 ## Descriptor-only Harness
@@ -123,65 +125,63 @@ mosaic-deploy deploy --harness my-harness --workspace /path/to/project --dry-run
 
 An external module is a subprocess that MOSAIC communicates with using the [JSON-over-stdio protocol](external-protocol.md). You can write it in any language.
 
+### Who owns what
+
+MOSAIC takes everything it knows about your harness from your module's answers and nowhere else. An external harness needs no `harness.yaml`; MOSAIC reads no files from your folder except the executable, and applies no `tool_destinations`. Read [Ownership](external-protocol.md#ownership-the-module-supplies-everything-harness-specific) before you start.
+
 ### Prerequisites
 
 Read the full [external protocol specification](external-protocol.md) before implementing. The key points:
 - One JSON object per line on stdin (request) and stdout (response)
-- Protocol version `"2.0"` on every message
-- First exchange must be the `handshake` method
-- The `tools` request carries custom tool answers in `custom_tools` (server name to a list of entries; protocol 2.0 replaced the former `custom_names`)
-- Module exits when MOSAIC closes its stdin
+- Protocol version `"3.0"` on every message, and the request's `id` echoed back
+- The first exchange is the `handshake`, in which the module describes its harness
+- Your harness needs an id of its own; an external module cannot replace an existing harness
+- An `error` answer stops the run, so use it only when something went wrong
+- The module exits when MOSAIC closes its stdin
 
 ### Step 1: Implement the handshake
 
-Your executable must respond to the `handshake` method as its first exchange:
+Answer the first request with the description of your harness, in the fields of the [descriptor schema](descriptor-schema.md):
 
 ```
-Request:  {"protocol":"2.0","id":"1","method":"handshake","params":{"protocol":"2.0"}}
-Response: {"protocol":"2.0","id":"1","result":{"protocol":"2.0","harness":{"id":"my-harness","display_name":"My Harness","tier":"external","usable":true}}}
+Request:  {"protocol":"3.0","id":"1","method":"handshake"}
+Response: {"protocol":"3.0","id":"1","result":{"harness":{"schema_version":"1","id":"my-harness","display_name":"My Harness","transform_version":"1.0.0", ...}}}
 ```
 
-If your harness fails to start (e.g. missing configuration), set `"usable": false` in the handshake response and MOSAIC will surface the error to the user.
+If the module cannot work right now (e.g. missing configuration, expired login), answer with an `error` whose message says how to fix it. MOSAIC lists the harness as unavailable with that message.
 
 ### Step 2: Implement each method
 
-Implement the methods your harness needs. The required methods are:
+All methods are required:
 
-| Method | Required | Description |
-|--------|----------|-------------|
-| `handshake` | Yes | Protocol negotiation and identity declaration |
-| `tools` | Yes | Map generic tools to harness-specific fields |
-| `frontmatter` | Yes | Declare frontmatter operations (adds, removes, key order) |
-| `target_path` | Yes | Resolve deployment path for an artifact |
-| `injection` | Yes | Return harness-level injection content |
-| `hook_plan` | Yes | Resolve hook bundle deployment plan |
+| Method | Description |
+|--------|-------------|
+| `handshake` | Describe the harness |
+| `injections` | Return the harness-level text of both regions, with versions |
+| `tools` | Map generic tools to harness-specific fields |
+| `frontmatter` | Declare frontmatter operations (adds, removes, key order) |
+| `target_path` | Resolve deployment path for an artifact |
+| `hook_plan` | Resolve hook bundle deployment plan |
 
-For methods you don't implement meaningfully (e.g. `injection` if you fill no injections), respond with the appropriate "not filled" or "unsupported" result rather than an error.
+Where your harness has nothing to offer, use the method's own "nothing" answer: leave a region out of `injections`, return `supported: false` from `hook_plan`, or `unsupported_artifact` from `target_path`.
 
-### Step 3: Add a descriptor YAML
+### Step 3: Install the module
 
-Even external modules must provide a descriptor file. The descriptor carries the static information MOSAIC needs (display name, path templates, model list) that does not require code. The module's handshake response is used for runtime identity; the descriptor is loaded at startup.
+Put the executable into its own folder, `MosaicDeploy/harnesses/<any-name>/`, named `harness-exec` (`harness-exec.exe` or `harness-exec.bat` on Windows). Nothing else is needed.
 
-Create a descriptor YAML ([schema](descriptor-schema.md)) alongside your module.
+On Unix, the file must be executable (`chmod +x`), and a script needs a shebang line. MOSAIC runs `.bat` files via `cmd /c`.
 
-### Step 4: Write a wrapper script or binary
+### Step 4: Allow it and try it
 
-MOSAIC launches the module as a subprocess. On Windows, `.bat` files are supported automatically (MOSAIC invokes them via `cmd /c`). On Unix, any executable works.
-
-If your module is a script, ensure it is executable (`chmod +x`) and has a proper shebang line.
-
-### Step 5: Test with the reference implementation
-
-MOSAIC ships with a reference external module (`cmd/harness-opencode-module`) that wraps the built-in OpenCode harness. You can use it to verify that your integration pipeline works before implementing your own logic:
+External modules run only when allowed: `allow_external_modules: true` in `tool-config.yaml`, or `--allow-external` for one run.
 
 ```
-go build -o /tmp/opencode-module mosaic-deploy/cmd/harness-opencode-module
+mosaic-deploy deploy --allow-external --harness my-harness --workspace <path> --dry-run --auto-confirm
 ```
 
-Start MOSAIC with the reference module:
-```
-mosaic-deploy --harness-module /tmp/opencode-module --harness opencode.yaml deploy
-```
+### Step 5: Compare with the reference module
+
+MOSAIC ships a reference module, `cmd/harness-opencode-module`, which offers the OpenCode harness as `opencode-external`. Use it to check that your setup works before you test your own logic. Its [README](../cmd/harness-opencode-module/README.md) walks through every step.
 
 ### Step 6: Verify against the contract test suite
 
@@ -324,13 +324,13 @@ Key rules for harness authors:
   precedence over this harness-level default for that tool. The full precedence chain is:
   `user-config > tool-config > descriptor mappings > descriptor custom_tool_destination`.
 - **No harness identifier appears in the algorithm.** The `custom_tool_destination` field is
-  read generically by `descriptor.MapTools`, which serves all provision tiers (built-in,
-  descriptor-only, external) without any harness-specific branching.
+  read generically by `descriptor.MapTools`, which serves the tiers MOSAIC maps itself (built-in,
+  descriptor-only) without any harness-specific branching. External modules do their own mapping.
 
 No current built-in harness declares this field. Claude Code, which previously declared it
 to route custom tools to `mcpServers`, now writes custom tools with its `tools.mcp` server
-form (`mcp__{server}__*`) to the main tools field. New descriptor-only and
-external harnesses may declare `custom_tool_destination` freely if routing custom tools to a
+form (`mcp__{server}__*`) to the main tools field. New descriptor-only
+harnesses may declare `custom_tool_destination` freely if routing custom tools to a
 separate frontmatter key is appropriate for their platform.
 
 See [descriptor-schema.md](descriptor-schema.md) for the full field reference, including
@@ -348,7 +348,9 @@ validation rules.
 
 **Writing to stdout before handshake response**: Any output before the first handshake response will be treated as a malformed response. Write nothing until you are ready to respond to the handshake.
 
-**Protocol version mismatch**: Always echo `"2.0"` in the `protocol` field of every response, including the handshake. A different value causes MOSAIC to reject the module with `ErrProtocolMismatch`.
+**Forgetting to bump `transform_version`**: MOSAIC cannot see a change in your module's code. When the output of `tools` or `frontmatter` changes, bump the version, or `update` leaves deployed agents as they are.
+
+**Protocol version mismatch**: Always echo `"3.0"` in the `protocol` field of every response, including the handshake. A different value causes MOSAIC to reject the module with `ErrProtocolMismatch`.
 
 ---
 
@@ -397,7 +399,7 @@ whose descriptor declares a `cli` section.
 
 #### Overriding a built-in harness from a descriptor on disk
 
-Runner and AgentTest read only the built-in descriptors. A descriptor-only or external harness
+Runner and AgentTest read only the built-in descriptors. A descriptor-only harness
 (`MosaicDeploy/harnesses/<dir>/harness.yaml`) that reuses a built-in id overrides that harness for
 Deploy alone. If the override changes the agents directory, the agent file extension or the
 agent format, Runner and AgentTest do not see the change and keep using the built-in values.
@@ -453,8 +455,7 @@ Before submitting a harness, verify:
 - [ ] Descriptor loads and plans (`mosaic-deploy deploy --harness my-harness --workspace <path> --dry-run --auto-confirm`)
 - [ ] All generic tool mappings are declared
 - [ ] Deployment paths are tested for `ScopeProject` on the target platforms; any other scope must return `ErrUnsupportedScope`
-- [ ] `injection("HarnessConstraints")` returns your constraints (or `ok=false` if none)
-- [ ] Orchestrators carry two harness regions: `HarnessConstraints` (from `HarnessInjections.md`) and `OrchestratorHarnessConstraints` (from `HarnessInjectionsOrchestrator.md`); subagents carry only the first. Each file needs a frontmatter `version`, which is the version of its region; a descriptor `injections_version` is ignored
+- [ ] Descriptor-only: orchestrators carry two harness regions: `HarnessConstraints` (from `HarnessInjections.md`) and `OrchestratorHarnessConstraints` (from `HarnessInjectionsOrchestrator.md`); subagents carry only the first. Each file needs a frontmatter `version`, which is the version of its region; a descriptor `injections_version` is ignored
 - [ ] `hook_plan` returns `Supported=false` with a non-empty `Reason` if hooks are not supported
 - [ ] `TargetPath` for an unknown artifact kind returns `ErrArtifactUnsupported` (code `"unsupported_artifact"`)
 - [ ] Each method returns consistent results on repeated calls with equal input (determinism)
@@ -462,7 +463,12 @@ Before submitting a harness, verify:
 
 For external modules, additionally:
 
-- [ ] Handshake correctly echoes `"2.0"` in the protocol field
+- [ ] Every response carries `"3.0"` in the protocol field and the request's `id`
+- [ ] The harness id is not used by any other harness
+- [ ] `target_path` answers lie inside the folders declared in the handshake
+- [ ] The version of an injection changes when its text changes
+- [ ] `injections` returns an error, not a missing region, when the text cannot be obtained
+- [ ] A module that cannot work answers the handshake with an error that says how to fix it
 - [ ] Module exits cleanly when stdin is closed
 - [ ] Module does not write to stdout before the handshake response
 - [ ] Subprocess stderr contains useful diagnostic information when exiting non-zero

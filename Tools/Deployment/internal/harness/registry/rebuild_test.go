@@ -89,28 +89,3 @@ func TestRebuild_RebuiltRegistryCanBeRebuiltAgain(t *testing.T) {
 		t.Errorf("Resolve on the twice rebuilt registry: %v", err)
 	}
 }
-
-func TestRebuild_ExternalTierEntriesAreCarriedOver(t *testing.T) {
-	root := makeRoot(t)
-	id := uniqueID(t, "ext-rebuild")
-	addExternal(t, root, id, "External Rebuild")
-	reg, err := registry.Discover(registry.Options{MosaicRoot: root, AllowExternal: true})
-	if err != nil {
-		t.Fatalf("Discover: %v", err)
-	}
-
-	rebuilt, err := reg.(registry.Rebuilder).Rebuild()
-
-	if err != nil {
-		t.Fatalf("Rebuild: %v", err)
-	}
-	found := false
-	for _, ref := range rebuilt.List() {
-		if ref.ID == id && ref.Tier == domain.TierExternal {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("the rebuilt registry does not list the external harness %q: %+v", id, rebuilt.List())
-	}
-}

@@ -8,8 +8,8 @@ package registry
 // directory resolver backed by that result and remembers the options. When the stack changes
 // (the TUI catalogue reload), Rebuild re-runs only the built-in factories against the new
 // stack's result and returns a new Registry; descriptor-only and external entries are carried
-// over unchanged. No state is shared between the old and the new registry, so a service
-// holding the old one keeps its own stack's content.
+// over. The running external modules are the only state the old and the new registry share, so
+// a service holding the old one keeps its own stack's content.
 //
 // A harness whose injections no layer supplies still gets a listed entry that is not usable;
 // resolving it returns an error that wraps the *injections.NotSuppliedError naming the item.
@@ -17,7 +17,6 @@ package registry
 import (
 	"errors"
 	"fmt"
-	"sort"
 
 	"mosaic-deploy/internal/catalog/stack/injections"
 	"mosaic-deploy/internal/domain"
@@ -65,65 +64,76 @@ func (r *registryImpl) RebuildForStack(res injections.Result) (Registry, error) 
 	opts := *r.opts
 	opts.BuiltinContentDir = StackContentDirs(res)
 	opts.injectionLookup = res.Lookup
-	builtinMu.RLock()
-	factories := make(map[string]BuiltinFactory, len(builtinFactories))
-	for id, f := range builtinFactories {
-		factories[id] = f
-	}
-	builtinMu.RUnlock()
 
-	builtinOpts := BuiltinOptions{MosaicRoot: opts.MosaicRoot, ContentDir: opts.BuiltinContentDir}
 	entries := make(map[string]harnessEntry, len(r.entries))
 	for id, e := range r.entries {
-		entries[id] = e
+		if e.ref.Tier != domain.TierExternal {
+			entries[id] = e
+		}
 	}
-	for id, factory := range factories {
-		if old, ok := entries[id]; ok && old.ref.Tier == domain.TierBuiltin {
+	builtinOpts := BuiltinOptions{MosaicRoot: opts.MosaicRoot, ContentDir: opts.BuiltinContentDir}
+	for id, factory := range snapshotBuiltins() {
+		old, ok := r.entries[id]
+		if ok && (old.ref.Tier == domain.TierBuiltin || old.ref.Tier == domain.TierExternal) {
 			entries[id] = constructBuiltin(id, factory, builtinOpts, opts)
 		}
 	}
-	ids := make([]string, 0, len(entries))
-	for id := range entries {
-		ids = append(ids, id)
+	if err := r.addDescriptorsTakingModuleIDs(entries, opts); err != nil {
+		return nil, err
 	}
-	sort.Strings(ids)
-	refs := make([]domain.HarnessRef, 0, len(ids))
-	for _, id := range ids {
-		refs = append(refs, entries[id].ref)
+	unavailable := r.carryExternals(entries)
+	return newRegistry(entries, unavailable, &opts), nil
+}
+
+// addDescriptorsTakingModuleIDs adds the descriptor-only harnesses on disk that have the id of a
+// usable external module of this registry. Other descriptor-only entries are carried over as is.
+func (r *registryImpl) addDescriptorsTakingModuleIDs(entries map[string]harnessEntry, opts Options) error {
+	_, yamlPaths, err := scanHarnessFolders(opts.MosaicRoot)
+	if err != nil {
+		return fmt.Errorf("discover on-disk harnesses: %w", err)
 	}
-	return &registryImpl{allowExternal: r.allowExternal, entries: entries, refs: refs, opts: &opts}, nil
+	for _, yamlPath := range yamlPaths {
+		id, entry := descriptorEntry(yamlPath, opts)
+		if r.entries[id].ref.Tier == domain.TierExternal {
+			addDescriptorEntry(entries, id, entry)
+		}
+	}
+	return nil
 }
 
 // Rebuild implements Rebuilder.
 //
-// Discovery runs again with external modules not started, so the built-in and descriptor tiers are
-// constructed anew and the hooks see the current configuration. Entries of the external tier are
-// then taken over from this registry, keeping their running subprocesses.
+// The built-in and descriptor tiers are constructed anew, so the hooks see the current
+// configuration. Entries of the external tier are taken over from this registry, keeping their
+// running subprocesses; no module is started.
 func (r *registryImpl) Rebuild() (Registry, error) {
 	if r.opts == nil {
 		return nil, fmt.Errorf("registry carries no discovery options")
 	}
-	opts := *r.opts
-	opts.AllowExternal = false
-	fresh, err := Discover(opts)
+	entries, _, err := discoverInProcess(*r.opts)
 	if err != nil {
 		return nil, err
 	}
-	rebuilt := fresh.(*registryImpl)
-	rebuilt.allowExternal = r.allowExternal
-	rebuilt.opts = r.opts
-	for id, old := range r.entries {
-		if old.ref.Tier != domain.TierExternal {
+	unavailable := r.carryExternals(entries)
+	return newRegistry(entries, unavailable, r.opts), nil
+}
+
+// carryExternals adds the usable external modules of this registry to entries and returns the
+// entries of the unavailable ones. A module whose id is now used in entries is closed and
+// becomes unavailable.
+func (r *registryImpl) carryExternals(entries map[string]harnessEntry) []domain.HarnessRef {
+	unavailable := append([]domain.HarnessRef(nil), r.unavailable...)
+	for id, e := range r.entries {
+		if e.ref.Tier != domain.TierExternal {
 			continue
 		}
-		if now, ok := rebuilt.entries[id]; ok && now.ref.Tier == domain.TierExternal {
-			rebuilt.entries[id] = old
+		if holder, taken := entries[id]; taken {
+			unavailable = append(unavailable, refuseModule(e.mod, takenReason(id, holder.ref)))
+			continue
 		}
+		entries[id] = e
 	}
-	for i, ref := range rebuilt.refs {
-		rebuilt.refs[i] = rebuilt.entries[ref.ID].ref
-	}
-	return rebuilt, nil
+	return unavailable
 }
 
 // constructBuiltin runs one built-in factory and applies the ToolMappings then the ModelCatalog

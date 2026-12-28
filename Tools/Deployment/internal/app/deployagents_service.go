@@ -93,6 +93,10 @@ func deployAgents(ctx context.Context, s *service, req DeployAgentsRequest) (dom
 		return domain.RunSummary{}, err
 	}
 	defer module.Close() //nolint:errcheck
+	if err := loadHarnessText(module); err != nil {
+		return domain.RunSummary{}, err
+	}
+	s.warnIgnoredToolDestinations(ctx, module)
 
 	harnessRef := module.Ref()
 
@@ -176,6 +180,9 @@ func deployAgents(ctx context.Context, s *service, req DeployAgentsRequest) (dom
 
 	// Orchestrator-role files that must declare the selected infrastructure agents.
 	orch := s.probeOrchestratorInfra(module, workspace, scope, infraAgents)
+	if err := moduleFailure(module); err != nil {
+		return domain.RunSummary{}, err
+	}
 
 	// Build the probe set including all selected agents so their target paths are
 	// enumerated and their on-disk state is probed.
@@ -190,6 +197,11 @@ func deployAgents(ctx context.Context, s *service, req DeployAgentsRequest) (dom
 	if err != nil {
 		return domain.RunSummary{}, err
 	}
+	probeSet, err = s.supportedSet(probeSet, module, scope)
+	if err != nil {
+		return domain.RunSummary{}, err
+	}
+	infraAgents = agentsWithin(infraAgents, probeSet.Agents)
 
 	// Build a set of infrastructure agent keys to exclude from the first model-resolution
 	// batch. Including infra agents in probeSet makes their target paths probeable, but their
@@ -280,6 +292,9 @@ func deployAgents(ctx context.Context, s *service, req DeployAgentsRequest) (dom
 	resolveMigratingModels(modelRes.models, append(migratingAgents, migratingInfra...), module, req.AgentModels, suppliedTiers)
 
 	customTools, skippedTools := s.resolveCustomTools(ctx, harnessID, req.CustomTools, req.SkipAll, module, orch.withoutOrchestrators(probeSet.Agents))
+	if err := moduleFailure(module); err != nil {
+		return domain.RunSummary{}, err
+	}
 
 	// A rewritten agent keeps its deployed model unless this run resolved one for it.
 	keepDeployedModels(modelRes.models,
@@ -353,6 +368,9 @@ func deployAgents(ctx context.Context, s *service, req DeployAgentsRequest) (dom
 	p.ConflictReport = report
 	p.ExperimentalHarnesses = domain.ExperimentalHarnessesOf(module.Ref())
 	s.annotateToolsChanges(&p, module, customTools, skippedTools, scope, newDeployedBytes(workspace, orch.readPaths()).withMigratedAgents(p).canonicalReader(module.Descriptor()), probeSet.Agents, infraAgents)
+	if err := moduleFailure(module); err != nil {
+		return domain.RunSummary{}, err
+	}
 	ans, rerr := s.deps.Interaction.Review(ctx, p)
 	if rerr != nil {
 		return domain.RunSummary{}, rerr
@@ -379,6 +397,7 @@ func deployAgents(ctx context.Context, s *service, req DeployAgentsRequest) (dom
 
 	now := s.now()
 	execReq := deploy.ExecRequest{
+		ModuleFailure:     moduleFailureCheck(module),
 		Plan:              p,
 		MosaicRoot:        s.deps.MosaicRoot,
 		Content:           deployedRule.keepingUnchangedMigrations(p, contentFn),

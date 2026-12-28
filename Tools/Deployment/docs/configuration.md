@@ -100,8 +100,7 @@ utility_agent_allow_list:
 ### allow_external_modules
 
 Gates the **external** harness tier: a subdirectory under
-`MosaicDeploy/harnesses/` containing a `harness-exec` executable alongside its
-`harness.yaml`. Enabling this runs that binary as a subprocess, which is an
+`MosaicDeploy/harnesses/` containing a `harness-exec` executable. Enabling this runs that binary as a subprocess, which is an
 elevated trust boundary — hence the `false` default.
 
 The `--allow-external` command-line flag enables it for one run without editing
@@ -543,14 +542,16 @@ To change those without rebuilding the binary, drop a full descriptor at:
 MosaicDeploy/harnesses/<any-folder-name>/harness.yaml
 ```
 
-Discovery precedence is `external > descriptor-only > built-in`, and the `id:`
+A descriptor-only harness takes precedence over a built-in with the same id. An
+external module cannot do this; it always needs an id of its own. The `id:`
 field inside the YAML is authoritative — not the folder name. So a descriptor
 declaring `id: "claude-code"` **overrides the compiled-in built-in entirely, at
 runtime, with no rebuild**. You may place `HarnessInjections.md` and
 `HarnessInjectionsOrchestrator.md` alongside it. Those injection files are read
-from next to the descriptor: only the four built-in harnesses take their
-injections from the catalog stack, and a descriptor-only or external harness
-(including a descriptor that overrides a built-in id) keeps its own.
+from next to the descriptor: only the built-in harnesses take their
+injections from the catalog stack, and a descriptor-only harness (including one
+that overrides a built-in id) keeps its own. An external harness gets its
+injections from its module; MOSAIC reads no injection files for it.
 
 Trade-off: a descriptor-only override loses any Go-side behaviour the built-in
 module adds beyond the shared descriptor algorithms. Prefer `tool_destinations`
@@ -575,8 +576,9 @@ Built-in harness IDs, for use as `tool_destinations` keys:
 | `codex` | Codex (experimental) | no tools key; tool grants expressed via sandbox_mode, web_search and network access |
 | `opencode-v2` | OpenCode V2 (experimental) | rules (ordered permission rule list: deny by default, one allow per declared action, `external_directory` asks) |
 
-A descriptor-only or external harness uses the `id:` declared in its
-`harness.yaml`.
+A descriptor-only harness uses the `id:` declared in its `harness.yaml`.
+`tool_destinations` does not apply to external harnesses: their module owns the
+tool mapping. An entry naming one has no effect, and the tool warns about it.
 
 Generic tool names every built-in harness already maps. You only need a
 `tool_destinations` entry for one of these if you want to **override** it:

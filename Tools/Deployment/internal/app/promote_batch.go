@@ -20,6 +20,9 @@ type batchEntry struct {
 	agent promotableAgent
 	// src is the loaded source; nil when the entry settled before it could be loaded.
 	src *promoteSource
+	// drops is the frontmatter classification of src, and dropsErr why there is none.
+	drops    promoteDrops
+	dropsErr error
 	// settled reports that the outcome is already known and the agent is not processed further.
 	settled bool
 }
@@ -73,6 +76,7 @@ func (s *service) PromoteBatch(ctx context.Context, req PromoteBatchRequest) (Pr
 	if err != nil {
 		return PromoteBatchResult{}, fmt.Errorf("%w: %w", ErrPromoteHarnessUnresolvable, err)
 	}
+	s.warnIgnoredToolDestinations(ctx, module)
 	desc := module.Descriptor()
 	_ = module.Close() // only the descriptor is needed; each agent resolves its own module
 	if err := checkPromoteAgentsDir(req.AgentsDir); err != nil {
@@ -106,17 +110,22 @@ func (s *service) PromoteBatch(ctx context.Context, req PromoteBatchRequest) (Pr
 	}
 	defer run.closeSources()
 
-	run.execute(req.HarnessID)
+	if err := run.execute(req.HarnessID); err != nil {
+		return PromoteBatchResult{}, err
+	}
 	return run.result, nil
 }
 
 // execute runs the batch after the selection: duplicates and unreadable files settle first,
 // then the once-per-batch questions, then the agents one by one. An abort leaves every agent
-// without an outcome as not processed.
-func (r *promoteBatchRun) execute(harnessID string) {
-	r.settleDuplicatesAndLoad(harnessID)
+// without an outcome as not processed. The error is a failed request of the harness module,
+// which ends the run before any question or write.
+func (r *promoteBatchRun) execute(harnessID string) error {
+	if err := r.settleDuplicatesAndLoad(harnessID); err != nil {
+		return err
+	}
 	if !r.chooseLayer() || !r.askUnmappedTools() || !r.askTiers() || !r.askProjectRegions() {
-		return
+		return nil
 	}
 	r.nextID = r.firstNewID()
 	for i, e := range r.entries {
@@ -124,14 +133,16 @@ func (r *promoteBatchRun) execute(harnessID string) {
 			continue
 		}
 		if !r.processAgent(i, e) {
-			return
+			return nil
 		}
 	}
+	return nil
 }
 
-// settleDuplicatesAndLoad skips every file whose key an earlier selected file already has and
-// loads the others; a file that cannot be loaded fails.
-func (r *promoteBatchRun) settleDuplicatesAndLoad(harnessID string) {
+// settleDuplicatesAndLoad skips every file whose key an earlier selected file already has, and
+// loads and classifies the others; a file that cannot be loaded fails. Classifying all agents
+// here obtains every answer of the harness module before the first write to the catalog.
+func (r *promoteBatchRun) settleDuplicatesAndLoad(harnessID string) error {
 	seen := map[string]bool{}
 	for i, e := range r.entries {
 		if seen[e.agent.key] {
@@ -145,7 +156,12 @@ func (r *promoteBatchRun) settleDuplicatesAndLoad(harnessID string) {
 			continue
 		}
 		e.src = src
+		e.drops, e.dropsErr = classifyPromoteSource(src)
+		if err := moduleFailure(src.module); err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
 // settle records the outcome of entry i that needs no further processing.

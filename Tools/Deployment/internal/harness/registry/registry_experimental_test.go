@@ -1,28 +1,23 @@
 package registry_test
 
-// Tests that the harness list reflects the experimental declaration of a harness descriptor
-// for the descriptor-only and external tiers.
+// Tests that the harness list reflects the experimental declaration of a descriptor-only
+// harness. An external module declares its reason in the handshake instead.
 //
 // Coverage:
 //   - A harness whose descriptor declares experimental is listed with that reason.
 //   - A harness whose descriptor declares nothing is listed as not experimental.
 //   - Resolve(id).Ref() reports the same reason as the listed entry.
-//   - An external harness without the opt-in is still listed with its reason, and listing
-//     does not make it usable.
 //   - A harness whose declaration is invalid is listed unusable, never as a usable harness.
 
 import (
 	"strings"
 	"testing"
-
-	"mosaic-deploy/internal/domain"
-	"mosaic-deploy/internal/harness/registry"
 )
 
 const experimentalYAML = "experimental:\n  reason: \"Only agents deploy.\"\n"
 
 func TestList_DeclaredExperimental_ListedWithReason(t *testing.T) {
-	for _, th := range tierHarnesses() {
+	for _, th := range fileSourcedTiers() {
 		t.Run(th.name, func(t *testing.T) {
 			id := uniqueID(t, "exp")
 			reg := th.discover(t, th.setup(t, id, experimentalYAML))
@@ -44,7 +39,7 @@ func TestList_DeclaredExperimental_ListedWithReason(t *testing.T) {
 }
 
 func TestList_NoDeclaration_ListedAsNotExperimental(t *testing.T) {
-	for _, th := range tierHarnesses() {
+	for _, th := range fileSourcedTiers() {
 		t.Run(th.name, func(t *testing.T) {
 			id := uniqueID(t, "plain")
 			reg := th.discover(t, th.setup(t, id, ""))
@@ -63,7 +58,7 @@ func TestList_NoDeclaration_ListedAsNotExperimental(t *testing.T) {
 }
 
 func TestResolve_DeclaredExperimental_RefMatchesListedEntry(t *testing.T) {
-	for _, th := range tierHarnesses() {
+	for _, th := range fileSourcedTiers() {
 		t.Run(th.name, func(t *testing.T) {
 			id := uniqueID(t, "resolve")
 			reg := th.discover(t, th.setup(t, id, experimentalYAML))
@@ -80,31 +75,8 @@ func TestResolve_DeclaredExperimental_RefMatchesListedEntry(t *testing.T) {
 	}
 }
 
-// Listing an external harness that is not opted in must not spawn its subprocess; the reason
-// comes from the descriptor YAML the host holds.
-func TestList_ExternalWithoutOptIn_StillCarriesDeclaredReason(t *testing.T) {
-	id := uniqueID(t, "noptin-exp")
-	root := tierHarnesses()[1].setup(t, id, experimentalYAML)
-	reg, err := registry.Discover(registry.Options{MosaicRoot: root, AllowExternal: false})
-	if err != nil {
-		t.Fatalf("Discover: %v", err)
-	}
-
-	ref, ok := findRef(reg.List(), id)
-
-	if !ok {
-		t.Fatalf("harness %q not listed", id)
-	}
-	if ref.Tier != domain.TierExternal || ref.Usable || !ref.RequiresOptIn {
-		t.Fatalf("ref = %+v, want unusable external harness awaiting opt-in", ref)
-	}
-	if ref.ExperimentalReason != "Only agents deploy." {
-		t.Errorf("ExperimentalReason = %q, want the declared reason", ref.ExperimentalReason)
-	}
-}
-
 func TestList_InvalidExperimentalDeclaration_ListedUnusable(t *testing.T) {
-	for _, th := range tierHarnesses() {
+	for _, th := range fileSourcedTiers() {
 		t.Run(th.name, func(t *testing.T) {
 			id := uniqueID(t, "bad")
 			reg := th.discover(t, th.setup(t, id, "experimental:\n  reason: \"   \"\n"))

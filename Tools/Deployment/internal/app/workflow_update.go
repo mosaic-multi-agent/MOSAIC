@@ -46,6 +46,10 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 		return domain.RunSummary{}, err
 	}
 	defer module.Close() //nolint:errcheck // best-effort resource release; a close failure must not fail a completed run
+	if err := loadHarnessText(module); err != nil {
+		return domain.RunSummary{}, err
+	}
+	s.warnIgnoredToolDestinations(ctx, module)
 
 	harnessRef := module.Ref()
 
@@ -118,6 +122,9 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 
 	// Probe the orchestrator-script early: its deployed workflows join the checklist.
 	script := s.probeWorkflowScript(module, workspace, scope, snap)
+	if err := moduleFailure(module); err != nil {
+		return domain.RunSummary{}, err
+	}
 	deployedCustom, err := readKeptWorkflows(workspace, module.Descriptor(), s.deps.Catalog, []deployedOrchestratorFile{
 		// An unreadable orchestrator is a conflict (ParseFailed), so its workflows are not read.
 		legacyAwareFile(workspace, module, snap, orchestrator.Key, orchTargetPath, orchState.Present && !orchState.ParseFailed),
@@ -184,6 +191,11 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 	if err != nil {
 		return domain.RunSummary{}, err
 	}
+	required := set.Agents // including unsupported ones, whose skills are still deployed
+	set, err = s.supportedSet(set, module, scope)
+	if err != nil {
+		return domain.RunSummary{}, err
+	}
 
 	plannedPaths, err := plan.EnumerateTargetPaths(set, module, scope, s.deps.GOOS)
 	if err != nil {
@@ -243,6 +255,9 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 			return domain.RunSummary{}, err
 		}
 		customTools, skippedTools = s.resolveCustomTools(ctx, harnessID, nil, req.SkipAll, module, newAgents)
+		if err := moduleFailure(module); err != nil {
+			return domain.RunSummary{}, err
+		}
 	}
 
 	// Orchestrator model comes from the deployed file. Merge with newly resolved models
@@ -288,7 +303,8 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 
 	// Compute the set of newly-required skill keys from the new agents and deployed state.
 	// This must happen after Planner.Build because it uses the same deployedState.
-	newSkillKeys := newlyRequiredSkillKeys(newAgents, set.Skills, plannedPaths, deployedState)
+	skippedAgents := agentsWithout(required, set.Agents)
+	newSkillKeys := newlyRequiredSkillKeys(append(skippedAgents, newAgents...), set.Skills, plannedPaths, deployedState)
 
 	// Build the new-agent key set for the admission predicate.
 	newAgentKeys := make(map[string]bool, len(newAgents))
@@ -328,6 +344,9 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 	p.ConflictReport = report
 	p.ExperimentalHarnesses = domain.ExperimentalHarnessesOf(module.Ref())
 	s.annotateToolsChanges(&p, module, customTools, skippedTools, scope, newDeployedBytes(workspace, nil).withMigratedAgents(p).canonicalReader(module.Descriptor()), set.Agents)
+	if err := moduleFailure(module); err != nil {
+		return domain.RunSummary{}, err
+	}
 	ans, rerr := s.deps.Interaction.Review(ctx, p)
 	if rerr != nil {
 		return domain.RunSummary{}, rerr
@@ -355,6 +374,7 @@ func (s *service) UpdateWorkflows(ctx context.Context, req WorkflowUpdateRequest
 
 	now := s.now()
 	execReq := deploy.ExecRequest{
+		ModuleFailure:     moduleFailureCheck(module),
 		Plan:              p,
 		MosaicRoot:        s.deps.MosaicRoot,
 		Content:           deployedRule.keepingUnchangedMigrations(p, contentFn),

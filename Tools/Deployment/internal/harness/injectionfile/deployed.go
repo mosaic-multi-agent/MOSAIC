@@ -85,7 +85,7 @@ func ParseDeployedRegionsWithVersion(src []byte) (regions map[string]string, ver
 //
 // Strict: a missing or unparseable file returns an error naming the file. This is the
 // loader for built-in harness modules, where absent content is a broken installation.
-// The tolerant descriptor-only and external tiers keep their own existing loaders unchanged.
+// The reference external module uses it too; the tolerant descriptor-only tier keeps its own loader.
 func LoadDir(dir string) (HarnessContent, error) {
 	sharedPath := filepath.Join(dir, SharedFileName)
 	sharedBytes, err := os.ReadFile(sharedPath)

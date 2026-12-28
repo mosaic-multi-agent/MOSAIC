@@ -6,24 +6,12 @@ package external_test
 
 import (
 	"testing"
-	"time"
 
 	"mosaic-deploy/internal/domain"
-	"mosaic-deploy/internal/harness/external"
 )
 
 func TestReferenceModule_CustomServerAnswerIsWrittenInOpenCodeServerForm(t *testing.T) {
-	binPath := buildReferenceModule(t)
-	desc := openCodeDescriptor(t)
-
-	m, err := external.New(binPath, desc, external.Options{
-		Timeout:    10 * time.Second,
-		MosaicRoot: frozenCatalogRoot(t),
-	})
-	if err != nil {
-		t.Fatalf("external.New with reference module binary: %v", err)
-	}
-	defer m.Close() //nolint:errcheck
+	m := openReferenceModule(t)
 
 	result, err := m.Tools(domain.ToolRequest{
 		AgentKey:    "mcp-user",

@@ -5,6 +5,8 @@ about a harness that does not need code. Adding a harness whose variance is pure
 requires no Go code: write a descriptor, place it in the harness folder, and the tool
 picks it up automatically.
 
+An external module has no `harness.yaml`. It sends the same fields as JSON in its [handshake](external-protocol.md#handshake), where the rules of this schema apply as well.
+
 This document is the primary reference for descriptor authors. Reading Go source is not
 required to write a working descriptor.
 
@@ -286,7 +288,7 @@ hooks:
 | Field | Type | Description |
 |-------|------|-------------|
 | `transform_version` | string | Stamped into every deployed agent's frontmatter as `transform_version`. Bump when the transform logic changes so stale agents can be detected. |
-| `injections_version` | string | Removed. A descriptor that still declares it loads, and the value is ignored. Injection versions come from the frontmatter `version` of `HarnessInjections.md` (the subagent and shared-region version) and of `HarnessInjectionsOrchestrator.md` (the orchestrator-region version). A present injection file without a `version` fails loading. |
+| `injections_version` | string | Removed. A descriptor that still declares it loads, and the value is ignored. Injection versions come from the frontmatter `version` of `HarnessInjections.md` (the subagent and shared-region version) and of `HarnessInjectionsOrchestrator.md` (the orchestrator-region version). A present injection file without a `version` fails loading. For an external harness, the module returns the versions. |
 | `agent_format_id` | string | Identifies the file format used for deployed agent files. Empty or absent means `markdown` (the default). The only other recognised value today is `codex-toml`, which causes the deployment tool to write TOML files through the Codex translator rather than Markdown files. An unrecognised value is a fatal parse error. |
 | `experimental` | mapping | Optional. Marks the harness as experimental. Absent means not experimental. When present it must be a mapping whose only key is `reason`, a non-blank string. Rejected with a validation error: a bare or null `experimental:`, a scalar or list value, a mapping without `reason`, a non-string `reason`, a blank (empty or whitespace-only) `reason`, and any other key. See [Experimental harnesses](#experimental-harnesses). |
 | `cli` | mapping | Optional. CLI-only facts for the Runner and AgentTest. See [`cli`](#cli-optional). |
@@ -518,8 +520,10 @@ extension change.
 | `content` | string | Verbatim text placed between the injection boundary tags. |
 
 **Deprecated.** The `injections:` YAML field is no longer the source of harness-level
-injection content. All provision tiers (built-in, descriptor-only, external) now source
-injection content from a `HarnessInjections.md` file placed alongside the descriptor.
+injection content. A descriptor-only harness sources it from a `HarnessInjections.md` file
+placed alongside the descriptor, a built-in harness from the catalog stack. An external
+harness's module supplies text and version itself; MOSAIC reads no injection files for it (see
+[Ownership](external-protocol.md#ownership-the-module-supplies-everything-harness-specific)).
 Old descriptors with `injections:` blocks still parse without error (the field is retained
 in the Go structs for backward compatibility), but the content is silently ignored.
 
@@ -527,7 +531,7 @@ in the Go structs for backward compatibility), but the content is silently ignor
 `<Name type="project">...</Name>` boundary-tag format. Omit the `injections:`
 YAML field entirely.
 
-**Injection source precedence:** the injection files are the sole authoritative source of
+**Injection source precedence (built-in and descriptor-only):** the injection files are the sole authoritative source of
 content and versions. `HarnessInjections.md` fills the `HarnessConstraints` region of every
 agent; `HarnessInjectionsOrchestrator.md` fills the second orchestrator region
 (`OrchestratorHarnessConstraints`), which only orchestrators carry, so an orchestrator has two
@@ -571,7 +575,7 @@ implemented using a module + embedded descriptor structure. Their descriptors li
 Deploy parses the embedded YAML, and Runner and AgentTest read the same descriptors through the
 `mosaic-common/harness` accessors.
 
-A descriptor-only or external harness (`MosaicDeploy/harnesses/<dir>/harness.yaml`) that reuses a
+A descriptor-only harness (`MosaicDeploy/harnesses/<dir>/harness.yaml`) that reuses a
 built-in id overrides that harness for Deploy only. Runner and AgentTest read only the built-in
 descriptors, so an override that changes the agents directory, the agent file extension or the
 agent format is not seen by them. The exceptions below are documented

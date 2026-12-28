@@ -2,9 +2,10 @@ package app
 
 import "mosaic-deploy/internal/domain"
 
-// withDryRunPlan attaches the reviewed plan to the summary of a dry run so the frontends can
-// print it; a real run's summary is returned unchanged.
+// withDryRunPlan carries into the summary what the frontends print from the reviewed plan: the
+// artifacts it skipped as unsupported and, for a dry run, the plan itself.
 func withDryRunPlan(summary domain.RunSummary, dryRun bool, p domain.Plan) domain.RunSummary {
+	summary.UnsupportedArtifacts = p.UnsupportedArtifacts
 	if dryRun {
 		reviewed := p
 		summary.DryRunPlan = &reviewed

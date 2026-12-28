@@ -337,6 +337,7 @@ func (s *service) Promote(ctx context.Context, req PromoteRequest) (PromoteResul
 		return PromoteResult{}, err
 	}
 	defer src.module.Close() //nolint:errcheck // close error must not fail an otherwise complete run
+	s.warnIgnoredToolDestinations(ctx, src.module)
 
 	dest, err := s.resolvePromoteDestination(ctx, req, src.key, req.Category)
 	if err != nil {

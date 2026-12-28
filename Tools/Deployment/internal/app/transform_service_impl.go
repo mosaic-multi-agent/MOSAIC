@@ -79,6 +79,11 @@ func (r *transformRun) run(ctx context.Context) (TransformHarnessResult, error) 
 		return TransformHarnessResult{}, err
 	}
 	r.prepareAgents()
+	// Inspecting an agent can ask the target module for a tool grant and only marks that agent
+	// failed, so a failed request has to end the run before any further question.
+	if err := r.moduleFailure(); err != nil {
+		return TransformHarnessResult{}, err
+	}
 	if err := r.resolveCustomTools(ctx); err != nil {
 		return TransformHarnessResult{}, err
 	}
@@ -86,6 +91,11 @@ func (r *transformRun) run(ctx context.Context) (TransformHarnessResult, error) 
 		return TransformHarnessResult{}, err
 	}
 	r.buildAgents()
+	// Every agent is rebuilt by now and nothing is written yet. A rebuild marks single agents
+	// failed, which must not let a run with a failed module request write the others.
+	if err := r.moduleFailure(); err != nil {
+		return TransformHarnessResult{}, err
+	}
 	r.prepareSkills()
 	r.prepareHooks()
 

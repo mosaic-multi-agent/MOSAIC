@@ -76,6 +76,10 @@ func (s *service) resolveCustomTools(
 		}
 	}
 
+	if domain.ModuleRunFailure(module) != nil {
+		return customNames, skipped // the caller ends the run; nothing more is asked
+	}
+
 	offers := s.newSaveOffer(harnessID, module)
 	defer offers.finish(ctx)
 

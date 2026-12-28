@@ -101,7 +101,9 @@ func makeHarnessItems(harnesses []domain.HarnessRef, styles Styles) []widgets.Li
 		label := harnessLabel(h)
 
 		var detail strings.Builder
-		fmt.Fprintf(&detail, "ID: %s\n", h.ID)
+		if h.ID != "" {
+			fmt.Fprintf(&detail, "ID: %s\n", h.ID)
+		}
 		fmt.Fprintf(&detail, "Tier: %s\n", tier)
 		if h.SourcePath != "" {
 			fmt.Fprintf(&detail, "Source: %s\n", h.SourcePath)

@@ -435,7 +435,7 @@ Items are resolved one at a time. The highest layer that has an item supplies it
 
 There is **no fallback** inside a winning unit. If a higher layer supplies `HarnessInjections/Claude Code/`, every injection file for that harness comes from it, even files it lacks; an empty directory still wins. A layer that supplies only one orchestrator file is a stack error. If no layer supplies the protocol, the bundle, or a built-in harness's injections, the operation fails before anything is written.
 
-Only the four built-in harnesses resolve their injections through the stack. Descriptor-only and external harnesses (under `<mosaic-root>/MosaicDeploy/harnesses/`) keep loading their injections from next to their descriptors, whichever stack is in effect.
+Only the built-in harnesses resolve their injections through the stack. Descriptor-only harnesses (under `<mosaic-root>/MosaicDeploy/harnesses/`) load their injections from next to their descriptors. External harnesses get theirs from their module, which decides where they come from; MOSAIC reads no injection files for them (see [External Module Protocol](../Tools/Deployment/docs/external-protocol.md#ownership-the-module-supplies-everything-harness-specific)).
 
 There is no longer a merge of the default catalog's skills and hooks into a custom catalog. Skills and hooks come only from the layers of the stack, so a custom catalog that relies on default skills or hooks needs the default layer in its stack.
 
@@ -766,7 +766,7 @@ When `mosaic-deploy` ends with an unexpected failure (exit code 1, a failure whi
 | Problem | Fix |
 |---------|-----|
 | "not a MOSAIC repository" | Run from inside the MOSAIC repo, or pass `--mosaic-root /path/to/MOSAIC` |
-| "harness not found" | Check the ID (`claude-code`, `opencode`, `ghcp-cli`, `vscode-ghcp`, `codex` (experimental), `opencode-v2` (experimental)). For custom descriptors, pass the full file path. |
+| "harness not found" | Check the ID (`claude-code`, `opencode`, `ghcp-cli`, `vscode-ghcp`, `codex` (experimental), `opencode-v2` (experimental)). For a harness of your own, use its `id`, not a file path or folder name. |
 | "workspace already holds the OpenCode target ..." | A workspace holds one OpenCode target (`opencode` or `opencode-v2`). Nothing was changed. Use the Transform command the message prints to move the workspace to the other target. See [OpenCode V1 vs V2](#opencode-v1-vs-v2-opencode-v2-is-experimental). |
 | "workspace ... holds both OpenCode targets" | Remove the agent, skill and plugin files of one target from `.opencode/` by hand, then run again. |
 | An `opencode-v2` agent cannot use my ask-the-user MCP tool | V2 denies every tool an agent does not declare. Add a `tool_destinations` mapping for `opencode-v2` and declare it in the agent's tools; see [OpenCode V1 vs V2](#opencode-v1-vs-v2-opencode-v2-is-experimental). |

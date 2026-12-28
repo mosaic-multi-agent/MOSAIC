@@ -13,7 +13,7 @@ and plan hook deployment. This area exists so that `transform`, `plan`, and
 `deploy` never need to know *how* a harness is provided — only that they hold
 a `domain.HarnessModule`.
 
-Three tiers can provide a `HarnessModule`, in ascending precedence:
+Three tiers can provide a `HarnessModule`:
 
 1. **Built-in** — Go code compiled into the binary, one sub-package per
    harness, each using its descriptor from `Tools/Common/harness/builtindesc`
@@ -21,11 +21,10 @@ Three tiers can provide a `HarnessModule`, in ascending precedence:
 2. **Descriptor-only** — a `harness.yaml` dropped on disk under
    `<MosaicRoot>/MosaicDeploy/harnesses/<folder>/` with no code at all. Every
    method is driven purely by shared, descriptor-interpreting algorithms.
-3. **External** — a descriptor-only folder that additionally ships an
-   executable (`harness-exec[.exe|.bat]`). The executable speaks a JSON-over-stdio
-   protocol so a harness can be implemented in any language, out of process.
-   `registry.Discover` spawns the executable via `external.New` when the external
-   tier is admitted, routing every `HarnessModule` method call to the subprocess.
+3. **External** — a folder there that holds an executable
+   (`harness-exec`; `harness-exec.exe` or `harness-exec.bat` on Windows).
+   The executable speaks a JSON-over-stdio protocol (version 3.0) and supplies
+   everything harness-specific; nothing else in the folder is read.
 
 A fourth package, `contracttest`, is not a provision tier — it is the shared
 assertion suite every tier's own test package drives its module through, so
@@ -36,10 +35,10 @@ contract" checks.
 
 | Component | Purpose |
 |-----------|---------|
-| **descriptor** | Owns the YAML wire format for `harness.yaml` (`Load`/`Parse`/`Validate`), maps it onto the tag-free `domain.HarnessDescriptor`, and exports the three shared algorithms every tier ultimately delegates to: `MapTools`, `ApplyFrontmatterSpec`, `ResolveTargetPath`. |
+| **descriptor** | Owns the YAML wire format for `harness.yaml` (`Load`/`Parse`/`Validate`), parses the JSON description of an external handshake (`ParseHandshake`, which refuses the parts a method answers), maps both onto the tag-free `domain.HarnessDescriptor`, and exports the shared algorithms of the built-in and descriptor-only tiers: `MapTools`, `ApplyFrontmatterSpec`, `ResolveTargetPath`. |
 | **registry** | `Discover` walks built-in factories plus on-disk harness folders, applies tier precedence, and returns a `Registry` whose `List`/`Resolve` are the only way any other package obtains a `HarnessModule`. Also holds `runtimeModule`, the descriptor-driven implementation used for the descriptor-only tier. External-tier harnesses are constructed via `external.New` instead. |
 | **builtin** | Parent namespace for six harness sub-packages (`claudecode`, `codex`, `ghcpcli`, `opencode`, `opencodev2`, `vscodeghcp`). Each takes its descriptor YAML from `Tools/Common/harness/builtindesc` (the single source also read by Runner and AgentTest) and adds the minimal module code needed for behaviour the descriptor schema cannot express. |
-| **external** | Client-side implementation of the JSON-over-stdio protocol: `external.New` spawns a subprocess, performs a version handshake, and forwards every `HarnessModule` method as one JSON request/response line. Defines the full error taxonomy for subprocess failure modes. |
+| **external** | Client side of the protocol: `external.New` starts the module, performs the handshake and sends each request as one JSON line. Returns a `domain.ExternalHarnessModule`, which adds `LoadHarnessText` and `RunFailure`. Defines the failure kinds (`RequestError`) and enforces the declared folders. |
 | **contracttest** | `contracttest.Run(t, module, fixtures)` drives universal invariants unconditionally, plus optional per-method sub-suites (`ToolCases`, `FrontmatterCases`, `InjectionCases`, `TargetPathCases`, `HookPlanCases`) when fixtures are supplied. |
 
 ## Key Flows
@@ -57,7 +56,7 @@ but know there is more to do.
 
 ### Tool mapping (`MapTools`)
 The single implementation of "map an agent's generic tool list to
-harness-specific names" for every tier. Per generic tool, in priority order:
+harness-specific names" for the built-in and descriptor-only tiers (external modules map in their own process). Per generic tool, in priority order:
 explicitly skipped by the user → user-supplied custom name (the bare server
 name, written in the harness's whole-server form from `Tools.MCP` by `mcpname.Format`) → an
 entry in `descriptor.Tools.Mappings` (present even with an empty `HarnessTools`, meaning
@@ -94,60 +93,70 @@ implementable across a process boundary (the external tier ships the same
 plan shape over JSON).
 
 ### Harness discovery and precedence (`registry.Discover`)
-1. Snapshots all built-in factories registered via `init()` and constructs
-   each (cheap, in-memory) to obtain its `HarnessRef`.
+1. Constructs every built-in from its registered factory.
 2. Reads every immediate subdirectory of
-   `<MosaicRoot>/MosaicDeploy/harnesses/`; folders without a `harness.yaml`
-   are silently skipped. A folder additionally containing a recognised
-   executable (`harness-exec.exe`/`harness-exec.bat` on Windows,
-   `harness-exec` elsewhere) is tagged `TierExternal`; otherwise
-   `TierDescriptor`.
-3. Merges candidates by id with deterministic precedence
-   **external > descriptor-only > built-in** — a runtime-provisioned harness
-   overrides a shipped built-in with the same id, enabling harness patching
-   without a rebuild. Precedence never depends on map iteration order (ids
-   are sorted before merge).
-4. A descriptor that fails to load is still listed (with `Usable: false` and
-   a human-readable `UnusableReason`) rather than silently disappearing, so
-   the harness-selection UI can explain why.
-5. An external-tier harness is listed regardless of opt-in status, but
-   `Usable` is only true when `Options.AllowExternal` was set; `Resolve`
-   re-checks the same gate independently of how the entry was listed, so no
-   caller can obtain an external module purely by discovering it first.
+   `<MosaicRoot>/MosaicDeploy/harnesses/`. A folder with a recognised
+   executable is an external module; otherwise a folder with a `harness.yaml`
+   is a descriptor-only harness; other folders are skipped.
+3. A descriptor-only harness overrides a built-in with the same id, so a
+   shipped harness can be patched without a rebuild.
+4. With `Options.AllowExternal`, each module is started and listed under the id
+   of its handshake. An external module never overrides anything: one whose id
+   a built-in or descriptor-only harness uses (usable or not) is refused, as are
+   all modules that report the same id. A refused module is closed.
+5. A module that is not allowed (never started), fails to start or is refused
+   is listed with an empty `ID`, its folder name as display name, `Usable:
+   false` and the reason. No lookup by id can reach it. A module failure never
+   makes `Discover` fail.
+6. A descriptor that fails to load is listed with `Usable: false` and a reason.
+7. `List` returns the entries with an id, sorted by id, then the unavailable
+   modules by folder name. `Resolve` of an unknown id returns
+   `*HarnessNotFoundError`, which names every unavailable module and its reason.
+8. `Rebuild` carries external entries over without starting or closing a
+   module, except that a carried module is closed and refused when a harness of
+   another tier now has its id.
+
+The `ToolMappings` and `ModelCatalog` hooks do not apply to external modules,
+so `tool_destinations` has no effect on them. The app warns once per run when
+an entry names one (`app/ignored_tool_destinations.go`), and the
+`tool_mappings_version` stamp of an external harness covers no entries.
 
 ### Injection content source and the external-harness boundary
 A built-in module does not own a fixed MOSAIC-root path for its injection files. `registry.BuiltinOptions.ContentDir` is a per-harness resolver (`func(harnessDirName string) (string, error)`); each built-in asks it once, with its own `catalogpaths.HarnessDirName*` value, and reads injections only from the directory it returns. `Options.BuiltinContentDir` supplies the resolver to every built-in factory; when nil, `Discover` uses `MosaicRootContentDirs(mosaicRoot)` (`<mosaicRoot>/Catalog/HarnessInjections/<dir>`), which keeps existing callers and tests unchanged. `cmd/mosaic-deploy` passes a resolver backed by `stack.Catalog.HarnessInjections()` (`registry.StackContentDirs`, `DiscoverForStack`), so the injections of a built-in come, per harness directory and as one unit with no per-file fallback, from the highest catalog layer that has `HarnessInjections/<dir>`. When the active stack changes (the TUI stack screen), `RebuildForStack` re-runs only the built-in factories against the new stack's result and carries every other entry over unchanged. A built-in whose directory no layer supplies stays listed with `Usable: false`; `Resolve` returns an error wrapping `*injections.NotSuppliedError`.
 
-**Boundary.** Only the built-in tier resolves its injections through the stack. Descriptor-only and external harnesses (under `<MosaicRoot>/MosaicDeploy/harnesses/`) keep loading injections next to their descriptors, whatever stack is in effect, and `StackService.CheckHarnessInjections` returns nil for a usable one. `cmd/harness-opencode-module` is unchanged: it passes `registry.MosaicRootContentDirs(mosaicRoot)` and reads `<mosaicRoot>/Catalog/HarnessInjections`.
+**Boundary.** Only the built-in tier resolves its injections through the stack. Descriptor-only harnesses load their injections next to their descriptors, whatever stack is in effect. External modules return theirs from the `injections` request; where they come from is the module's business. `StackService.CheckHarnessInjections` returns nil for a usable harness of either kind. `cmd/harness-opencode-module` reads the two injection files from the folder of its own executable.
 
 ### External module protocol (client side)
-`external.New(execPath, descriptor, opts)` spawns the executable over
-anonymous pipes, sends a `handshake` request carrying `ProtocolVersion`
-("2.0"), and requires the reply to echo the same version — any mismatch
-(`ErrProtocolMismatch`) makes the harness unusable at resolution time, not
-mid-transform. Every subsequent `HarnessModule` method becomes one
-`{protocol, id, method, params}` JSON line out and one
-`{protocol, id, result|error}` JSON line back, using wire mirrors of
-`domain.FieldValue`/`FrontmatterField`/`HookBundle` etc. that round-trip the
-Kind/Scalar/Quote/Items/Pairs/List/Comment shape.
+`external.New(execPath, opts)` starts the module and sends `handshake`. The
+description in the answer is the module's only descriptor. The methods are
+`handshake`, `injections`, `tools`, `frontmatter`, `target_path` and
+`hook_plan`; `docs/external-protocol.md` is the specification. Deploy adds no
+environment variable for the module.
 
-Error taxonomy distinguishes: missing/non-executable file
-(`ErrExecutableNotFound`, checked at `New` time), a process that exits
-non-zero before answering (`ErrNonZeroExit`, exit code and captured stderr
-included), a process that closes stdout without writing anything
-(`ErrEmptyResponse`), unparseable JSON (`ErrMalformedResponse`), and a
-request that outruns the configured timeout (`ErrTimeout`, default 30s —
-the process is killed). A Go-runtime deadlock message on stderr (bare
-`select {}` in a fake test harness) is deliberately reclassified as
-`ErrTimeout` rather than `ErrNonZeroExit` so cross-platform fake harnesses in
-tests behave identically to a real hang.
+**Harness text.** Flows that write harness regions call `LoadHarnessText`
+before planning (`app/harness_text_run.go`): one `injections` request per run
+supplies both regions and their versions, which then appear on `Descriptor()`.
+A run ends at `Close()`; the next request starts the module again.
 
-`Close()` kills the subprocess and is idempotent; calling any method after
-`Close()` transparently reconnects (spawns a fresh subprocess, re-handshakes)
-rather than erroring. This exists specifically so `contracttest.Run` — which
-calls `Close()` as part of its universal invariants and then keeps exercising
-per-method behaviour on the same module value — works unmodified against the
-external tier.
+**Failures.** A failed request is a `*RequestError` naming the method. The
+module keeps the first failure of its run (`RunFailure`), and
+`domain.ModuleRunFailure` returns it (always nil for other tiers). The app asks
+it before a question, the plan review and execution (`app/module_failure.go`),
+the planner returns it instead of a plan, and `deploy` obtains all content
+before its first change (`ExecRequest.ModuleFailure`, `deploy/module_content.go`).
+A failed run writes nothing. A death, timeout, protocol mismatch or unreadable
+response also ends the process until `Close()`.
+
+Two answers are not failures: a region left out of `injections`, and
+`unsupported_artifact` from `target_path`. Unsupported artifacts (also an
+unsupported hook plan) are taken out of the run before anything is asked about
+them (`plan.SupportedArtifacts`) and listed in `Plan.UnsupportedArtifacts`.
+
+**Declared folders.** Every `target_path` answer and every hook file
+(`target_dir` plus `target_name`) must lie below the folder the description
+declares for that kind (`external/declared_folder.go`); anything else is a run
+failure, because a later update looks nowhere else. Registration targets are
+not checked.
 
 ### Built-in module exceptions
 All six built-in harnesses are thin wrappers around the same shared
@@ -176,9 +185,10 @@ overlap; `TargetPath` for an unknown artifact kind always returns
 `docformat.CanonicalInjections`; an unsupported `HookPlan` always carries a
 non-empty `Reason` and no `Files`; every method is deterministic across two
 identical calls; `Close()` is nil-returning and idempotent. This is what lets
-the system claim "built-in, descriptor-only, and external implementations
-are indistinguishable to every consumer" without every tier re-testing that
-claim independently.
+built-in, descriptor-only, and external implementations honour one
+`HarnessModule` contract without every tier re-testing it independently.
+`app` and `plan` still treat a `domain.ExternalHarnessModule` differently for
+what only another process can cause.
 
 ## Relationships
 
@@ -190,13 +200,13 @@ claim independently.
 | **transform / plan / deploy** | Obtain a `HarnessModule` exclusively through `registry.Resolve`; never construct or import a `builtin/*` package directly. |
 | **cmd/mosaic-deploy** | The only place `registry.Discover` is called in production, wiring `AllowExternal` from the CLI flag or `tool-config.yaml` and the stack-backed injection resolver for the built-ins. |
 | **catalog/stack/injections** | Resolves per harness directory which catalog layer supplies injections; the registry consumes its result only through the content-directory resolver and never imports `stack`. |
-| **cmd/harness-opencode-module** | A standalone binary that imports `opencode.New()` and speaks the `external` package's protocol server-side, serving as the reference implementation for anyone authoring a real external module. |
+| **cmd/harness-opencode-module** | The reference module, id `opencode-external`: answers the protocol with the built-in OpenCode module's behaviour. |
 
 ## Key Concepts
 
 | Concept | Meaning |
 |---------|---------|
-| **ProvisionTier** | `builtin` \| `descriptor` \| `external` — how a `HarnessModule` was constructed; carried on `HarnessRef` for display and precedence. |
+| **ProvisionTier** | `builtin` \| `descriptor` \| `external` — how a `HarnessModule` was constructed; carried on `HarnessRef`. |
 | **HarnessDescriptor vs wire type** | The domain type carries no YAML struct tags (so `domain` stays decoupled from the YAML library); an unexported `wireDescriptor` in `descriptor` owns all tags and is mapped across. |
 | **ToolShape** | `list` (flat/diverted tool list) vs `permission` (full allow/deny map over the declared `Universe`) — determines which tool-field builder runs. |
 | **FieldValue** | The shared scalar/list/mapping value representation used for every rendered frontmatter field; it is also the exact shape mirrored by the external protocol's wire types, so a harness's rendering logic is representable identically in-process or over JSON. |
@@ -205,18 +215,15 @@ claim independently.
 
 ## Boundaries
 
-- **Owns:** the `HarnessModule` abstraction itself; descriptor parsing/validation; the three shared descriptor-driven algorithms; tier discovery and precedence; the external protocol's client-side wire format and error taxonomy; contract verification shared across tiers.
-- **Does not own:** choosing which catalog layer supplies a built-in's injections (the stack, via the content-directory resolver); injection loading for descriptor-only and external harnesses is its own and stays next to their descriptors. Also not owned: applying a `FrontmatterPlan` to an actual document (that's `transform` + `docformat`); reading MOSAIC source files or resolving hook-variant reuse (that's `catalog`); writing any file to disk (that's `deploy`); deciding which harness the user picks or presenting the selection UI (that's `app`/frontends).
+- **Owns:** the `HarnessModule` abstraction itself; descriptor parsing/validation; the shared descriptor-driven algorithms; tier discovery and identity; the external protocol's client side, its failures and the declared folder rule; contract verification shared across tiers.
+- **Does not own:** choosing which catalog layer supplies a built-in's injections (the stack, via the content-directory resolver); injection loading for descriptor-only harnesses stays next to their descriptors, and external modules supply their own. Also not owned: applying a `FrontmatterPlan` to an actual document (that's `transform` + `docformat`); reading MOSAIC source files or resolving hook-variant reuse (that's `catalog`); writing any file to disk (that's `deploy`); deciding which harness the user picks or presenting the selection UI (that's `app`/frontends).
 
 ## Invariants & Conventions
 
 - No package outside `harness/registry` may import `internal/harness/builtin/*` directly — built-in harnesses must be reached through the registry (module-level import-boundary rule, enforced by `tools/importcheck`).
 - `domain.HarnessDescriptor` carries no struct tags (CD-1) — only the wire type in `descriptor` does.
-- Tool-mapping and frontmatter-shaping logic exists exactly once (CD-2), in `harness/descriptor`; every tier delegates rather than reimplementing.
+- Tool-mapping and frontmatter-shaping logic exists exactly once (CD-2), in `harness/descriptor`; the built-in and descriptor-only tiers delegate rather than reimplementing.
 - `HarnessModule` implementations must be deterministic and free of hidden state — enforced by `contracttest`'s determinism checks on `Tools`, `Frontmatter`, and `Injection`.
-- External harnesses require explicit opt-in (`allow_external_modules: true` in `tool-config.yaml`, or `--allow-external` on the CLI) and are gated at `Resolve()` time, never at `List()` time.
+- External harnesses require explicit opt-in (`allow_external_modules: true` in `tool-config.yaml`, or `--allow-external` on the CLI); without it no module is started.
+- An id belongs to one harness; an external module needs an id of its own.
 - A descriptor's `schema_version` must be one of `descriptor.SupportedSchemaVersions` (currently `{"1"}`); an unsupported (but present) version is a distinct, sentinel-matched error (`ErrUnsupportedSchemaVersion`) from a missing one.
-
-## Known Complexity
-
-**The external-module subprocess protocol is fully implemented and wired into production harness resolution.** `registry.Discover` — the only discovery path `cmd/mosaic-deploy/main.go` calls — constructs `TierExternal` harnesses (detected by the presence of a `harness-exec[.exe|.bat]` file next to `harness.yaml`) via `external.New`, which spawns the subprocess, performs the JSON-over-stdio version handshake, and forwards every subsequent `HarnessModule` method call to the subprocess. In a real `deploy`/`update` run, a harness folder that ships an executable spawns that executable and routes all harness logic through it; a descriptor-only folder (no executable) uses the descriptor-driven `runtimeModule` as before. The `external` package's complete JSON-over-stdio client (handshake, per-request timeout, full error taxonomy, transparent reconnect) is exercised end-to-end by CLI and TUI runs whenever an external harness is selected.

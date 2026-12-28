@@ -1,7 +1,7 @@
 package registry_test
 
-// injection_version_tiers_test.go specifies where the descriptor-only and external tiers get
-// their injection versions: only from the frontmatter version of the HarnessInjections.md and
+// injection_version_tiers_test.go specifies where the descriptor-only tier gets its
+// injection versions: only from the frontmatter version of the HarnessInjections.md and
 // HarnessInjectionsOrchestrator.md next to the harness descriptor. A missing file means no
 // injections and no version; a file without a frontmatter version makes that harness unusable
 // with a reason naming the file; a descriptor-declared injections_version is ignored.
@@ -53,30 +53,26 @@ type tierHarness struct {
 	discover func(t *testing.T, root string) registry.Registry
 }
 
-func tierHarnesses() []tierHarness {
-	discover := func(allowExternal bool) func(*testing.T, string) registry.Registry {
-		return func(t *testing.T, root string) registry.Registry {
-			t.Helper()
-			reg, err := registry.Discover(registry.Options{MosaicRoot: root, AllowExternal: allowExternal})
-			if err != nil {
-				t.Fatalf("Discover: %v", err)
-			}
-			return reg
+func discoverTier(allowExternal bool) func(*testing.T, string) registry.Registry {
+	return func(t *testing.T, root string) registry.Registry {
+		t.Helper()
+		reg, err := registry.Discover(registry.Options{MosaicRoot: root, AllowExternal: allowExternal})
+		if err != nil {
+			t.Fatalf("Discover: %v", err)
 		}
-	}
-	return []tierHarness{
-		{"descriptor-only", func(t *testing.T, id, extra string) string {
-			return makeDescriptorRoot(t, id, tierYAML(id, extra))
-		}, discover(false)},
-		{"external", func(t *testing.T, id, extra string) string {
-			root := makeRootWithOpenCodeContent(t)
-			addProtocolBinary(t, root, id, id, buildProtocolBinaryForRegistry(t))
-			dir := filepath.Join(root, "MosaicDeploy", "harnesses", id)
-			must(t, os.WriteFile(filepath.Join(dir, "harness.yaml"), []byte(tierYAML(id, extra)), 0o644))
-			return root
-		}, discover(true)},
+		return reg
 	}
 }
+
+func descriptorOnlyTier() tierHarness {
+	return tierHarness{"descriptor-only", func(t *testing.T, id, extra string) string {
+		return makeDescriptorRoot(t, id, tierYAML(id, extra))
+	}, discoverTier(false)}
+}
+
+// fileSourcedTiers are the tiers whose descriptor values and injection versions MOSAIC reads
+// from the harness folder itself. An external module supplies them over the protocol instead.
+func fileSourcedTiers() []tierHarness { return []tierHarness{descriptorOnlyTier()} }
 
 func resolveTier(t *testing.T, reg registry.Registry, id string) domain.HarnessModule {
 	t.Helper()
@@ -89,7 +85,7 @@ func resolveTier(t *testing.T, reg registry.Registry, id string) domain.HarnessM
 }
 
 func TestTierInjectionVersions_ReadFromFilesNextToDescriptor(t *testing.T) {
-	for _, tier := range tierHarnesses() {
+	for _, tier := range fileSourcedTiers() {
 		t.Run(tier.name, func(t *testing.T) {
 			id := uniqueID(t, "ver")
 			root := tier.setup(t, id, "")
@@ -108,7 +104,7 @@ func TestTierInjectionVersions_ReadFromFilesNextToDescriptor(t *testing.T) {
 }
 
 func TestTierInjectionVersions_EditingTheFileChangesTheVersionWithoutRebuild(t *testing.T) {
-	for _, tier := range tierHarnesses() {
+	for _, tier := range fileSourcedTiers() {
 		t.Run(tier.name, func(t *testing.T) {
 			id := uniqueID(t, "edit")
 			root := tier.setup(t, id, "")
@@ -126,7 +122,7 @@ func TestTierInjectionVersions_EditingTheFileChangesTheVersionWithoutRebuild(t *
 }
 
 func TestTierInjectionVersions_DescriptorDeclaredInjectionsVersionIsIgnored(t *testing.T) {
-	for _, tier := range tierHarnesses() {
+	for _, tier := range fileSourcedTiers() {
 		t.Run(tier.name+"/file present", func(t *testing.T) {
 			id := uniqueID(t, "ignored")
 			root := tier.setup(t, id, "injections_version: \"9.9.9\"\n")
@@ -162,7 +158,7 @@ func TestTierInjectionVersions_MissingFilesMeanNoVersion(t *testing.T) {
 		{"orchestrator file absent", tierStr(tierVersionedDoc("3.1.0")), nil, "3.1.0", ""},
 		{"shared file absent", nil, tierStr(tierVersionedDoc("4.2.0")), "", "4.2.0"},
 	}
-	for _, tier := range tierHarnesses() {
+	for _, tier := range fileSourcedTiers() {
 		for _, tc := range cases {
 			t.Run(tier.name+"/"+tc.name, func(t *testing.T) {
 				id := uniqueID(t, "missing")
@@ -194,7 +190,7 @@ func TestTierInjectionVersions_FileWithoutVersion_HarnessUnusableNamingTheFile(t
 		{"orchestrator without version", tierStr(tierVersionedDoc("1.0.0")), tierStr(tierNoVersionDoc), "HarnessInjectionsOrchestrator.md"},
 		{"orchestrator without version, shared absent", nil, tierStr(tierNoVersionDoc), "HarnessInjectionsOrchestrator.md"},
 	}
-	for _, tier := range tierHarnesses() {
+	for _, tier := range fileSourcedTiers() {
 		for _, tc := range cases {
 			t.Run(tier.name+"/"+tc.name, func(t *testing.T) {
 				id := uniqueID(t, "noversion")
@@ -244,16 +240,16 @@ func TestTierInjectionVersions_UnparseableFileStaysTreatedAsAbsent(t *testing.T)
 func TestTierInjectionVersions_ExternalWithoutOptIn_ReasonIsOptInWhateverTheFilesHold(t *testing.T) {
 	id := uniqueID(t, "noptin")
 	root := makeRootWithOpenCodeContent(t)
-	addProtocolBinary(t, root, id, id, buildProtocolBinaryForRegistry(t))
+	addProtocolBinary(t, root, id, buildProtocolBinaryForRegistry(t))
 	writeTierFiles(t, root, id, tierStr(tierNoVersionDoc), nil)
 
 	reg, err := registry.Discover(registry.Options{MosaicRoot: root, AllowExternal: false})
 	if err != nil {
 		t.Fatalf("Discover: %v", err)
 	}
-	ref, ok := findRef(reg.List(), id)
+	ref := moduleRef(t, reg, id)
 
-	if !ok || ref.Usable || !ref.RequiresOptIn || strings.Contains(ref.UnusableReason, "HarnessInjections.md") {
-		t.Errorf("ref = %+v (found=%v), want unusable with the opt-in reason only", ref, ok)
+	if ref.Usable || !ref.RequiresOptIn || strings.Contains(ref.UnusableReason, "HarnessInjections.md") {
+		t.Errorf("ref = %+v, want unusable with the opt-in reason only", ref)
 	}
 }

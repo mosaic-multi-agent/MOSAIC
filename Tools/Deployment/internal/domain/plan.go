@@ -182,6 +182,9 @@ type Plan struct {
 	// for transform also the source, source first), shown as warnings on plan review. The
 	// app write paths set it before Review; plan building never fills it. Nil when none.
 	ExperimentalHarnesses []ExperimentalHarness
+	// UnsupportedArtifacts are the artifacts left out of Items because the harness does not
+	// support them. Nil when none.
+	UnsupportedArtifacts []UnsupportedArtifact
 }
 
 // Counts returns the number of items for each PlanAction.

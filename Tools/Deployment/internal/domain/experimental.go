@@ -50,7 +50,7 @@ func HarnessOption(ref HarnessRef) Option {
 	if label == "" {
 		label = ref.ID
 	}
-	opt := Option{ID: ref.ID, Label: ref.DisplayName}
+	opt := Option{ID: ref.ID, Label: label}
 	if ref.IsExperimental() {
 		opt.Label = label + " [" + ExperimentalLabel + "]"
 		opt.Description = ref.ExperimentalReason

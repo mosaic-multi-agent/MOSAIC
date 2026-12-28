@@ -8,7 +8,8 @@ import (
 // toolSettingsStamp loads tool-config.yaml and user-config.yaml and returns the run's
 // tool_mappings_version stamp for module (config.ToolSettingsStamp over module.Descriptor().Tools
 // and the loaded tool_destinations). A user-config load failure is returned and aborts the run;
-// a tool-config load failure counts as no tool-config tool_destinations.
+// a tool-config load failure counts as no tool-config tool_destinations. For an external module
+// the stamp covers no tool_destinations at all.
 //
 // Source decision: the tool spec comes from the module the run writes with. On built-in and
 // descriptor-only modules its Mappings already include the configuration merged at Discover
@@ -22,5 +23,10 @@ func (s *service) toolSettingsStamp(module domain.HarnessModule) (string, error)
 	if err != nil {
 		return "", err
 	}
-	return config.ToolSettingsStamp(module.Ref().ID, module.Descriptor().Tools, toolCfg.ToolDestinations, userCfg.ToolDestinations), nil
+	ref := module.Ref()
+	if ref.Tier == domain.TierExternal {
+		// The entries never reach an external module, so they cannot make its agents stale.
+		toolCfg.ToolDestinations, userCfg.ToolDestinations = nil, nil
+	}
+	return config.ToolSettingsStamp(ref.ID, module.Descriptor().Tools, toolCfg.ToolDestinations, userCfg.ToolDestinations), nil
 }

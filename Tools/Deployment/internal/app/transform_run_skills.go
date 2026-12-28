@@ -69,11 +69,11 @@ func (r *transformRun) skillItems() []domain.PlanItem {
 		if sk.Action == PlanWriteOverwrite {
 			action, reason = domain.ActionUpdate, "transform from "+r.srcID+" (overwrites the existing file)"
 		}
-		for _, f := range sk.Files {
+		for j, f := range sk.Files {
 			items = append(items, domain.PlanItem{
 				Ref:        domain.ArtifactRef{Kind: domain.ArtifactSkill, Key: sk.Key},
 				SourcePath: filepath.Join(sk.SourceDir, filepath.FromSlash(f)),
-				TargetPath: slashJoin(sk.DestinationDir, f),
+				TargetPath: sk.Destinations[j],
 				Action:     action, Reasons: []string{reason},
 			})
 		}
@@ -88,8 +88,8 @@ func (r *transformRun) addSkillContent(content map[string][]byte, stamps map[str
 		if !writes(sk.Action) || !r.skills[i].active() {
 			continue
 		}
-		for _, f := range sk.Files {
-			target := slashJoin(sk.DestinationDir, f)
+		for j, f := range sk.Files {
+			target := sk.Destinations[j]
 			content[target] = r.skills[i].files[f]
 			stamps[target] = domain.VersionStamp{
 				Version: sk.Version,

@@ -109,9 +109,13 @@ type RunSummary struct {
 	ConflictReport ConflictReport
 
 	// ExperimentalHarnesses are the experimental harnesses this run involved, one entry per
-	// harness. The only omitempty field of this struct: absent from the JSON document of a run
-	// with no experimental harness, so that document is unchanged.
+	// harness. Omitted when empty: absent from the JSON document of a run with no experimental
+	// harness, so that document is unchanged.
 	ExperimentalHarnesses []ExperimentalHarness `json:",omitempty"`
+
+	// UnsupportedArtifacts are the entries of the run's plan; absent from the JSON document of
+	// a run without any.
+	UnsupportedArtifacts []UnsupportedArtifact `json:",omitempty"`
 
 	// DryRunPlan is the plan a dry run reviewed; nil for every run that is not a dry run.
 	// Not serialised: the JSON document keeps its shape.

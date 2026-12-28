@@ -83,6 +83,10 @@ func (s *service) Update(ctx context.Context, req UpdateRequest) (domain.RunSumm
 		return domain.RunSummary{}, err
 	}
 	defer module.Close() //nolint:errcheck // best-effort resource release; a close failure must not fail a completed run
+	if err := loadHarnessText(module); err != nil {
+		return domain.RunSummary{}, err
+	}
+	s.warnIgnoredToolDestinations(ctx, module)
 
 	harnessRef := module.Ref()
 
@@ -219,7 +223,10 @@ func (s *service) Update(ctx context.Context, req UpdateRequest) (domain.RunSumm
 	// matched keys. Both sources union into the same set; this call is the app layer's own
 	// probe-preparation step. plan.Build's internal resolution receives the identical values
 	// via plan.Input.ScannedAgentKeys to ensure the probe map and the built plan agree.
-	hookIDs := s.deployedHookIDs(module, workspace, scope)
+	hookIDs := append(s.deployedHookIDs(module, workspace, scope), s.recordedUnsupportedHookIDs(module, snap, scope)...)
+	if err := moduleFailure(module); err != nil {
+		return domain.RunSummary{}, err
+	}
 	set, err := plan.ResolveArtifactsFrom(s.deps.Catalog, plan.Selection{
 		HookIDs:             hookIDs,
 		WorkflowIDs:         workflowIDs,
@@ -227,6 +234,10 @@ func (s *service) Update(ctx context.Context, req UpdateRequest) (domain.RunSumm
 		ScannedAgentKeys:    scannedAgentKeys,
 		ExcludeOrchestrator: plan.OrchestratorExcludedFor(domain.ModeUpdateWorkspace),
 	})
+	if err != nil {
+		return domain.RunSummary{}, err
+	}
+	set, err = s.supportedSet(set, module, scope)
 	if err != nil {
 		return domain.RunSummary{}, err
 	}
@@ -369,6 +380,9 @@ func (s *service) Update(ctx context.Context, req UpdateRequest) (domain.RunSumm
 		s.deps.Todo.AddGap(g)
 	}
 
+	if err := moduleFailure(module); err != nil {
+		return domain.RunSummary{}, err
+	}
 	harnessOnlyPlan := s.planHarnessOnlyRefresh(ctx, harnessOnlyAgents, &p)
 
 	report := s.conflictReportFor(module.Ref().ID, workflowIDs, unionPreserveOrder(existing, orchScriptState.Workflows.IDs()), req.AutoConfirmPlan)
@@ -377,6 +391,9 @@ func (s *service) Update(ctx context.Context, req UpdateRequest) (domain.RunSumm
 	p.ConflictReport = report
 	p.ExperimentalHarnesses = domain.ExperimentalHarnessesOf(module.Ref())
 	s.annotateToolsChanges(&p, module, req.CustomTools, nil, scope, newDeployedBytes(workspace, nil).withMigratedAgents(p).canonicalReader(module.Descriptor()), set.Agents)
+	if err := moduleFailure(module); err != nil {
+		return domain.RunSummary{}, err
+	}
 	ans, rerr := s.deps.Interaction.Review(ctx, p)
 	if rerr != nil {
 		return domain.RunSummary{}, rerr
@@ -402,6 +419,7 @@ func (s *service) Update(ctx context.Context, req UpdateRequest) (domain.RunSumm
 
 	now := s.now()
 	execReq := deploy.ExecRequest{
+		ModuleFailure:     moduleFailureCheck(module),
 		Plan:              p,
 		MosaicRoot:        s.deps.MosaicRoot,
 		Content:           deployedRule.keepingUnchangedMigrations(p, contentFn),

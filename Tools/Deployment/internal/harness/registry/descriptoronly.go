@@ -18,10 +18,6 @@ import (
 //
 // This is the zero-code runtime harness tier (AC6.2): placing a folder with a valid
 // harness.yaml under MosaicDeploy/harnesses/ makes it immediately available with no rebuild.
-//
-// The same struct is used as a placeholder for the external tier (TierExternal) until
-// Stage 23 adds the JSON-over-stdio protocol. At that point, the external tier gains its
-// own implementation that forwards calls across the process boundary.
 type runtimeModule struct {
 	ref             domain.HarnessRef
 	desc            *domain.HarnessDescriptor
@@ -29,8 +25,7 @@ type runtimeModule struct {
 }
 
 // newRuntimeModule constructs a descriptor-driven module for the given ref and descriptor.
-// Both the descriptor-only and (for now) external tiers use this implementation.
-// injections may be nil when no HarnessInjections.md is available (external tier, or absent file).
+// injections may be nil when no HarnessInjections.md is available.
 // orchInjections may be nil when no HarnessInjectionsOrchestrator.md is available.
 func newRuntimeModule(ref domain.HarnessRef, desc *domain.HarnessDescriptor, injections map[string]string, orchInjections map[string]string) *runtimeModule {
 	if injections == nil {

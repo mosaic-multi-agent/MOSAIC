@@ -13,8 +13,18 @@ import (
 // planner is the production implementation of Planner.
 type planner struct{}
 
-// Build derives the complete plan from the given inputs. It performs no file writes.
+// Build derives the complete plan from the given inputs. It performs no file writes. A failed
+// request of an external module at any point of planning gives that failure and no plan.
 func (p *planner) Build(ctx context.Context, in Input) (domain.Plan, error) {
+	built, err := p.build(ctx, in)
+	if failure := domain.ModuleRunFailure(in.Module); failure != nil {
+		return domain.Plan{}, fmt.Errorf("plan: %w", failure)
+	}
+	return built, err
+}
+
+// build plans every artifact, leaving out single items a module cannot answer for.
+func (p *planner) build(ctx context.Context, in Input) (domain.Plan, error) {
 	// Resolve the complete artifact set from all selections, including standalone agents.
 	set, err := ResolveArtifactsFrom(in.Catalog, Selection{
 		WorkflowIDs:            in.WorkflowIDs,
@@ -33,7 +43,7 @@ func (p *planner) Build(ctx context.Context, in Input) (domain.Plan, error) {
 
 	// Compute all target paths once; path logic is centralised in EnumerateTargetPaths so that
 	// Build and the app-layer probe use exactly the same path computation (D2).
-	paths, err := EnumerateTargetPaths(set, in.Module, in.Scope, in.GOOS)
+	set, unsupported, paths, err := resolvePlanned(set, in.Module, in.Scope, in.GOOS)
 	if err != nil {
 		return domain.Plan{}, err
 	}
@@ -119,11 +129,15 @@ func (p *planner) Build(ctx context.Context, in Input) (domain.Plan, error) {
 						})
 					}
 					if res.Outcome == domain.ToolUnmapped {
+						remedy := "add a tool_destinations entry in tool-config.yaml (project scope) or user-config.yaml (user scope) for a durable fix — manually editing the deployed agent file does not persist"
+						if in.Module.Ref().Tier == domain.TierExternal {
+							remedy = "the external harness module owns the tool mapping, so the mapping has to be added in the module"
+						}
 						gaps = append(gaps, domain.Gap{
 							Kind:    domain.GapUnmappedTool,
 							Subject: res.Generic,
 							Owner:   agent.Key,
-							Detail: fmt.Sprintf("generic tool %q has no harness mapping for agent %q; add a tool_destinations entry in tool-config.yaml (project scope) or user-config.yaml (user scope) for a durable fix — manually editing the deployed agent file does not persist", res.Generic, agent.Key),
+							Detail:  fmt.Sprintf("generic tool %q has no harness mapping for agent %q; %s", res.Generic, agent.Key, remedy),
 						})
 					}
 				}
@@ -212,7 +226,25 @@ func (p *planner) Build(ctx context.Context, in Input) (domain.Plan, error) {
 		Gaps:          gaps,
 		Registrations: registrations,
 		Workflows:     in.WorkflowIDs,
+
+		UnsupportedArtifacts: unsupported,
 	}, nil
+}
+
+// resolvePlanned returns the artifacts of set that are planned, those skipped as unsupported
+// and the target paths of the planned ones. An external module is asked once for both.
+func resolvePlanned(
+	set ArtifactSet,
+	module domain.HarnessModule,
+	scope domain.Scope,
+	goos string,
+) (ArtifactSet, []domain.UnsupportedArtifact, PlannedPaths, error) {
+	if !isExternal(module) {
+		paths, err := EnumerateTargetPaths(set, module, scope, goos)
+		return set, nil, paths, err
+	}
+	resolved, err := resolveExternal(set, module, scope, goos)
+	return resolved.set, resolved.unsupported, resolved.paths, err
 }
 
 // registrationTargetExists reports whether the workspace file at the given relative path

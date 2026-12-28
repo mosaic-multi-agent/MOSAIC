@@ -32,7 +32,7 @@ import (
 //	source exists/resolvable → source parseable → role/version derived →
 //	workflow applicability → workflow ids resolvable →
 //	destination resolution → overwrite check → render → write.
-func renderAgent(_ context.Context, s *service, req RenderAgentRequest) (RenderAgentResult, error) {
+func renderAgent(ctx context.Context, s *service, req RenderAgentRequest) (RenderAgentResult, error) {
 	// -----------------------------------------------------------------------
 	// 1. Source arity
 	// -----------------------------------------------------------------------
@@ -68,6 +68,10 @@ func renderAgent(_ context.Context, s *service, req RenderAgentRequest) (RenderA
 		return RenderAgentResult{}, fmt.Errorf("%w: %w", ErrRenderHarnessUnresolvable, err)
 	}
 	defer module.Close()
+	if err := loadHarnessText(module); err != nil {
+		return RenderAgentResult{}, err
+	}
+	s.warnIgnoredToolDestinations(ctx, module)
 
 	// -----------------------------------------------------------------------
 	// 5. Source exists / resolvable
@@ -196,29 +200,9 @@ func renderAgent(_ context.Context, s *service, req RenderAgentRequest) (RenderA
 	// -----------------------------------------------------------------------
 	// 10. Destination resolution
 	// -----------------------------------------------------------------------
-	var destPath string
-	var destResolvedBy string
-
-	if req.DestinationPath != "" {
-		destPath = req.DestinationPath
-		destResolvedBy = "explicit"
-	} else {
-		// Ask the harness module to resolve a project-scope path for this agent key, then
-		// join it onto the workspace root supplied by the caller.
-		relPath, tgtErr := module.TargetPath(domain.TargetPathRequest{
-			Kind:  domain.ArtifactAgent,
-			Key:   agentKey,
-			Scope: domain.ScopeProject,
-		})
-		if tgtErr != nil {
-			return RenderAgentResult{}, fmt.Errorf("cannot resolve destination path for agent %q: %w", agentKey, tgtErr)
-		}
-		if filepath.IsAbs(relPath) {
-			destPath = relPath
-		} else {
-			destPath = filepath.Join(req.WorkspaceRoot, relPath)
-		}
-		destResolvedBy = "workspace"
+	destPath, destResolvedBy, destErr := resolveRenderDestination(module, req, agentKey)
+	if destErr != nil {
+		return RenderAgentResult{}, destErr
 	}
 
 	// -----------------------------------------------------------------------
@@ -278,6 +262,10 @@ func renderAgent(_ context.Context, s *service, req RenderAgentRequest) (RenderA
 		Op: agentformat.OpCreate,
 		// Deployed is nil: there is no prior deployed file at a fresh render destination.
 	})
+	// Nothing is written yet; a failed module request ends the render, whatever Apply made of it.
+	if err := moduleFailure(module); err != nil {
+		return RenderAgentResult{}, err
+	}
 	if transformErr != nil {
 		return RenderAgentResult{}, fmt.Errorf("transform failed: %w", transformErr)
 	}
@@ -332,6 +320,35 @@ func renderAgent(_ context.Context, s *service, req RenderAgentRequest) (RenderA
 		DryRun:                req.DryRun,
 		ConflictReport:        s.renderConflictReport(req.TargetHarnessID, resultWorkflows),
 	}, nil
+}
+
+// resolveRenderDestination returns the file a render writes and how it was determined: the
+// caller's explicit path, or the harness's project-scope path for agentKey below the workspace
+// root. An external module is asked for that path in both cases, so that it can refuse the agent;
+// an explicit path is still the one written.
+func resolveRenderDestination(module domain.HarnessModule, req RenderAgentRequest, agentKey string) (string, string, error) {
+	_, external := module.(domain.ExternalHarnessModule)
+	if req.DestinationPath != "" && !external {
+		return req.DestinationPath, "explicit", nil
+	}
+	relPath, err := module.TargetPath(domain.TargetPathRequest{
+		Kind:  domain.ArtifactAgent,
+		Key:   agentKey,
+		Scope: domain.ScopeProject,
+	})
+	if failure := moduleFailure(module); failure != nil {
+		return "", "", failure
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("cannot resolve destination path for agent %q: %w", agentKey, err)
+	}
+	if req.DestinationPath != "" {
+		return req.DestinationPath, "explicit", nil
+	}
+	if filepath.IsAbs(relPath) {
+		return relPath, "workspace", nil
+	}
+	return filepath.Join(req.WorkspaceRoot, relPath), "workspace", nil
 }
 
 // newDirectoriesNeeded walks from parentDir upward and returns the directories that do not

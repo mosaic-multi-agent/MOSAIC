@@ -41,6 +41,7 @@ func renderJSON(out io.Writer, summary domain.RunSummary) {
 // A dry run prints its report followed by the same workspace warnings the real run prints.
 func renderHuman(out io.Writer, summary domain.RunSummary) {
 	writeExperimentalWarnings(out, summary.ExperimentalHarnesses)
+	defer writeUnsupportedArtifacts(out, summary)
 	if writeDryRunReport(out, summary) {
 		writeRegionWarnings(out, summary)
 		return
@@ -57,6 +58,14 @@ func renderHuman(out io.Writer, summary domain.RunSummary) {
 	}
 	writeFormatChanges(out, summary)
 	writeRegionWarnings(out, summary)
+}
+
+// writeUnsupportedArtifacts names each artifact the run skipped because the harness does not
+// support it.
+func writeUnsupportedArtifacts(out io.Writer, summary domain.RunSummary) {
+	for _, u := range summary.UnsupportedArtifacts {
+		fmt.Fprintln(out, u.Message())
+	}
 }
 
 // writeFormatChanges lists each rewritten file whose BOM or line-ending style changed.
@@ -127,6 +136,7 @@ func renderAgentsOutput(out, errOut io.Writer, format string, dryRun bool, summa
 // renderAgentsHuman writes a human-readable summary of a deploy-agents run.
 func renderAgentsHuman(out io.Writer, dryRun bool, summary domain.RunSummary) {
 	writeExperimentalWarnings(out, summary.ExperimentalHarnesses)
+	defer writeUnsupportedArtifacts(out, summary)
 	if writeDryRunReport(out, summary) {
 		return
 	}
@@ -166,6 +176,7 @@ func renderHooksOutput(out, errOut io.Writer, format string, dryRun bool, summar
 // renderHooksHuman writes a human-readable summary of a deploy-hooks run.
 func renderHooksHuman(out io.Writer, dryRun bool, summary domain.RunSummary) {
 	writeExperimentalWarnings(out, summary.ExperimentalHarnesses)
+	defer writeUnsupportedArtifacts(out, summary)
 	if writeDryRunReport(out, summary) {
 		return
 	}

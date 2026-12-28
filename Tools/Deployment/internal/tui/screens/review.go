@@ -147,6 +147,7 @@ func buildReviewLines(p domain.Plan) []reviewLine {
 	lines = append(lines, experimentalWarningLines(p)...)
 	add("", "body")
 	lines = append(lines, conflictReportLines(p.ConflictReport)...)
+	lines = append(lines, unsupportedArtifactLines(p.UnsupportedArtifacts)...)
 
 	// Count line.
 	var countParts []string

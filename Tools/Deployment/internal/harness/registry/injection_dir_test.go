@@ -110,13 +110,13 @@ func TestInjectionDirName_DescriptorOnlyHarness_ReportsNothing(t *testing.T) {
 
 func TestInjectionDirName_ExternalHarness_ReportsNothing(t *testing.T) {
 	root := makeRoot(t)
-	addExternal(t, root, "external-dir", "External")
-	reg, err := registry.Discover(registry.Options{MosaicRoot: root, AllowExternal: true})
-	if err != nil {
-		t.Fatalf("Discover: %v", err)
+	addFakeModule(t, root, "external-dir", newTestFakeModule("fake-dir", "External"))
+	reg := discoverModules(t, root, true)
+	if !containsRef(reg.List(), "fake-dir") {
+		t.Fatalf("module not listed: %+v", reg.List())
 	}
 
-	if got, ok := reporterOf(t, reg).InjectionDirName("external-dir"); ok {
+	if got, ok := reporterOf(t, reg).InjectionDirName("fake-dir"); ok {
 		t.Errorf("InjectionDirName = (%q, true), want ok == false for an external harness", got)
 	}
 }

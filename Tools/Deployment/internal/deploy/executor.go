@@ -40,6 +40,9 @@ type ExecRequest struct {
 	// Content produces the bytes for one plan item. Backed by transform.Apply via the app
 	// layer; the executor never calls the transform engine directly (testability boundary).
 	Content func(domain.PlanItem) ([]byte, error)
+	// ModuleFailure reports a failed harness module request. When non-nil, Execute obtains the
+	// content of every non-hook item it will write before it changes anything.
+	ModuleFailure func() error
 	// Conflicts holds the user's per-file decision, keyed by PlanItem.TargetPath. A missing
 	// key for any ActionConflict item is a programming error: Execute returns ErrUndecidedConflict.
 	Conflicts map[string]domain.ConflictDecision
@@ -205,6 +208,13 @@ func (e *executor) Execute(ctx context.Context, req ExecRequest) (ExecResult, er
 		}
 	}
 
+	// With a module failure check this obtains all content, so that a failed module ends the
+	// run here, before the first change.
+	content, err := stableContent(req)
+	if err != nil {
+		return ExecResult{}, err
+	}
+
 	// Load the existing manifest so prior entries can be preserved for unchanged and
 	// skipped items (AC17.4). An I/O error (e.g. permission denied) is logged as a warning
 	// and the run continues as if no manifest exists — the Snapshot.State field distinguishes
@@ -253,7 +263,7 @@ func (e *executor) Execute(ctx context.Context, req ExecRequest) (ExecResult, er
 	// it is carried as the first partial error and the per-item Err in fallback mode.
 	// contentErrors lists items whose Content callback failed during probe iteration.
 	req.probeBackups = map[string]string{}
-	req.Content = cachingContent(req.Content)
+	req.Content = content
 	deployRoot, fallback, probeErr, contentErrors, probeItem, probeFormat, err := resolveDeploymentRoot(req, journal)
 	if err != nil {
 		return ExecResult{}, err

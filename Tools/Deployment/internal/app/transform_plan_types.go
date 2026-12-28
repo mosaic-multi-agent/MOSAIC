@@ -69,10 +69,12 @@ type PlannedSkill struct {
 	SourceDir      string
 	DestinationDir string
 	Files          []string
-	Version        string
-	Action         PlanAction
-	Skip           TransformSkipKind
-	Reason         string
+	// Destinations is the workspace-relative slash path of each entry of Files, same order.
+	Destinations []string
+	Version      string
+	Action       PlanAction
+	Skip         TransformSkipKind
+	Reason       string
 }
 
 // PlannedHookBundle is one hook bundle present in the source deployment.

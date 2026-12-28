@@ -39,7 +39,7 @@ func (r *promoteBatchRun) processAgent(i int, e *batchEntry) bool {
 		return true
 	}
 
-	tools, verbatim, ok := r.batchAgentTools(src)
+	tools, verbatim, ok := r.batchAgentTools(e)
 	if !ok {
 		return false
 	}
@@ -48,7 +48,7 @@ func (r *promoteBatchRun) processAgent(i int, e *batchEntry) bool {
 		return false
 	}
 
-	err = r.writeBatchAgent(i, src, category, existing, tools, verbatim, recovered)
+	err = r.writeBatchAgent(i, e, category, existing, tools, verbatim, recovered)
 	if err != nil {
 		r.settle(i, PromoteBatchFailed, err.Error(), err)
 	}
@@ -94,10 +94,10 @@ func (r *promoteBatchRun) layerName() string {
 
 // batchAgentTools returns the generic tools list of an agent. A harness that records no tools
 // asks the operator per agent; otherwise the once-per-batch answers apply.
-func (r *promoteBatchRun) batchAgentTools(src *promoteSource) (tools, verbatim []string, ok bool) {
-	drops, err := classifyPromoteSource(src)
-	if err != nil {
-		// The failure surfaces again when the agent is generated.
+func (r *promoteBatchRun) batchAgentTools(e *batchEntry) (tools, verbatim []string, ok bool) {
+	src, drops := e.src, e.drops
+	if e.dropsErr != nil {
+		// The failure is recorded when the agent is generated.
 		return nil, nil, true
 	}
 	if r.desc.ToolInfoUnrecoverable {
@@ -198,9 +198,10 @@ func splitSkills(text string) []string {
 // writeBatchAgent generates the generic agent and writes it into the batch layer. A replacement
 // keeps the id of the agent it replaces; a new agent takes the next unused id of the batch.
 func (r *promoteBatchRun) writeBatchAgent(
-	i int, src *promoteSource, category string, existing *batchExisting,
+	i int, e *batchEntry, category string, existing *batchExisting,
 	tools, verbatim []string, recovered promoteRecoveredFields,
 ) error {
+	src := e.src
 	dest := promoteDestination{
 		targetRoot:      r.layer.root,
 		targetCatalogID: r.layer.catalogID,
@@ -221,11 +222,10 @@ func (r *promoteBatchRun) writeBatchAgent(
 		numericID = strconv.Itoa(r.nextID)
 	}
 
-	drops, err := classifyPromoteSource(src)
-	if err != nil {
-		return err
+	if e.dropsErr != nil {
+		return e.dropsErr
 	}
-	gen, err := assemblePromotedAgent(src, numericID, drops, tools, verbatim, recovered, r.result.ProjectRegions == ProjectRegionsEmpty)
+	gen, err := assemblePromotedAgent(src, numericID, e.drops, tools, verbatim, recovered, r.result.ProjectRegions == ProjectRegionsEmpty)
 	if err != nil {
 		return err
 	}

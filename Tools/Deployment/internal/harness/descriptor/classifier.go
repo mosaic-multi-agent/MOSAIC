@@ -23,7 +23,7 @@ const (
 	// under either its prefixed or legacy name.
 	ClassMosaic FieldClass = "mosaic"
 	// ClassHarness — a key the identified harness owns: its model key, its tools key, a key
-	// its frontmatter plan sets, a key its spec drops, or a key named in its KeyOrder.
+	// its frontmatter plan sets, a key its spec drops, or a key named in the KeyOrder of its spec or plan.
 	//
 	// "Owns" here means "is known to the harness", which is the FR-3 question: a key in this
 	// class is not unknown and is therefore not stripped as unknown. It does NOT mean "should
@@ -144,6 +144,12 @@ func NewFieldClassifier(d *domain.HarnessDescriptor, plan domain.FrontmatterPlan
 				addDropCandidate(k)
 			}
 		}
+	}
+
+	// Plan.KeyOrder keys: the harness orders these, so it knows them. A module may name a key
+	// only here; ordering alone does not mean the harness adds it.
+	for _, k := range plan.KeyOrder {
+		addHarness(k)
 	}
 
 	return c

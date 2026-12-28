@@ -6,6 +6,7 @@ package app
 
 import (
 	"mosaic-deploy/internal/domain"
+	"mosaic-deploy/internal/manifest"
 )
 
 // deployedHookIDs returns the keys of the Catalog hook bundles that are already deployed for
@@ -21,6 +22,32 @@ func (s *service) deployedHookIDs(module domain.HarnessModule, workspace string,
 			continue
 		}
 		if probeHookPlanPresence(workspace, hp).Present {
+			ids = append(ids, h.Key)
+		}
+	}
+	return ids
+}
+
+// recordedUnsupportedHookIDs returns the bundles the manifest records as deployed that an
+// external module does not support. Their plan names no file, so they cannot be found on disk;
+// they join the run only to be named as skipped.
+func (s *service) recordedUnsupportedHookIDs(module domain.HarnessModule, snap manifest.Snapshot, scope domain.Scope) []string {
+	if _, external := module.(domain.ExternalHarnessModule); !external || snap.State != manifest.StatePresent {
+		return nil
+	}
+	recorded := map[string]bool{}
+	for _, e := range snap.Manifest.Entries {
+		if e.Ref.Kind == domain.ArtifactHook {
+			recorded[e.Ref.Key] = true
+		}
+	}
+	var ids []string
+	for _, h := range s.deps.Catalog.Hooks() {
+		if !recorded[h.Key] {
+			continue
+		}
+		hp, err := module.HookPlan(domain.HookPlanRequest{Bundle: h, Scope: scope})
+		if err == nil && !hp.Supported {
 			ids = append(ids, h.Key)
 		}
 	}

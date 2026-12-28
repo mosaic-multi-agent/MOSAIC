@@ -2,25 +2,19 @@ package registry
 
 import (
 	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"sort"
 	"sync"
 
 	"mosaic-deploy/internal/catalog/stack/injections"
 	"mosaic-deploy/internal/domain"
-	"mosaic-deploy/internal/harness/descriptor"
-	"mosaic-deploy/internal/harness/external"
 )
 
 // ErrHarnessNotFound is returned by Resolve when no harness with the given id has been
 // registered or discovered in any tier.
 var ErrHarnessNotFound = errors.New("harness not found")
 
-// ErrExternalNotPermitted is returned by Resolve when a harness is provided by an external
-// module and AllowExternal is false in the Options.
+// ErrExternalNotPermitted is matched by the Resolve error when the requested id is the folder
+// name of an external module that is not started because AllowExternal is false.
 var ErrExternalNotPermitted = errors.New("external harness modules require explicit opt-in")
 
 // Package-level built-in registry. Register is called from init() functions in built-in
@@ -36,8 +30,9 @@ type Options struct {
 	// under <MosaicRoot>/MosaicDeploy/harnesses/.
 	MosaicRoot string
 
-	// AllowExternal enables the external-module tier. When false, external modules appear in
-	// List() with Usable == false and RequiresOptIn == true, and are never returned by Resolve.
+	// AllowExternal enables the external-module tier. When false, no module is started; each
+	// appears in List() under its folder name, without id, with Usable == false and
+	// RequiresOptIn == true.
 	AllowExternal bool
 
 	// GOOS is the target operating system string used for path resolution. If empty the host
@@ -89,15 +84,13 @@ type Options struct {
 // Registry is the resolved set of harnesses available in a run. It is produced by Discover
 // and consumed by the app layer.
 type Registry interface {
-	// List returns every discovered harness, including gated external ones with Usable == false
-	// and a non-empty UnusableReason. This is exactly the data the harness selection screen
-	// renders (AC6.4, AC6.6).
+	// List returns every discovered harness: first those with an id, sorted by id, then the
+	// external modules that cannot be used, which have no id, sorted by folder name. Entries
+	// that are not usable carry an UnusableReason.
 	List() []domain.HarnessRef
 
-	// Resolve constructs and returns the HarnessModule for id. The external opt-in gate is
-	// enforced here so no consumer can obtain an external module without passing the gate
-	// (AC6.3). Returns ErrHarnessNotFound if id is unknown in any tier. Returns
-	// ErrExternalNotPermitted if the harness is in the external tier and AllowExternal is false.
+	// Resolve returns the HarnessModule for id. An unknown id, including the empty one, yields
+	// a *HarnessNotFoundError, which names the external modules that cannot be used.
 	Resolve(id string) (domain.HarnessModule, error)
 }
 
@@ -254,37 +247,8 @@ func applyToolMappingsHook(id string, mod domain.HarnessModule, hook func(string
 	}
 }
 
-// refOverrideModule wraps a HarnessModule so that Ref() returns the registry's canonical
-// ref rather than the module's own internally-constructed ref. This is needed for external
-// modules: external.New builds a ref from the protocol handshake response, which does not
-// carry fields that only the registry knows — specifically SourcePath and RequiresOptIn.
-// Wrapping restores those fields so that callers of Resolve see a complete, consistent ref.
-type refOverrideModule struct {
-	inner domain.HarnessModule
-	ref   domain.HarnessRef
-}
-
-func (m *refOverrideModule) Ref() domain.HarnessRef                   { return m.ref }
-func (m *refOverrideModule) Descriptor() *domain.HarnessDescriptor     { return m.inner.Descriptor() }
-func (m *refOverrideModule) Close() error                              { return m.inner.Close() }
-func (m *refOverrideModule) Tools(req domain.ToolRequest) (domain.ToolResult, error) {
-	return m.inner.Tools(req)
-}
-func (m *refOverrideModule) Frontmatter(req domain.FrontmatterRequest) (domain.FrontmatterPlan, error) {
-	return m.inner.Frontmatter(req)
-}
-func (m *refOverrideModule) TargetPath(req domain.TargetPathRequest) (string, error) {
-	return m.inner.TargetPath(req)
-}
-func (m *refOverrideModule) Injection(req domain.InjectionRequest) (string, bool) {
-	return m.inner.Injection(req)
-}
-func (m *refOverrideModule) HookPlan(req domain.HookPlanRequest) (domain.HookPlan, error) {
-	return m.inner.HookPlan(req)
-}
-
 // harnessEntry holds a discovered harness's public ref and its pre-constructed module.
-// mod is nil when the harness is not usable (invalid descriptor, load failure, or ungated external).
+// mod is nil when the harness is not usable (invalid descriptor, load failure).
 type harnessEntry struct {
 	ref domain.HarnessRef
 	mod domain.HarnessModule // nil when not resolvable
@@ -296,10 +260,26 @@ type harnessEntry struct {
 
 // registryImpl is the concrete Registry returned by Discover.
 type registryImpl struct {
-	allowExternal bool
-	entries       map[string]harnessEntry
-	refs          []domain.HarnessRef // deterministically ordered for List()
-	opts          *Options            // set by DiscoverForStack so built-ins can be rebuilt
+	entries     map[string]harnessEntry // every harness with an id
+	unavailable []domain.HarnessRef     // external modules that cannot be used, by folder name
+	refs        []domain.HarnessRef     // deterministically ordered for List()
+	opts        *Options                // set by DiscoverForStack so built-ins can be rebuilt
+}
+
+// newRegistry orders the list: the entries by id, then the unavailable modules by folder name.
+func newRegistry(entries map[string]harnessEntry, unavailable []domain.HarnessRef, opts *Options) *registryImpl {
+	sort.Slice(unavailable, func(i, j int) bool { return unavailable[i].DisplayName < unavailable[j].DisplayName })
+	ids := make([]string, 0, len(entries))
+	for id := range entries {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	refs := make([]domain.HarnessRef, 0, len(ids)+len(unavailable))
+	for _, id := range ids {
+		refs = append(refs, entries[id].ref)
+	}
+	refs = append(refs, unavailable...)
+	return &registryImpl{entries: entries, unavailable: unavailable, refs: refs, opts: opts}
 }
 
 func (r *registryImpl) List() []domain.HarnessRef {
@@ -309,278 +289,11 @@ func (r *registryImpl) List() []domain.HarnessRef {
 func (r *registryImpl) Resolve(id string) (domain.HarnessModule, error) {
 	e, ok := r.entries[id]
 	if !ok {
-		return nil, ErrHarnessNotFound
-	}
-	// Gate external modules at resolve time, regardless of how the entry was listed.
-	if e.ref.Tier == domain.TierExternal && !r.allowExternal {
-		return nil, ErrExternalNotPermitted
+		return nil, &HarnessNotFoundError{ID: id, Unavailable: append([]domain.HarnessRef(nil), r.unavailable...)}
 	}
 	if e.mod == nil {
 		// Harness exists but is not usable (e.g. invalid descriptor).
 		return nil, e.unusableError(id)
 	}
 	return e.mod, nil
-}
-
-// Discover aggregates registered built-ins, descriptor-only harnesses found on disk under
-// <opts.MosaicRoot>/MosaicDeploy/harnesses/, and external modules found in the same tree.
-//
-// Precedence when one id is provided by more than one tier, highest first:
-//
-//	external (opted in) > descriptor-only > built-in
-//
-// Runtime provision overrides a shipped built-in, enabling harness patching without a rebuild.
-// Precedence is documented and deterministic; it never depends on map iteration order (AC6.5).
-func Discover(opts Options) (Registry, error) {
-	// Snapshot the package-level built-in registry so concurrent Register calls do not
-	// interfere with the remainder of this function.
-	builtinMu.RLock()
-	factories := make(map[string]BuiltinFactory, len(builtinFactories))
-	for id, f := range builtinFactories {
-		factories[id] = f
-	}
-	builtinMu.RUnlock()
-
-	// entryWithTier pairs an entry with its tier for conflict-resolution comparisons.
-	type entryWithTier struct {
-		entry harnessEntry
-		tier  domain.ProvisionTier
-	}
-
-	candidates := make(map[string]entryWithTier)
-
-	// Step 1 — Built-ins (lowest precedence). Invoke each factory now to obtain the ref
-	// needed for List(); built-in factories are cheap, in-memory constructions.
-	builtinOpts := BuiltinOptions{MosaicRoot: opts.MosaicRoot, ContentDir: opts.builtinContentDirs()}
-	for id, factory := range factories {
-		candidates[id] = entryWithTier{entry: constructBuiltin(id, factory, builtinOpts, opts), tier: domain.TierBuiltin}
-	}
-
-	// Step 2 — On-disk harnesses (descriptor-only and external tiers).
-	harnessesDir := filepath.Join(opts.MosaicRoot, "MosaicDeploy", "harnesses")
-	diskHarnesses, err := discoverDisk(harnessesDir)
-	if err != nil {
-		return nil, fmt.Errorf("discover on-disk harnesses: %w", err)
-	}
-
-	// Step 3 — Merge disk entries; higher-precedence tiers override lower ones.
-	for _, h := range diskHarnesses {
-		tier := domain.TierDescriptor
-		if h.execPath != "" {
-			tier = domain.TierExternal
-		}
-
-		// The YAML id field is the authoritative identifier; fall back to folder name only
-		// when the descriptor could not be loaded.
-		id := h.folderName
-		if h.desc != nil {
-			id = h.desc.ID
-		}
-
-		var newEntry harnessEntry
-		switch {
-		case h.loadErr != "":
-			// Descriptor could not be loaded — list with Usable: false so the selection
-			// screen can display an explanation rather than silently hiding the harness.
-			newEntry = harnessEntry{
-				ref: domain.HarnessRef{
-					ID:             id,
-					Tier:           tier,
-					SourcePath:     h.yamlPath,
-					Usable:         false,
-					UnusableReason: h.loadErr,
-				},
-			}
-
-		case tier == domain.TierExternal:
-			// External module: list always; usability depends on AllowExternal AND a successful
-			// protocol handshake. A failed construction is scoped to this entry and does not
-			// abort discovery — the user can still select a different working harness.
-			usable := opts.AllowExternal
-			unusableReason := ""
-			if !usable {
-				unusableReason = "external harness module requires explicit opt-in (--allow-external)"
-			}
-			ref := domain.HarnessRef{
-				ID:             id,
-				DisplayName:    h.desc.DisplayName,
-				Tier:           domain.TierExternal,
-				SourcePath:     h.yamlPath,
-				ExecutablePath: h.execPath,
-				RequiresOptIn:  true,
-				Usable:         usable,
-				UnusableReason: unusableReason,
-				ExperimentalReason: h.desc.ExperimentalReason,
-			}
-			var mod domain.HarnessModule
-			if usable {
-				// Load orchestrator injection version from HarnessInjectionsOrchestrator.md so
-				// the descriptor carries the correct version before being forwarded to the
-				// subprocess during the protocol handshake.
-				extInj, extInjErr := loadTierInjections(h.yamlPath)
-				h.desc.InjectionsVersion = extInj.sharedVersion
-				h.desc.OrchestratorInjectionsVersion = extInj.orchVersion
-				// Spawn the subprocess and perform the JSON-over-stdio protocol handshake.
-				// If the executable is missing, non-executable, or does not speak the protocol,
-				// the error is captured and the harness is marked unusable with a clear reason.
-				constructErr := extInjErr
-				if constructErr == nil {
-					mod, constructErr = external.New(h.execPath, h.desc, external.Options{MosaicRoot: opts.MosaicRoot})
-				}
-				if constructErr != nil {
-					ref.Usable = false
-					ref.UnusableReason = fmt.Sprintf("external module construction failed: %v", constructErr)
-					mod = nil
-				} else {
-					// Wrap the adapter so that Ref() returns the registry's canonical ref
-					// (including SourcePath and RequiresOptIn) rather than the handshake-built
-					// ref that external.New produces. The adapter's own ref lacks SourcePath
-					// because external.New does not receive the descriptor file path.
-					mod = &refOverrideModule{inner: mod, ref: ref}
-				}
-				// External modules resolve tools through their subprocess protocol, not through
-				// Descriptor().Tools.Mappings. The ToolMappings hook is not applied to them so
-				// that their RPC-based Tools() implementation is preserved unchanged.
-			}
-			newEntry = harnessEntry{ref: ref, mod: mod}
-
-		default:
-			// Descriptor-only: always usable when the descriptor is valid.
-			// Load injection content from HarnessInjections.md and HarnessInjectionsOrchestrator.md
-			// in the same directory. Absence of either file is treated as no injections (empty map).
-			tierInj, tierErr := loadTierInjections(h.yamlPath)
-			h.desc.InjectionsVersion = tierInj.sharedVersion
-			h.desc.OrchestratorInjectionsVersion = tierInj.orchVersion
-			ref := domain.HarnessRef{
-				ID:          id,
-				DisplayName: h.desc.DisplayName,
-				Tier:        domain.TierDescriptor,
-				SourcePath:  h.yamlPath,
-				Usable:      true,
-				ExperimentalReason: h.desc.ExperimentalReason,
-			}
-			if tierErr != nil {
-				ref.Usable = false
-				ref.UnusableReason = tierErr.Error()
-				newEntry = harnessEntry{ref: ref}
-				break
-			}
-			mod := newRuntimeModule(ref, h.desc, tierInj.shared, tierInj.orch)
-			// Apply the ToolMappings hook then the ModelCatalog hook, wrapping the
-			// descriptor-only module with descriptor copies carrying the effective values.
-			wrapped := applyToolMappingsHook(id, mod, opts.ToolMappings)
-			wrapped = applyModelCatalogHook(id, wrapped, opts.ModelCatalog)
-			newEntry = harnessEntry{ref: ref, mod: wrapped}
-		}
-
-		// Apply precedence: external > descriptor-only > built-in.
-		existing, hasExisting := candidates[id]
-		override := !hasExisting
-		if hasExisting {
-			switch tier {
-			case domain.TierExternal:
-				override = true // external always wins
-			case domain.TierDescriptor:
-				override = existing.tier == domain.TierBuiltin // descriptor-only beats built-in
-			}
-		}
-		if override {
-			candidates[id] = entryWithTier{entry: newEntry, tier: tier}
-		}
-	}
-
-	// Step 4 — Produce a deterministically ordered ref list and a flat id→entry map.
-	ids := make([]string, 0, len(candidates))
-	for id := range candidates {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-
-	refs := make([]domain.HarnessRef, 0, len(ids))
-	flat := make(map[string]harnessEntry, len(ids))
-	for _, id := range ids {
-		e := candidates[id].entry
-		refs = append(refs, e.ref)
-		flat[id] = e
-	}
-
-	return &registryImpl{
-		allowExternal: opts.AllowExternal,
-		entries:       flat,
-		refs:          refs,
-		opts:          &opts,
-	}, nil
-}
-
-// onDiskHarness holds the raw discovery data for one harness folder.
-type onDiskHarness struct {
-	folderName string
-	yamlPath   string // path to harness.yaml
-	execPath   string // path to the harness executable; empty for descriptor-only
-	desc       *domain.HarnessDescriptor
-	loadErr    string // non-empty when descriptor.Load failed
-}
-
-// discoverDisk reads every immediate subdirectory of harnessesDir. An absent directory is not
-// an error. Folders that contain no harness.yaml are silently skipped.
-func discoverDisk(harnessesDir string) ([]onDiskHarness, error) {
-	dirEntries, err := os.ReadDir(harnessesDir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("read directory %s: %w", harnessesDir, err)
-	}
-
-	var result []onDiskHarness
-	for _, de := range dirEntries {
-		if !de.IsDir() {
-			continue
-		}
-		folderName := de.Name()
-		dir := filepath.Join(harnessesDir, folderName)
-		yamlPath := filepath.Join(dir, "harness.yaml")
-
-		if _, statErr := os.Stat(yamlPath); statErr != nil {
-			// No harness.yaml (or unreadable) — silently skip.
-			continue
-		}
-
-		h := onDiskHarness{
-			folderName: folderName,
-			yamlPath:   yamlPath,
-			execPath:   findExecutable(dir),
-		}
-
-		desc, loadErr := descriptor.Load(yamlPath)
-		if loadErr != nil {
-			h.loadErr = loadErr.Error()
-		} else {
-			h.desc = desc
-		}
-
-		result = append(result, h)
-	}
-	return result, nil
-}
-
-// findExecutable returns the absolute path to the harness executable if one is present in dir,
-// or an empty string. Detection is platform-specific:
-//   - Windows: harness-exec.exe (compiled Go) or harness-exec.bat (scripted stub)
-//   - Other:   harness-exec (Unix executable, mode 0o755)
-func findExecutable(dir string) string {
-	if runtime.GOOS == "windows" {
-		for _, name := range []string{"harness-exec.exe", "harness-exec.bat"} {
-			p := filepath.Join(dir, name)
-			if _, err := os.Stat(p); err == nil {
-				return p
-			}
-		}
-		return ""
-	}
-	p := filepath.Join(dir, "harness-exec")
-	if _, err := os.Stat(p); err == nil {
-		return p
-	}
-	return ""
 }

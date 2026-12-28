@@ -41,7 +41,6 @@ package conformance_test
 import (
 	"bytes"
 	"flag"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -122,6 +121,17 @@ func buildReferenceExternalModule(t *testing.T) string {
 		t.Fatalf("build reference module: %v\nstderr: %s\n"+
 			"(The reference external OpenCode module must build cleanly. "+
 			"If this fails, check cmd/harness-opencode-module/main.go.)", err, stderr.String())
+	}
+	// The module reads its injection files from the folder of its executable.
+	source := filepath.Join(frozenCatalogRoot(t), "Catalog", "HarnessInjections", "OpenCode")
+	for _, name := range []string{"HarnessInjections.md", "HarnessInjectionsOrchestrator.md"} {
+		data, err := os.ReadFile(filepath.Join(source, name))
+		if err != nil {
+			t.Fatalf("read frozen %s: %v", name, err)
+		}
+		if err := os.WriteFile(filepath.Join(outDir, name), data, 0o644); err != nil {
+			t.Fatalf("copy %s: %v", name, err)
+		}
 	}
 	return outBin
 }
@@ -262,18 +272,17 @@ func TestConformance_BuiltinVsExternal_OpenCode(t *testing.T) {
 
 	// Build the reference external module binary and construct the external adapter.
 	binPath := buildReferenceExternalModule(t)
-	desc := builtinMod.Descriptor()
 
-	externalMod, err := external.New(binPath, desc, external.Options{
-		Timeout:    15 * time.Second,
-		MosaicRoot: frozenCatalogRoot(t),
-	})
+	externalMod, err := external.New(binPath, external.Options{Timeout: 15 * time.Second})
 	if err != nil {
 		t.Fatalf("external.New with reference module binary: %v\n"+
 			"(In the RED phase the reference module exits without speaking the protocol; "+
 			"this failure is expected until I23.2 and I23.3 are implemented.)", err)
 	}
 	defer externalMod.Close() //nolint:errcheck
+	if err := externalMod.LoadHarnessText(); err != nil {
+		t.Fatalf("LoadHarnessText: %v", err)
+	}
 
 	protocol := loadTestProtocol(t, frozenCatalogRoot(t))
 	cases := goldenCases(t)
@@ -341,19 +350,9 @@ func TestConformance_BuiltinVsExternal_OutputsMatchOpenCodeGoldenFiles(t *testin
 // external.New for the reference OpenCode binary reports TierExternal provenance. This is
 // a prerequisite for RunSummary.External to be populated correctly during a real run.
 func TestConformance_ExternalModule_RefIsCorrectTier(t *testing.T) {
-	builtinMod, err := opencode.New(registry.BuiltinOptions{ContentDir: frozenContentDirs(t)})
-	if err != nil {
-		t.Fatalf("opencode.New: %v", err)
-	}
-	defer builtinMod.Close() //nolint:errcheck
-
 	binPath := buildReferenceExternalModule(t)
-	desc := builtinMod.Descriptor()
 
-	externalMod, err := external.New(binPath, desc, external.Options{
-		Timeout:    10 * time.Second,
-		MosaicRoot: frozenCatalogRoot(t),
-	})
+	externalMod, err := external.New(binPath, external.Options{Timeout: 10 * time.Second})
 	if err != nil {
 		t.Fatalf("external.New: %v", err)
 	}
@@ -793,17 +792,7 @@ func TestAllThreeTiers_AreExercisedByThisSuite(t *testing.T) {
 	t.Run("external", func(t *testing.T) {
 		binPath := buildReferenceExternalModule(t)
 
-		builtinMod, err := opencode.New(registry.BuiltinOptions{ContentDir: frozenContentDirs(t)})
-		if err != nil {
-			t.Fatalf("opencode.New: %v", err)
-		}
-		defer builtinMod.Close() //nolint:errcheck
-		desc := builtinMod.Descriptor()
-
-		m, err := external.New(binPath, desc, external.Options{
-			Timeout:    10 * time.Second,
-			MosaicRoot: frozenCatalogRoot(t),
-		})
+		m, err := external.New(binPath, external.Options{Timeout: 10 * time.Second})
 		if err != nil {
 			t.Fatalf("external.New (external tier): %v\n"+
 				"(In the RED phase, the reference module does not implement the protocol;\n"+
@@ -822,22 +811,16 @@ func TestAllThreeTiers_AreExercisedByThisSuite(t *testing.T) {
 
 // createRegistryExternalHarness creates a temp MOSAIC root with one external harness
 // discoverable by registry.Discover. The harness executable is copied from binPath into
-// the harness directory. A minimal harness.yaml is written so the registry can load a
-// valid HarnessDescriptor. The OpenCode harness content files (HarnessInjections.md and
-// HarnessInjectionsOrchestrator.md) are copied from the frozen catalog so that the
-// OpenCode subprocess can initialise when external.New starts it with MOSAIC_ROOT=root.
+// the harness directory; no harness.yaml is needed. The OpenCode harness content files (HarnessInjections.md and
+// HarnessInjectionsOrchestrator.md) are copied from the frozen catalog next to the
+// executable, where the reference module reads them.
 // The returned root is ready for registry.Discover as MosaicRoot.
-func createRegistryExternalHarness(t *testing.T, harnessID, displayName, binPath string) string {
+func createRegistryExternalHarness(t *testing.T, harnessID, binPath string) string {
 	t.Helper()
 	root := t.TempDir()
 	harnessDir := filepath.Join(root, "MosaicDeploy", "harnesses", harnessID)
 	if err := os.MkdirAll(harnessDir, 0o755); err != nil {
 		t.Fatalf("create harness dir: %v", err)
-	}
-	yamlContent := fmt.Sprintf("schema_version: \"1\"\nid: %q\ndisplay_name: %q\n",
-		harnessID, displayName)
-	if err := os.WriteFile(filepath.Join(harnessDir, "harness.yaml"), []byte(yamlContent), 0o644); err != nil {
-		t.Fatalf("write harness.yaml: %v", err)
 	}
 	execName := "harness-exec"
 	if runtime.GOOS == "windows" {
@@ -851,22 +834,14 @@ func createRegistryExternalHarness(t *testing.T, harnessID, displayName, binPath
 		t.Fatalf("write harness executable: %v", err)
 	}
 
-	// Copy OpenCode content files so the subprocess can initialise. The OpenCode module
-	// reads HarnessInjections.md and HarnessInjectionsOrchestrator.md from
-	// <MOSAIC_ROOT>/Catalog/HarnessInjections/OpenCode/ on startup; without these files the binary
-	// exits before responding to the handshake and external.New returns an error.
 	repoRoot := frozenCatalogRoot(t)
 	contentSrc := filepath.Join(repoRoot, "Catalog", "HarnessInjections", "OpenCode")
-	contentDst := filepath.Join(root, "Catalog", "HarnessInjections", "OpenCode")
-	if err := os.MkdirAll(contentDst, 0o755); err != nil {
-		t.Fatalf("create OpenCode content dir: %v", err)
-	}
 	for _, name := range []string{"HarnessInjections.md", "HarnessInjectionsOrchestrator.md"} {
 		data, err := os.ReadFile(filepath.Join(contentSrc, name))
 		if err != nil {
 			t.Fatalf("copy OpenCode content file %s: %v", name, err)
 		}
-		if err := os.WriteFile(filepath.Join(contentDst, name), data, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(harnessDir, name), data, 0o644); err != nil {
 			t.Fatalf("write OpenCode content file %s: %v", name, err)
 		}
 	}
@@ -892,8 +867,8 @@ func createRegistryExternalHarness(t *testing.T, harnessID, displayName, binPath
 // coverage of the correctly-wired registry path.
 func TestRegistryExternal_OpenCode_PassesContractTest(t *testing.T) {
 	binPath := buildReferenceExternalModule(t)
-	harnessID := "registry-external-contracttest"
-	root := createRegistryExternalHarness(t, harnessID, "Registry External Contract Test", binPath)
+	harnessID := "opencode-external"
+	root := createRegistryExternalHarness(t, harnessID, binPath)
 
 	reg, err := registry.Discover(registry.Options{MosaicRoot: root, AllowExternal: true})
 	if err != nil {
@@ -931,10 +906,9 @@ func TestRegistryExternal_OpenCode_PassesContractTest(t *testing.T) {
 // TestRegistryExternal_OpenCode_EndToEndTransformMatchesDirect verifies that a module
 // resolved through registry.Discover (going through the full discovery and construction
 // path) produces byte-identical transform output to a module constructed directly via
-// external.New with the same binary and descriptor.
+// external.New with the same binary.
 //
-// Both modules are given the same binary and the same descriptor (the descriptor is read
-// from the registry-resolved module to guarantee equality). If the registry path returns a
+// If the registry path returns a
 // descriptor-driven newRuntimeModule instead of an external.New adapter, the transform
 // outputs may differ because the two implementations process the same descriptor through
 // different engines (local Go vs. subprocess).
@@ -948,8 +922,8 @@ func TestRegistryExternal_OpenCode_EndToEndTransformMatchesDirect(t *testing.T) 
 	repoRoot := frozenCatalogRoot(t)
 	binPath := buildReferenceExternalModule(t)
 
-	harnessID := "registry-external-e2e"
-	root := createRegistryExternalHarness(t, harnessID, "Registry External E2E", binPath)
+	harnessID := "opencode-external"
+	root := createRegistryExternalHarness(t, harnessID, binPath)
 
 	// Resolve via registry — this is the path under test.
 	reg, err := registry.Discover(registry.Options{MosaicRoot: root, AllowExternal: true})
@@ -962,19 +936,22 @@ func TestRegistryExternal_OpenCode_EndToEndTransformMatchesDirect(t *testing.T) 
 	}
 	defer registryMod.Close() //nolint:errcheck
 
-	// Construct the reference module directly via external.New using the same binary and
-	// the descriptor that the registry path produced. Both modules now operate with
-	// identical configuration, so any output difference indicates a path divergence.
-	directMod, err := external.New(binPath, registryMod.Descriptor(), external.Options{
-		Timeout:    15 * time.Second,
-		MosaicRoot: repoRoot,
-	})
+	// Construct the reference module directly via external.New using the same binary.
+	directMod, err := external.New(binPath, external.Options{Timeout: 15 * time.Second})
 	if err != nil {
-		t.Fatalf("external.New (direct construction for comparison): %v\n"+
-			"(In the RED phase, the reference module may not speak the protocol yet;\n"+
-			"this failure is expected until the protocol is implemented.)", err)
+		t.Fatalf("external.New (direct construction for comparison): %v", err)
 	}
 	defer directMod.Close() //nolint:errcheck
+
+	registryExternal, ok := registryMod.(domain.ExternalHarnessModule)
+	if !ok {
+		t.Fatalf("Resolve(%q) does not return a domain.ExternalHarnessModule", harnessID)
+	}
+	for _, m := range []domain.ExternalHarnessModule{registryExternal, directMod} {
+		if err := m.LoadHarnessText(); err != nil {
+			t.Fatalf("LoadHarnessText: %v", err)
+		}
+	}
 
 	protocol := loadTestProtocol(t, repoRoot)
 	cases := goldenCases(t)

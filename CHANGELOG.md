@@ -2,6 +2,18 @@
 
 ## Tools
 
+### Deploy v1.16.0
+#### Breaking changes
+- **External harness modules must speak protocol 3.0.** Modules written for protocol 2.0 are refused. See `Tools/Deployment/docs/external-protocol.md`
+- **The reference module has a new id, `opencode-external`.** It reads `HarnessInjections.md` and `HarnessInjectionsOrchestrator.md` from the folder of its own executable, so copy both there. Deploy no longer sets `MOSAIC_ROOT` for modules
+- **A module needs an id of its own** and cannot replace a built-in harness, a descriptor-only harness or another module
+#### Changes
+- **A module supplies everything harness-specific**: its description, injections and their versions, tool mapping, frontmatter, paths and hook plans. It needs no `harness.yaml`, and `tool_destinations` entries for it are ignored with a warning
+- **A failed module request fails the run** with the module's message, and nothing is written. Artifacts the module does not support are skipped and listed
+- **Paths a module returns must lie inside the folders it declares**
+- **A module that cannot be used stays in the harness list** with the reason, and an unknown harness id names these modules
+- **A module can report tool notices**, shown in the plan and the TODO file
+
 ### Runner v1.17.2
 #### Changes
 - **The response the Runner logs itself keeps `status_reason_codes`.** This applies to OpenCode and OpenCode V2 when the logging plugin did not record the end of an invocation. The Runner's dispatch log carries the field too. Routing is unaffected

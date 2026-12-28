@@ -66,7 +66,7 @@ The following table shows where each major concept is documented.
 | Catalog stack flags and stack-in-effect output | [CLI Reference — Catalog stack flags](cli.md#catalog-stack-flags) |
 | Conflict report | [CLI Reference — Conflict report](cli.md#conflict-report) |
 | Where the stack is persisted; catalog identity file | [Configuration Reference — Catalog stack and catalog identity](configuration.md#catalog-stack-and-catalog-identity) |
-| External-harness boundary for injections | [README — Catalog stacks](../README.md#catalog-stacks) |
+| What an external module owns and what MOSAIC owns | [External Module Protocol — Ownership](external-protocol.md#ownership-the-module-supplies-everything-harness-specific) |
 | tool-config.yaml fields | [Configuration Reference — tool-config.yaml](configuration.md#tool-configyaml) |
 | user-config.yaml fields | [Configuration Reference — user-config.yaml](configuration.md#user-configyaml) |
 | Mapping a generic tool to a harness tool | [Configuration Reference — tool_destinations](configuration.md#tool_destinations) |

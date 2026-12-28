@@ -153,7 +153,7 @@ func (m *rootModel) asksPathFirst() bool {
 // offeredHarnesses returns the harnesses the harness screen offers for the workspace at path:
 // the full list when its manifest records no harness, otherwise the recorded ones. A recorded
 // harness the registry does not list is offered disabled, after the registry's, in ascending
-// ID order.
+// ID order; the unavailable external modules then follow, as one may be that harness.
 func (m *rootModel) offeredHarnesses(path string) []domain.HarnessRef {
 	all := m.svc.ListHarnesses()
 	recorded := m.svc.RecordedHarnesses(path)
@@ -186,7 +186,21 @@ func (m *rootModel) offeredHarnesses(path string) []domain.HarnessRef {
 			UnusableReason: "recorded in the workspace manifest, but not available in this session",
 		})
 	}
+	if len(unlisted) > 0 {
+		offered = append(offered, unavailableModules(all)...)
+	}
 	return offered
+}
+
+// unavailableModules returns the external modules that cannot be used, which have no id.
+func unavailableModules(harnesses []domain.HarnessRef) []domain.HarnessRef {
+	var out []domain.HarnessRef
+	for _, h := range harnesses {
+		if h.ID == "" && h.Tier == domain.TierExternal {
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 // showNarrowedHarness shows the harness screen with the given harnesses, highlighting the

@@ -829,20 +829,20 @@ func TestDescriptorOnly_AbsentContentFileYieldsUsableModuleWithNoContent(t *test
 // TestExternal_Injection_ReturnsDeployedContent verifies that an external-tier harness
 // resolved through registry.Discover serves injection content over the JSON-over-stdio
 // subprocess protocol. The reference protocol binary (cmd/harness-opencode-module) is used
-// as the external module; it serves its own content independently of any harness-folder file.
+// as the external module; it serves the content of the files next to its executable.
 func TestExternal_Injection_ReturnsDeployedContent(t *testing.T) {
 	binPath := buildProtocolBinaryForRegistry(t)
 	root := makeRootWithOpenCodeContent(t)
 	id := uniqueID(t, "ext-injection")
-	addProtocolBinary(t, root, id, "External Injection Content Test", binPath)
+	addProtocolBinary(t, root, id, binPath)
 
 	reg, err := registry.Discover(registry.Options{MosaicRoot: root, AllowExternal: true})
 	if err != nil {
 		t.Fatalf("Discover: %v", err)
 	}
-	m, err := reg.Resolve(id)
+	m, err := reg.Resolve(referenceModuleID)
 	if err != nil {
-		t.Fatalf("Resolve(%q): %v", id, err)
+		t.Fatalf("Resolve(%q): %v", referenceModuleID, err)
 	}
 	defer m.Close() //nolint:errcheck
 
@@ -859,27 +859,25 @@ func TestExternal_Injection_ReturnsDeployedContent(t *testing.T) {
 	}
 }
 
-// TestExternal_AbsentContentFileYieldsUsableModule verifies that an external-tier harness
-// with no HarnessInjections.md in the harness folder still resolves to a usable module.
-// After Stage 7, external modules are driven through the JSON-over-stdio subprocess
-// protocol. The subprocess handles its own content loading independently of the harness
-// folder's HarnessInjections.md, so the absence of that file does not affect usability.
+// TestExternal_AbsentContentFileYieldsUsableModule verifies that an external module without
+// its injection files still resolves to a usable module that serves no content: the files are
+// read when the text is requested.
 func TestExternal_AbsentContentFileYieldsUsableModule(t *testing.T) {
-	// Build the reference protocol binary and set up a root with the OpenCode content
-	// the subprocess needs to initialise. No HarnessInjections.md is written to the
-	// harness folder — its absence must not affect the module's usability.
 	binPath := buildProtocolBinaryForRegistry(t)
 	root := makeRootWithOpenCodeContent(t)
 	id := uniqueID(t, "no-content-file")
-	addProtocolBinary(t, root, id, "External No Content File Test", binPath)
+	addProtocolBinary(t, root, id, binPath)
+	dir := filepath.Join(root, "MosaicDeploy", "harnesses", id)
+	must(t, os.Remove(filepath.Join(dir, "HarnessInjections.md")))
+	must(t, os.Remove(filepath.Join(dir, "HarnessInjectionsOrchestrator.md")))
 
 	reg, err := registry.Discover(registry.Options{MosaicRoot: root, AllowExternal: true})
 	if err != nil {
 		t.Fatalf("Discover: %v", err)
 	}
-	m, err := reg.Resolve(id)
+	m, err := reg.Resolve(referenceModuleID)
 	if err != nil {
-		t.Fatalf("Resolve(%q): %v", id, err)
+		t.Fatalf("Resolve(%q): %v", referenceModuleID, err)
 	}
 	defer m.Close() //nolint:errcheck
 
@@ -887,6 +885,9 @@ func TestExternal_AbsentContentFileYieldsUsableModule(t *testing.T) {
 		t.Errorf("Ref().Usable = false for external harness with absent harness-folder content file; "+
 			"a working protocol binary must yield a usable module regardless of whether "+
 			"HarnessInjections.md exists in the harness folder")
+	}
+	if _, ok := m.Injection(domain.InjectionRequest{Name: "HarnessConstraints", AgentKey: "worker"}); ok {
+		t.Error("Injection returned content although the module has no injection files")
 	}
 }
 

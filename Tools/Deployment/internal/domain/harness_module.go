@@ -5,7 +5,9 @@ import "errors"
 // HarnessModule is everything that differs between harnesses. Implementations must be
 // deterministic and free of hidden state: identical arguments produce identical results.
 // Only the registry constructs one; only transform, plan, and deploy consume one.
-// Built-in, descriptor-only, and external implementations are indistinguishable to every consumer.
+// Built-in, descriptor-only, and external implementations honour this same contract. An external
+// one also implements ExternalHarnessModule, through which consumers handle what only a module in
+// another process can cause.
 type HarnessModule interface {
 	// Ref returns identity and provenance. Never fails.
 	Ref() HarnessRef
@@ -27,14 +29,10 @@ type HarnessModule interface {
 	// ErrUnsupportedScope when req.Scope is not ScopeProject.
 	TargetPath(req TargetPathRequest) (string, error)
 
-	// Injection returns the harness-level content for a canonical injection name.
-	// When req.Role == RoleOrchestrator, the returned content is the shared
-	// (subagent-level) content merged with any orchestrator-only content for the
-	// same injection name -- shared content first, then a blank-line separator,
-	// then orchestrator-only content. When only one source has content, no
-	// separator is added. When neither source has content for the name, ok is false.
-	// For all other roles (including zero value), only shared content is returned.
-	// ok is false for injections this harness does not fill (which are left empty).
+	// Injection returns the harness-level content for a canonical injection name. Content is
+	// never merged: the orchestrator region is served to orchestrators only, every other region
+	// from the shared content for all roles. ok is false for a region the harness does not fill
+	// (which is left empty).
 	Injection(req InjectionRequest) (content string, ok bool)
 
 	// HookPlan resolves a hook bundle for this harness, including variant reuse and registration.

@@ -327,6 +327,11 @@ and reconciliation drops are carried to `Plan.DroppedEntries`, shown in plan rev
 dry-run report, and in the transform result (`droppedEntries`). The flow then narrows the
 snapshot to its own harness (`forHarness`), so a run sees and rewrites only its own entries.
 
+## External module runs
+
+- The planner plans only the artifacts an external module supports and names the rest in `Plan.UnsupportedArtifacts` (`plan/supported.go`).
+- A failed module request yields no plan. The executor obtains all content before its first change (`ExecRequest.ModuleFailure`), so a failed run writes nothing. Details: [Harness System](../HarnessSystem/Index.md).
+
 ## Relationships
 
 | Talks To | For |

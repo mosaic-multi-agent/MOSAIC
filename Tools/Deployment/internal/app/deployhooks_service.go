@@ -31,6 +31,7 @@ func deployHooks(ctx context.Context, s *service, req DeployHooksRequest) (domai
 		return domain.RunSummary{}, err
 	}
 	defer module.Close() //nolint:errcheck
+	s.warnIgnoredToolDestinations(ctx, module)
 
 	harnessRef := module.Ref()
 
@@ -75,6 +76,10 @@ func deployHooks(ctx context.Context, s *service, req DeployHooksRequest) (domai
 		HookIDs:             hookIDs,
 		ExcludeOrchestrator: plan.OrchestratorExcludedFor(domain.ModeDeployHooks),
 	})
+	if err != nil {
+		return domain.RunSummary{}, err
+	}
+	probeSet, err = s.supportedSet(probeSet, module, scope)
 	if err != nil {
 		return domain.RunSummary{}, err
 	}
@@ -152,6 +157,9 @@ func deployHooks(ctx context.Context, s *service, req DeployHooksRequest) (domai
 	report := s.conflictReportFor(module.Ref().ID, nil, s.deployedWorkflowIDs(module, workspace, scope, true), req.AutoConfirmPlan)
 	p.ConflictReport = report
 	p.ExperimentalHarnesses = domain.ExperimentalHarnessesOf(module.Ref())
+	if err := moduleFailure(module); err != nil {
+		return domain.RunSummary{}, err
+	}
 	ans, rerr := s.deps.Interaction.Review(ctx, p)
 	if rerr != nil {
 		return domain.RunSummary{}, rerr
@@ -166,6 +174,7 @@ func deployHooks(ctx context.Context, s *service, req DeployHooksRequest) (domai
 
 	now := s.now()
 	execReq := deploy.ExecRequest{
+		ModuleFailure: moduleFailureCheck(module),
 		Plan:          p,
 		MosaicRoot:    s.deps.MosaicRoot,
 		Content:       contentFn,

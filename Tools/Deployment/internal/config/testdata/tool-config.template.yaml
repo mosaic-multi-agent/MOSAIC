@@ -57,7 +57,9 @@ utility_agent_allow_list:
 # module execution is always an explicit operator decision.
 #
 # An external module is a subdirectory containing a `harness-exec` executable
-# alongside its `harness.yaml`. Enabling this runs that binary as a subprocess.
+# (`harness-exec.exe` or `harness-exec.bat` on Windows). The module describes its
+# harness itself; nothing else in the folder is read. Enabling this runs that
+# binary as a subprocess. It needs a harness id that no other harness uses.
 #
 # Set to true only if you have verified the module binary and trust its source.
 # The --allow-external command-line flag enables it for a single run without
@@ -95,7 +97,10 @@ log_retention_runs: 0
 #
 # STRUCTURE: harness-id -> ordered list of mappings.
 # Built-in harness ids: claude-code, opencode, ghcp-cli, vscode-ghcp, codex, opencode-v2
-# (a descriptor-only or external harness uses the `id:` in its harness.yaml).
+# (a descriptor-only harness uses the `id:` in its harness.yaml).
+#
+# Entries do NOT apply to external harnesses: their module owns the tool
+# mapping. An entry naming one is ignored, and the tool warns about it.
 #
 # The syntax is intentionally IDENTICAL to the `tools.mappings:` block of a
 # harness descriptor, so an entry can be copy-pasted between a harness.yaml and
