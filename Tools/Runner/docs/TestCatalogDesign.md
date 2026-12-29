@@ -124,6 +124,8 @@ Fix: the fixture decides. One fixture keeps the old refusal behaviour (that chec
 
 **State: Implemented.** The stub reads `### HitlBehaviour` (`proceed`|`refuse`) from the outcome block. When `proceed`, skips the `human_in_the_loop` E503 check and processes the fixture normally. When `refuse` or absent, current behaviour (immediate `BLOCKED`/`E503`).
 
+**Review-only re-dispatch.** The Runner's HITL re-dispatch asks only for the missing review and lists only the unapproved files, so it carries no fixture. The stub (v2.4.0) recognises it by its shape and returns `SUCCESS` without reading or writing any file. Any other dispatch without a fixture is still `FIXTURE_ERROR`.
+
 ---
 
 ### 4.2 Why the Stub Orchestrator Is Named `orchestrator-script`
@@ -382,7 +384,7 @@ An Auto-mode workflow with a review-class infrastructure agent (`mosaictest-revi
 
 ### 7.8 `hitl-escalate` — HITL Approval Failure and Escalation
 
-An Auto-mode workflow where the stub returns SUCCESS with HITL=true, but the artifact has `human_approved: false`. The approval check fails, the Runner re-dispatches (one retry), the stub returns SUCCESS again with `human_approved: false` again, and the Runner escalates to a deviation. The orchestrator then stops the run.
+An Auto-mode workflow where the stub returns SUCCESS with HITL=true, but the artifact has `human_approved: false`. The approval check fails, the Runner re-dispatches (one retry), the stub returns SUCCESS again and leaves the file unapproved, and the Runner escalates to a deviation. The orchestrator then stops the run.
 
 **Uses stub enhancements E1 + E3** (§4.1):
 - E3: `HitlBehaviour: proceed` — stub processes the fixture normally instead of auto-refusing on HITL=true
@@ -394,7 +396,7 @@ An Auto-mode workflow where the stub returns SUCCESS with HITL=true, but the art
 - Second failure escalates to a deviation
 - The deviation reaches the orchestrator
 
-**Shape:** One row, HITL=true. Fixture writes artifact with `human_approved: false` on both invocations. Expected log: dispatch → SUCCESS (approval fails) → redispatch → SUCCESS (approval fails again) → deviation → consultation → stop.
+**Shape:** One row, HITL=true. Only the first invocation runs the fixture and writes the artifact with `human_approved: false`; the second leaves it as it is (§4.1). Expected log: dispatch → SUCCESS (approval fails) → redispatch → SUCCESS (approval fails again) → deviation → consultation → stop.
 
 ---
 

@@ -184,7 +184,8 @@ func (s *sessionImpl) handleEngineDispatch(ctx context.Context, rs *runStartCtx,
 		step = bypassStep
 	}
 
-	result := s.runAutoDispatchHITL(ctx, rs, step, response)
+	// The decision's step still holds the constraints without standing guidance.
+	result := s.runAutoDispatchHITL(ctx, rs, step, decision.Dispatch.Steps[0].Request.Constraints, response)
 	if result.done {
 		return result.outcome, true, false, result.err
 	}
@@ -203,16 +204,7 @@ func (s *sessionImpl) prepareAutoDispatchRequest(ctx context.Context, rs *runSta
 		step.Request.TaskDescription = domain.GenericTaskDescription
 	}
 	adv, _ := s.deps.Guidance.Current()
-	if adv.TaskDescription != "" {
-		step.Request.TaskDescription += "\n\n" + adv.TaskDescription
-	}
-	if adv.Constraints != "" {
-		if step.Request.Constraints != "" {
-			step.Request.Constraints += "\n\n" + adv.Constraints
-		} else {
-			step.Request.Constraints = adv.Constraints
-		}
-	}
+	appendStandingGuidance(&step.Request, adv)
 	step.Request.RunID = rs.state.RunID
 	folder := domain.RunScopedFolder(rs.state.RunID) + "/"
 	step.Request.InputArtifacts = domain.DedupArtifactPaths(rs.state.RunID,

@@ -211,6 +211,9 @@ type guidanceRig struct {
 	log   *sessionRecordingLogger
 	live  *session.StandingGuidance
 
+	// approvals is the approval reader of the rebuilt session; may be nil.
+	approvals domain.ApprovalReader
+
 	// noStore wires no GuidanceStore into the session.
 	noStore bool
 
@@ -253,6 +256,7 @@ func (g *guidanceRig) rebuild() {
 	g.ses = session.New(session.Deps{
 		Harness:       h,
 		Store:         g.blockRig.store,
+		Approvals:     g.approvals,
 		Routing:       g.consult,
 		Clock:         fixedClock{t: epoch},
 		Interact:      g.ask,

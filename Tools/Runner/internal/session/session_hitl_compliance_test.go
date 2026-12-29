@@ -58,8 +58,8 @@ func TestSession_HITL_CompliantOutputArtifacts_Accepted(t *testing.T) {
 
 // TestSession_HITL_NonCompliantSuccess_RedispatchesSameAgentOnce verifies that
 // when effective HITL is true and a SUCCESS result has non-approved output
-// artifacts, the session redispatches the same agent exactly once with the
-// same dispatch parameters, before the step is accepted or escalated.
+// artifacts, the session redispatches the same agent exactly once, asking only
+// for the missing review, before the step is accepted or escalated.
 func TestSession_HITL_NonCompliantSuccess_RedispatchesSameAgentOnce(t *testing.T) {
 	consultant := &scriptedRoutingConsultant{}
 	// Orchestrated mode: dispatch agent-a. After its non-compliant success, the
@@ -113,8 +113,8 @@ func TestSession_HITL_NonCompliantSuccess_RedispatchesSameAgentOnce(t *testing.T
 			agentACalls)
 	}
 
-	// Verify the redispatch carried identical request parameters as the original
-	// dispatch (AC6.5 parameter identity). Collect all agent-a invocations.
+	// Verify the redispatch asks only for the review of the unapproved output,
+	// keeping the original constraints.
 	var agentAInvs []harness.Invocation
 	for _, inv := range invs {
 		if inv.Agent.Identifier == "agent-a" {
@@ -124,18 +124,16 @@ func TestSession_HITL_NonCompliantSuccess_RedispatchesSameAgentOnce(t *testing.T
 	if len(agentAInvs) >= 2 {
 		orig := agentAInvs[0].Request
 		redispatch := agentAInvs[1].Request
-		if orig.TaskDescription != redispatch.TaskDescription {
-			t.Errorf("want redispatch TaskDescription=%q identical to original, got %q",
-				orig.TaskDescription, redispatch.TaskDescription)
+		if redispatch.TaskDescription != reviewOnlyTask {
+			t.Errorf("want redispatch TaskDescription to be the review-only text, got %q",
+				redispatch.TaskDescription)
 		}
 		if orig.Constraints != redispatch.Constraints {
 			t.Errorf("want redispatch Constraints=%q identical to original, got %q",
 				orig.Constraints, redispatch.Constraints)
 		}
-		if len(orig.OutputArtifacts) != len(redispatch.OutputArtifacts) {
-			t.Errorf("want redispatch OutputArtifacts length %d identical to original, got %d",
-				len(orig.OutputArtifacts), len(redispatch.OutputArtifacts))
-		}
+		requirePaths(t, "redispatch InputArtifacts", redispatch.InputArtifacts, "plan.md")
+		requirePaths(t, "redispatch OutputArtifacts", redispatch.OutputArtifacts, "plan.md")
 	}
 }
 

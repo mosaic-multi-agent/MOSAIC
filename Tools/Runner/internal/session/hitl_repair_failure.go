@@ -64,8 +64,7 @@ func (s *sessionImpl) consultRepairHarnessFailure(
 	case bypassRecordFailed:
 		return failRun(bypass.err)
 	case bypassForceStopped:
-		attempt := forcedAttempt{req: bypass.req, phase: failed.phase, stage: failed.stage, row: domain.WorkflowRowFromIndex(failed.rowIndex)}
-		fDone, fOut, fErr := s.forceStopAttempt(ctx, attempt, true, state, seq, lastResponse, antiLoop,
+		fDone, fOut, fErr := s.forceStopAttempt(ctx, failed.forced(bypass.req.AgentInstanceID), true, state, seq, lastResponse, antiLoop,
 			func() (bool, domain.RunOutcome, error) { return consult(nil) })
 		return domain.ProtocolResponse{}, 0, true, fDone, fOut, fErr
 	}

@@ -18,6 +18,26 @@ type failedAttempt struct {
 	phase    string
 	stage    string
 	rowIndex int
+	// rowInputs, when set, are the inputs the attempt's rows record in place of
+	// the request's: a review-only re-dispatch records the original ones, which
+	// a resumed run dispatches the row with.
+	rowInputs *[]string
+}
+
+// recordedInputs returns the inputs the attempt's rows record.
+func (a failedAttempt) recordedInputs() []string {
+	if a.rowInputs != nil {
+		return *a.rowInputs
+	}
+	return a.req.InputArtifacts
+}
+
+// forced describes the attempt as force-stopped under instanceID.
+func (a failedAttempt) forced(instanceID string) forcedAttempt {
+	req := a.req
+	req.AgentInstanceID = instanceID
+	req.InputArtifacts = a.recordedInputs()
+	return forcedAttempt{req: req, phase: a.phase, stage: a.stage, row: domain.WorkflowRowFromIndex(a.rowIndex)}
 }
 
 // classifyHarnessFailure names the root cause of an invocation error. The
@@ -93,25 +113,25 @@ func (s *sessionImpl) recordHarnessFailure(ctx context.Context, state *domain.Ar
 		domain.F("status", string(domain.StatusHARNESS_ERROR)),
 		domain.F("kind", string(failure.Kind)),
 	)
-	if err := s.recordHarnessFailureRow(ctx, state, a.req, a.phase, a.stage, a.rowIndex, failure); err != nil {
+	if err := s.recordHarnessFailureRow(ctx, state, a, failure); err != nil {
 		return domain.ProtocolResponse{}, err
 	}
 	return domain.HarnessFailureResponse(a.req.AgentInstanceID, state.RunID, failure), nil
 }
 
-// recordHarnessFailureRow applies one HARNESS_ERROR row for req.
-func (s *sessionImpl) recordHarnessFailureRow(ctx context.Context, state *domain.ArtifactState, req domain.ProtocolRequest, phase, stage string, rowIndex int, failure domain.HarnessFailure) error {
+// recordHarnessFailureRow applies one HARNESS_ERROR row for the attempt.
+func (s *sessionImpl) recordHarnessFailureRow(ctx context.Context, state *domain.ArtifactState, a failedAttempt, failure domain.HarnessFailure) error {
 	row := domain.CompletedStep{
 		Seq:           state.GlobalSequence + 1,
-		AgentInstance: req.AgentInstanceID,
-		Phase:         phase,
-		Stage:         stage,
-		WorkflowRow:   domain.WorkflowRowFromIndex(rowIndex),
+		AgentInstance: a.req.AgentInstanceID,
+		Phase:         a.phase,
+		Stage:         a.stage,
+		WorkflowRow:   domain.WorkflowRowFromIndex(a.rowIndex),
 		Status:        domain.StatusHARNESS_ERROR,
 		ErrorCode:     domain.ErrorNone,
 		Summary:       failure.Summary(),
 		Timestamp:     s.deps.Clock.Now(),
-		Inputs:        formatInputs(req.InputArtifacts),
+		Inputs:        formatInputs(a.recordedInputs()),
 	}
 	newState, err := s.applyAndAnnounce(ctx, *state, row)
 	if err != nil {
@@ -180,7 +200,9 @@ func (s *sessionImpl) runRawTextBypass(ctx context.Context, state *domain.Artifa
 	case isForceStopped(err):
 		return bypassOutcome{kind: bypassForceStopped, req: req, seq: seq}
 	}
-	if recErr := s.recordFailedBypass(ctx, state, req, a.phase, a.stage, a.rowIndex, err); recErr != nil {
+	retried := a
+	retried.req = req
+	if recErr := s.recordFailedBypass(ctx, state, retried, err); recErr != nil {
 		return bypassOutcome{kind: bypassRecordFailed, req: req, seq: seq, err: recErr}
 	}
 	return bypassOutcome{kind: bypassFailed, req: req, seq: seq}

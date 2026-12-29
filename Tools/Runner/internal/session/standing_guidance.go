@@ -82,6 +82,21 @@ func (s *StandingGuidance) deactivate() {
 	s.cur = domain.Guidance{}
 }
 
+// appendStandingGuidance adds g to the task description and constraints of an
+// engine-routed request.
+func appendStandingGuidance(req *domain.ProtocolRequest, g domain.Guidance) {
+	if g.TaskDescription != "" {
+		req.TaskDescription += "\n\n" + g.TaskDescription
+	}
+	if g.Constraints != "" {
+		if req.Constraints != "" {
+			req.Constraints += "\n\n" + g.Constraints
+		} else {
+			req.Constraints = g.Constraints
+		}
+	}
+}
+
 // logGuidanceChange writes session.guidance.changed with the full guidance in
 // the guidance file format.
 func logGuidanceChange(log domain.DebugLogger, change domain.GuidanceChange, g domain.Guidance) {

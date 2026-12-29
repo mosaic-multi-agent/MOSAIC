@@ -33,7 +33,8 @@ type autoHITLResult struct {
 // runAutoDispatchHITL runs the HITL compliance check loop for an auto-routed
 // dispatch. It performs pre-HITL stage re-derivation, loops over compliance
 // checks, and dispatches to the redispatch or escalate handlers as needed.
-func (s *sessionImpl) runAutoDispatchHITL(ctx context.Context, rs *runStartCtx, step domain.DispatchStep, response domain.ProtocolResponse) autoHITLResult {
+// taskConstraints are the step's constraints without standing guidance.
+func (s *sessionImpl) runAutoDispatchHITL(ctx context.Context, rs *runStartCtx, step domain.DispatchStep, taskConstraints string, response domain.ProtocolResponse) autoHITLResult {
 	hitlAttemptSeq := rs.state.GlobalSequence + 1
 	hitlRedispatchUsed := false
 	hitlStep := step
@@ -84,7 +85,7 @@ func (s *sessionImpl) runAutoDispatchHITL(ctx context.Context, rs *runStartCtx, 
 				first := hitlResponse
 				original = &first
 			}
-			updated, rdDone, rdCont, rdOut, rdErr := s.handleAutoHITLRedispatch(ctx, rs, hitlStep, hitlResponse, hitlAttemptSeq)
+			updated, rdDone, rdCont, rdOut, rdErr := s.handleAutoHITLRedispatch(ctx, rs, hitlStep, taskConstraints, hitlDec.NonCompliant, hitlResponse, hitlAttemptSeq)
 			if rdErr != nil || rdDone {
 				return autoHITLResult{done: true, outcome: rdOut, err: rdErr}
 			}
@@ -117,14 +118,15 @@ type hitlRedispatchState struct {
 
 // handleAutoHITLRedispatch handles the HITLRedispatch case for an auto-routed
 // dispatch. It persists the rejected attempt, checks the anti-loop guard,
-// optionally stops, invokes the harness for the redispatch, and handles any
-// redispatch error.
+// optionally stops, invokes the harness with a request for the review of the
+// failed artifacts only, and handles any redispatch error. The returned step
+// keeps the original request, so its rows record the original inputs.
 //
 // Returns (updated, done, cont, out, err):
 //   - done=true: run is terminal.
 //   - cont=true: consultRoute handled it; outer dispatch loop continues.
 //   - Otherwise: updated carries the new step/response/seq; loop should continue.
-func (s *sessionImpl) handleAutoHITLRedispatch(ctx context.Context, rs *runStartCtx, hitlStep domain.DispatchStep, hitlResponse domain.ProtocolResponse, hitlAttemptSeq int) (hitlRedispatchState, bool, bool, domain.RunOutcome, error) {
+func (s *sessionImpl) handleAutoHITLRedispatch(ctx context.Context, rs *runStartCtx, hitlStep domain.DispatchStep, taskConstraints string, failed []domain.ArtifactApproval, hitlResponse domain.ProtocolResponse, hitlAttemptSeq int) (hitlRedispatchState, bool, bool, domain.RunOutcome, error) {
 	// Persist the rejected attempt.
 	rejStep := domain.CompletedStep{
 		Seq:              hitlAttemptSeq,
@@ -176,9 +178,12 @@ func (s *sessionImpl) handleAutoHITLRedispatch(ctx context.Context, rs *runStart
 	s.deps.Debug.Log(domain.EventSessionHITLRedispatch, "HITL non-compliant; redispatching same agent",
 		domain.F("agent", hitlStep.Agent.Identifier),
 	)
-	rdReq := hitlStep.Request
-	rdReq.AgentInstanceID = fmt.Sprintf("%s#%d", hitlStep.Agent.Identifier, hitlAttemptSeq)
-	hitlStep.Request = rdReq
+	hitlStep.Request.AgentInstanceID = fmt.Sprintf("%s#%d", hitlStep.Agent.Identifier, hitlAttemptSeq)
+	original := hitlStep.Request
+	original.Constraints = taskConstraints
+	rdReq := newHITLReviewRequest(original, failed, original.AgentInstanceID)
+	guidance, _ := s.deps.Guidance.Current()
+	appendStandingGuidance(&rdReq, guidance)
 
 	// Graceful-stop checkpoint before redispatch.
 	if s.deps.StopRequested() {
@@ -188,17 +193,18 @@ func (s *sessionImpl) handleAutoHITLRedispatch(ctx context.Context, rs *runStart
 		return hitlRedispatchState{}, true, false, domain.RunOutcome{Status: domain.RunStopped, Message: "run stopped: graceful stop confirmed"}, nil
 	}
 
-	rdResp, rdErr := s.invokeAndLog(ctx, hitlStep.Agent, hitlStep.Request)
+	rdResp, rdErr := s.invokeAndLog(ctx, hitlStep.Agent, rdReq)
 	if rdErr != nil {
-		return s.handleAutoHITLRedispatchError(ctx, rs, hitlStep, rdErr, hitlAttemptSeq)
+		return s.handleAutoHITLRedispatchError(ctx, rs, hitlStep, rdReq, rdErr, hitlAttemptSeq)
 	}
 	return hitlRedispatchState{step: hitlStep, response: rdResp, hitlAttemptSeq: hitlAttemptSeq}, false, false, domain.RunOutcome{}, nil
 }
 
 // handleAutoHITLRedispatchError handles a harness error during a HITL
 // redispatch. It persists the failure record, tries a raw-text bypass,
-// and on bypass failure calls consultRoute.
-func (s *sessionImpl) handleAutoHITLRedispatchError(ctx context.Context, rs *runStartCtx, hitlStep domain.DispatchStep, rdErr error, hitlAttemptSeq int) (hitlRedispatchState, bool, bool, domain.RunOutcome, error) {
+// and on bypass failure calls consultRoute. rdReq is the failed redispatch's
+// request; hitlStep carries the original one, which rows record.
+func (s *sessionImpl) handleAutoHITLRedispatchError(ctx context.Context, rs *runStartCtx, hitlStep domain.DispatchStep, rdReq domain.ProtocolRequest, rdErr error, hitlAttemptSeq int) (hitlRedispatchState, bool, bool, domain.RunOutcome, error) {
 	if ctx.Err() != nil {
 		return hitlRedispatchState{}, true, false, domain.RunOutcome{Status: domain.RunStopped, Message: "run stopped: context cancelled"}, nil
 	}
@@ -206,7 +212,7 @@ func (s *sessionImpl) handleAutoHITLRedispatchError(ctx context.Context, rs *run
 		done, out, err := s.autoForceStop(ctx, rs, attemptOfStep(hitlStep, hitlStep.Request), true)
 		return hitlRedispatchState{}, done, true, out, err
 	}
-	failed := failedAttempt{agent: hitlStep.Agent, req: hitlStep.Request, phase: hitlStep.Phase, stage: hitlStep.Stage, rowIndex: hitlStep.RowIndex}
+	failed := failedAttempt{agent: hitlStep.Agent, req: rdReq, phase: hitlStep.Phase, stage: hitlStep.Stage, rowIndex: hitlStep.RowIndex, rowInputs: &hitlStep.Request.InputArtifacts}
 	rdResp, bypass, recErr := s.handleRepairHarnessFailure(ctx, &rs.state, failed, rdErr, &rs.antiLoop)
 	rs.seq = rs.state.GlobalSequence
 	if recErr != nil {
@@ -214,10 +220,11 @@ func (s *sessionImpl) handleAutoHITLRedispatchError(ctx context.Context, rs *run
 	}
 	switch bypass.kind {
 	case bypassSucceeded:
-		hitlStep.Request = bypass.req
+		hitlStep.Request.AgentInstanceID = bypass.req.AgentInstanceID
 		return hitlRedispatchState{step: hitlStep, response: bypass.resp, hitlAttemptSeq: bypass.seq}, false, false, domain.RunOutcome{}, nil
 	case bypassForceStopped:
-		done, out, err := s.autoForceStop(ctx, rs, attemptOfStep(hitlStep, bypass.req), true)
+		hitlStep.Request.AgentInstanceID = bypass.req.AgentInstanceID
+		done, out, err := s.autoForceStop(ctx, rs, attemptOfStep(hitlStep, hitlStep.Request), true)
 		return hitlRedispatchState{}, done, true, out, err
 	case bypassRecordFailed:
 		return hitlRedispatchState{}, true, false, domain.RunOutcome{Status: domain.RunFailed, Message: bypass.err.Error()}, bypass.err

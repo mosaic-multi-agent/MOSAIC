@@ -14,6 +14,10 @@
 - **A module that cannot be used stays in the harness list** with the reason, and an unknown harness id names these modules
 - **A module can report tool notices**, shown in the plan and the TODO file
 
+### Runner v1.17.3
+#### Bugfixes
+- **The re-dispatch for a missing human approval asks only for the review.** It repeated the original request, so the agent redid its whole task. It now lists only the unapproved output artifacts. A resumed run still reruns the step's normal task with its original inputs
+
 ### Runner v1.17.2
 #### Changes
 - **The response the Runner logs itself keeps `status_reason_codes`.** This applies to OpenCode and OpenCode V2 when the logging plugin did not record the end of an invocation. The Runner's dispatch log carries the field too. Routing is unaffected

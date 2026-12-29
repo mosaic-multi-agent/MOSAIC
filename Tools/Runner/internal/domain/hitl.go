@@ -85,9 +85,9 @@ const (
 	// HITLAccept: the step is final; the loop proceeds to recording.
 	HITLAccept HITLOutcome = iota
 
-	// HITLRedispatch: re-dispatch the same agent with identical task
-	// description, constraints, and artifact lists. Allowed at most once per
-	// step.
+	// HITLRedispatch: re-dispatch the same agent to complete only the missing
+	// review, with the non-compliant artifacts as its inputs and outputs and
+	// the original constraints. Allowed at most once per step.
 	HITLRedispatch
 
 	// HITLEscalate: the single redispatch is spent and the artifacts are still

@@ -3,8 +3,9 @@ package session_test
 // Session tests that the Input wildcard listing applies on every path that
 // hands Inputs to a subagent besides the first engine-routed dispatch:
 // consulted dispatch in Mode 1, consulted dispatch after a Mode 2
-// consultation, the dispatch again after a rejected human approval (engine
-// routed and consulted), and the mechanical retry of a PARTIALLY_DONE step.
+// consultation, and the mechanical retry of a PARTIALLY_DONE step. The
+// dispatch again after a rejected human approval (engine routed and consulted)
+// is the exception: it receives only the unapproved output.
 
 import (
 	"context"
@@ -66,10 +67,33 @@ func TestSession_Start_ConsultedDispatchAfterMode2Consultation_ReceivesTheListed
 	rig.requireInputsOfEveryDispatch(t, "agent-b", 1, wildcardListing())
 }
 
-// TestSession_Start_DispatchAfterRejectedApproval_ReceivesTheListedInputs
-// verifies that the dispatch again of a step whose human approval was
-// rejected receives the listed artifacts, as the first attempt did.
-func TestSession_Start_DispatchAfterRejectedApproval_ReceivesTheListedInputs(t *testing.T) {
+// requireListedThenUnapprovedOnly asserts that agent-b was dispatched with the
+// listed artifacts, then again with only its unapproved output, and that both
+// recorded steps keep the listed artifacts in their Inputs cell.
+func (r *blockRig) requireListedThenUnapprovedOnly(t *testing.T, listed []string) {
+	t.Helper()
+	dispatches := r.dispatchedInputs("agent-b")
+	if len(dispatches) != 2 {
+		t.Fatalf("want 2 dispatches of agent-b, got %d", len(dispatches))
+	}
+	requireSequence(t, "agent-b first dispatch inputs", dispatches[0], listed)
+	requireSequence(t, "agent-b re-dispatch inputs", dispatches[1], []string{dispatchPath("result.md")})
+
+	var cells []string
+	for _, s := range r.store.Applied { // includes the rejected attempt
+		if strings.HasPrefix(s.AgentInstance, "agent-b#") {
+			cells = append(cells, s.Inputs)
+		}
+	}
+	cell := strings.Join(listed, ", ")
+	requireSequence(t, "agent-b Inputs cells", cells, []string{cell, cell})
+}
+
+// TestSession_Start_DispatchAfterRejectedApproval_ReceivesOnlyTheUnapprovedOutput
+// verifies that the dispatch again of a step whose human approval was rejected
+// receives only the unapproved output, while the recorded steps keep the
+// listed artifacts.
+func TestSession_Start_DispatchAfterRejectedApproval_ReceivesOnlyTheUnapprovedOutput(t *testing.T) {
 	approvals := &rejectFirstReadOf{suffix: "result.md"}
 	rig := newBlockRig(t, "wildcard-inputs-hitl-orch.md", approvals, "agent-a", "agent-b")
 	rig.writeRunFiles(t, "Stage-b-2/Plan.md", "Stage-A/Plan.md")
@@ -79,12 +103,12 @@ func TestSession_Start_DispatchAfterRejectedApproval_ReceivesTheListedInputs(t *
 	got, err := rig.ses.Start(context.Background(), rig.config("wildcard-inputs-hitl", domain.ExecutionModeAuto))
 
 	requireRunStatus(t, got, err, domain.RunCompleted)
-	rig.requireInputsOfEveryDispatch(t, "agent-b", 2, wildcardRunPaths("Stage-A/Plan.md", "Stage-b-2/Plan.md"))
+	rig.requireListedThenUnapprovedOnly(t, wildcardRunPaths("Stage-A/Plan.md", "Stage-b-2/Plan.md"))
 }
 
-// TestSession_Start_ConsultedDispatchAfterRejectedApproval_ReceivesTheListedInputs
+// TestSession_Start_ConsultedDispatchAfterRejectedApproval_ReceivesOnlyTheUnapprovedOutput
 // verifies the same for a consulted dispatch whose approval was rejected.
-func TestSession_Start_ConsultedDispatchAfterRejectedApproval_ReceivesTheListedInputs(t *testing.T) {
+func TestSession_Start_ConsultedDispatchAfterRejectedApproval_ReceivesOnlyTheUnapprovedOutput(t *testing.T) {
 	approvals := &switchingApprovalReader{firstApproval: domain.ApprovalFalse, restApproval: domain.ApprovalTrue}
 	rig := newBlockRig(t, "wildcard-inputs-hitl-orch.md", approvals, "agent-a", "agent-b")
 	rig.writeRunFiles(t, "Stage-b-2/Plan.md", "Stage-A/Plan.md")
@@ -95,7 +119,7 @@ func TestSession_Start_ConsultedDispatchAfterRejectedApproval_ReceivesTheListedI
 	got, err := rig.ses.Start(context.Background(), rig.config("wildcard-inputs-hitl", domain.ExecutionModeOrchestrated))
 
 	requireRunStatus(t, got, err, domain.RunStoppedByConsultant)
-	rig.requireInputsOfEveryDispatch(t, "agent-b", 2, wildcardRunPaths("Stage-A/Plan.md", "Stage-b-2/Plan.md"))
+	rig.requireListedThenUnapprovedOnly(t, wildcardRunPaths("Stage-A/Plan.md", "Stage-b-2/Plan.md"))
 }
 
 // TestSession_Start_MechanicalRetryAfterPartiallyDone_ReceivesTheListedInputs

@@ -72,7 +72,7 @@ hitlLoop:
 
 		case domain.HITLRedispatch:
 			updResp, updSeq, rdCont, rdDone, rdOut, rdErr := s.consultHITLRedispatch(
-				ctx, agentRef, agentReq, currentResp, currentAttemptSeq, effectiveHITL,
+				ctx, agentRef, agentReq, currentResp, hitlDec.NonCompliant, currentAttemptSeq, effectiveHITL,
 				effectiveStage, phase, dispInstr, state, seq, lastResponse, prevWorkflowStep,
 				stages, table, agents, config, declaredInfraAgents, admitted, antiLoop,
 			)
@@ -109,7 +109,8 @@ hitlLoop:
 
 // consultHITLRedispatch handles the HITLRedispatch case: persists the rejected
 // attempt, checks the anti-loop guard, optionally stops, and invokes the
-// harness for the redispatch.
+// harness with a request for the review of the failed artifacts only. Rows of
+// the redispatch record agentReq's inputs.
 //
 // Returns (updResp, updSeq, cont, done, outcome, err):
 //   - done=true: run is terminal.
@@ -120,6 +121,7 @@ func (s *sessionImpl) consultHITLRedispatch(
 	agentRef domain.AgentReference,
 	agentReq domain.ProtocolRequest,
 	currentResp domain.ProtocolResponse,
+	failed []domain.ArtifactApproval,
 	currentAttemptSeq int,
 	effectiveHITL bool,
 	effectiveStage, phase string,
@@ -178,8 +180,8 @@ func (s *sessionImpl) consultHITLRedispatch(
 		domain.F("agent", agentRef.Identifier),
 	)
 	newAttemptSeq := currentAttemptSeq + 1
-	rdReq := agentReq
-	rdReq.AgentInstanceID = fmt.Sprintf("%s#%d", agentRef.Identifier, newAttemptSeq)
+	rdReq := newHITLReviewRequest(agentReq, failed, fmt.Sprintf("%s#%d", agentRef.Identifier, newAttemptSeq))
+	rdAttempt := failedAttempt{agent: agentRef, req: rdReq, phase: phase, stage: effectiveStage, rowIndex: dispInstr.RowIndex, rowInputs: &agentReq.InputArtifacts}
 	if s.deps.StopRequested() {
 		s.deps.Debug.Log(domain.EventSessionStopObserved, "graceful stop observed; not dispatching",
 			domain.F("checkpoint", StopCheckpointConsultHITLRedispatch),
@@ -192,16 +194,14 @@ func (s *sessionImpl) consultHITLRedispatch(
 			return domain.ProtocolResponse{}, 0, false, true, domain.RunOutcome{Status: domain.RunStopped, Message: "run stopped: context cancelled"}, nil
 		}
 		if isForceStopped(rdErr) {
-			attempt := forcedAttempt{req: rdReq, phase: phase, stage: effectiveStage, row: domain.WorkflowRowFromIndex(dispInstr.RowIndex)}
-			fDone, fOut, fErr := s.forceStopAttempt(ctx, attempt, true, state, seq, lastResponse, antiLoop,
+			fDone, fOut, fErr := s.forceStopAttempt(ctx, rdAttempt.forced(rdReq.AgentInstanceID), true, state, seq, lastResponse, antiLoop,
 				func() (bool, domain.RunOutcome, error) {
 					return s.consultRoute(ctx, nil, state, seq, lastResponse, prevWorkflowStep,
 						stages, table, agents, config, declaredInfraAgents, admitted, antiLoop)
 				})
 			return domain.ProtocolResponse{}, 0, true, fDone, fOut, fErr
 		}
-		return s.consultRepairHarnessFailure(ctx,
-			failedAttempt{agent: agentRef, req: rdReq, phase: phase, stage: effectiveStage, rowIndex: dispInstr.RowIndex},
+		return s.consultRepairHarnessFailure(ctx, rdAttempt,
 			rdErr, state, seq, lastResponse, prevWorkflowStep, stages, table, agents, config, declaredInfraAgents, admitted, antiLoop)
 	}
 	return rdResp, newAttemptSeq, false, false, domain.RunOutcome{}, nil

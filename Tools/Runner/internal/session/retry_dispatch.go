@@ -44,6 +44,6 @@ func bypassPermitted(
 // recordFailedBypass persists a failed raw-text bypass attempt as its own
 // HARNESS_ERROR Execution Log row under the bypass agent instance, so the
 // attempt counts against the HARNESS_ERROR budget.
-func (s *sessionImpl) recordFailedBypass(ctx context.Context, state *domain.ArtifactState, req domain.ProtocolRequest, phase, stage string, rowIndex int, bypassErr error) error {
-	return s.recordHarnessFailureRow(ctx, state, req, phase, stage, rowIndex, classifyHarnessFailure(bypassErr))
+func (s *sessionImpl) recordFailedBypass(ctx context.Context, state *domain.ArtifactState, a failedAttempt, bypassErr error) error {
+	return s.recordHarnessFailureRow(ctx, state, a, classifyHarnessFailure(bypassErr))
 }

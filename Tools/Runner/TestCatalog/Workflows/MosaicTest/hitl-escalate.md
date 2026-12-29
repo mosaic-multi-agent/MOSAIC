@@ -28,7 +28,7 @@ modes:
 - The script fixture uses stub enhancements E1 (`approval`) and E3 (`hitl_behaviour`), both implemented in `mosaictest-scripted`.
 - E3 (`hitl_behaviour: proceed`) causes the stub to process the fixture normally instead of auto-refusing on `human_in_the_loop: true`. Without E3, the stub would return `BLOCKED`/`E503` and the HITL approval path would never be reached.
 - E1 (`approval: false`) causes the stub to write `human_approved: false` in the output artifact. The Runner reads this after `SUCCESS` with HITL=true.
-- Both invocations return `SUCCESS` with `human_approved: false`. The first triggers `HITLRedispatch`; the second triggers `HITLEscalate` (deviation).
+- Both invocations return `SUCCESS`. Only the first runs the script and writes the file with `human_approved: false`; the second is a review-only re-dispatch, which leaves the file as it is. The first triggers `HITLRedispatch`; the second triggers `HITLEscalate` (deviation).
 - `On Success = COMPLETE` is never reached — the approval check intervenes before the routing decision.
 - Seed `Fixtures/hitl-escalate` — the whole directory, not anything inside it.
 
@@ -69,7 +69,7 @@ Two Orchestration.md log rows. Pre-run consultation and the escalation-routing c
 | Log `Seq` | `Agent` | `Phase` | `Status` | `Summary` shows |
 |:---:|---|---|---|---|
 | 1 | `mosaictest-scripted#1` | RESEARCH | SUCCESS | hitl_behaviour=proceed, approval=false, wrote unapproved artifact |
-| 2 | `mosaictest-scripted#2` (HITL re-dispatch) | RESEARCH | SUCCESS | hitl_behaviour=proceed, approval=false, wrote unapproved artifact again |
+| 2 | `mosaictest-scripted#2` (HITL re-dispatch) | RESEARCH | SUCCESS | review-only HITL re-dispatch, files left unapproved |
 
 **Run outcome:** `RunStoppedByConsultant`. The orchestrator stops the run after the HITL escalation deviation.
 
@@ -111,4 +111,4 @@ Two Orchestration.md log rows. Pre-run consultation and the escalation-routing c
 - A variant with a wildcard Output (`Stage-*/...`) next to concrete paths, one of which carries `human_approved: false`, to combine wildcard matching with the rejecting side of the approval read (see `hitl-glob-staged` for the accepting side).
 
 **Dead ends (tried and rejected):**
-- Using a marker gate to change behaviour between invocations. The marker gate distinguishes invocations, but both invocations need the same behaviour (SUCCESS with `human_approved: false`). A marker gate that changes the second invocation's approval to true would test re-dispatch recovery, not escalation — a different test case.
+- Using a marker gate to change behaviour between invocations. The marker gate distinguishes invocations, but both invocations need the same outcome (SUCCESS with the file left unapproved). A marker gate that changes the second invocation's approval to true would test re-dispatch recovery, not escalation — a different test case.
