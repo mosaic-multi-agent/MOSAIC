@@ -20,7 +20,10 @@ const settingsTemplate = `# MosaicLogAnalyzer analysis settings
 # default_cache_write_tier
 #   Per harness, the cache-write tier (5m or 1h) that prices cache writes a
 #   request reports without a 5m/1h split. Default: 5m. Records that carry
-#   the split are priced as reported.
+#   the split are priced as reported. It applies only to price entries with
+#   cache_write_5m and cache_write_1h. A provider that states its own
+#   cache-write durations in pricing.yaml uses its
+#   assumed_cache_write_duration instead.
 #
 # A harness key is the harness name as logged (claude-code, ghcp-cli,
 # opencode, opencode-v2, vscode-ghcp). A harness list written here REPLACES

@@ -69,3 +69,23 @@ func (t PricingTable) Excluded(key PricingKey) (ExcludedPrice, bool) {
 	e, ok := t.excluded[key]
 	return e, ok
 }
+
+// WithExcluded returns a copy of the table in which e.Key is excluded by a
+// currency mismatch and has no entry.
+func (t PricingTable) WithExcluded(e ExcludedPrice) PricingTable {
+	entries := make(map[PricingKey]ModelPricing, len(t.entries))
+	for k, entry := range t.entries {
+		if k != e.Key {
+			entries[k] = entry
+		}
+	}
+	excluded := make(map[PricingKey]ExcludedPrice, len(t.excluded)+1)
+	for k, existing := range t.excluded {
+		excluded[k] = existing
+	}
+	excluded[e.Key] = e
+	// The other maps are shared: a table never mutates them in place.
+	t.entries = entries
+	t.excluded = excluded
+	return t
+}

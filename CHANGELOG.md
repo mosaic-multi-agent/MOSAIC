@@ -19,6 +19,14 @@
 - **The response the Runner logs itself keeps `status_reason_codes`.** This applies to OpenCode and OpenCode V2 when the logging plugin did not record the end of an invocation. The Runner's dispatch log carries the field too. Routing is unaffected
 - **Windows: Ctrl+C reaches only the Runner,** which then stops the running agent itself
 
+### LogAnalyzer v1.9.0
+#### Changes
+- **A provider can state its own cache-write durations** in `pricing.yaml` (`cache_write_durations`, `assumed_cache_write_duration` and, per model, `cache_write_rates`), for providers that do not bill 5-minute and 1-hour writes
+- **The shipped OpenAI entries use 30 minutes and 12 hours**, with 30 minutes assumed. Rates are unchanged; OpenAI writes logged without a duration are now labelled `30m` instead of `5m`
+- **A harness set to `1h` in `default_cache_write_tier` no longer applies to the shipped OpenAI entries.** Their writes without a duration are priced at the 30-minute rate, so they cost less than before
+- **Your own OpenAI entries with `cache_write_5m` and `cache_write_1h` still price as before,** and now show the finding `old_form_cache_write_price`, which suggests rewriting them
+- **Some runs are now marked partial.** Cache writes of a duration the price entry has no rate for (such as OpenAI writes logged with a 5m/1h split), or without a duration when the provider has no assumed one, are unpriced, and every total that contains them says so
+
 ### LogAnalyzer v1.8.1
 #### Bugfixes
 - **Messages Claude Code writes itself after a failed API call (model `<synthetic>`) are no longer counted as model calls.** They caused an unpriced model, incomplete costs, extra calls, a final context of 0 and false compactions or capture gaps. Existing logs are now reported correctly, and AgentTest's model check no longer sees them

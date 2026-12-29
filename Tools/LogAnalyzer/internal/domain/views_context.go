@@ -87,16 +87,19 @@ type SessionFirstWrite struct {
 
 // ContextCall is one per-call record of an actor.
 type ContextCall struct {
-	At         time.Time
-	RecordID   string // never "" (only per-call records are included)
-	Model      ModelID
-	Provider   ProviderID
-	Harness    Harness
-	Usage      TokenUsage
-	Context    TokenCount // Usage.TotalContext(); absent when all three categories are absent
-	Partial    bool       // any of Input, CacheRead, CacheCreation absent
-	Cost       MoneyValue // this call's priced total
-	FirstWrite bool       // the call a SessionFirstWrite figure of the actor is taken from
+	At       time.Time
+	RecordID string // never "" (only per-call records are included)
+	Model    ModelID
+	Provider ProviderID
+	Harness  Harness
+	Usage    TokenUsage
+	Context  TokenCount // Usage.TotalContext(); absent when all three categories are absent
+	Partial  bool       // any of Input, CacheRead, CacheCreation absent
+	Cost     MoneyValue // this call's priced total
+	// CostPartial is true when the call's money is not complete, including
+	// fully unpriced.
+	CostPartial bool
+	FirstWrite  bool // the call a SessionFirstWrite figure of the actor is taken from
 
 	Kind      CallKind
 	Label     string
@@ -135,6 +138,8 @@ type CompactionMark struct {
 	Harness       bool       // harness compaction (OTel): unmatched, with compaction calls
 	CallCount     int        // compaction calls attributed to this mark
 	CallCost      MoneyValue // summed cost of those calls
+	// CallCostPartial is true when any call in CallCost has CostPartial.
+	CallCostPartial bool
 }
 
 // CompactionCallFigures are an actor's compaction-call totals.
@@ -143,6 +148,10 @@ type CompactionCallFigures struct {
 	Cost           MoneyValue // their summed cost (part of the actor's spend)
 	UnappliedCount int        // compaction calls not followed by a compaction
 	UnappliedCost  MoneyValue // their summed cost
+	// CostPartial is true when any call in Cost has CostPartial.
+	CostPartial bool
+	// UnappliedCostPartial is true when any call in UnappliedCost has CostPartial.
+	UnappliedCostPartial bool
 }
 
 // ActorContext holds one actor's context figures and per-call rows.

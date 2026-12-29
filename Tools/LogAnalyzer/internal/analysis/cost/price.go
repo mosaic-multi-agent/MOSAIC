@@ -11,11 +11,14 @@ type InvocationCost struct {
 	Tokens   domain.TokenUsage
 	Money    domain.CategoryMoney
 	// AssumedTierCacheWrite is the number of cache-write tokens of this request
-	// priced at the assumed tier because the request carried no tier split. 0 when
-	// unpriced, when there is no cache write, or when the split was reported.
+	// priced at an assumed duration because the request carried no tier split. 0
+	// when unpriced, when there is no cache write, or when the split was reported.
 	AssumedTierCacheWrite int64
-	// AssumedTier is the tier used for AssumedTierCacheWrite; "" when that is 0.
+	// AssumedTier is the duration used for AssumedTierCacheWrite; "" when that is 0.
 	AssumedTier domain.CacheWriteTier
+	// UnpricedDurations lists the durations of this request's cache writes for
+	// which the entry has no rate, in MergeCacheWriteTiers order; nil when none.
+	UnpricedDurations []domain.CacheWriteTier
 }
 
 // PriceInvocation prices one request (one usage record, or one usage-bearing
@@ -28,8 +31,13 @@ type InvocationCost struct {
 //     standard set. The cliff is all-or-nothing: no graduated calculation exists.
 //   - Cache-write tokens reported with the tier split are priced at the 5m and 1h
 //     rates. Cache-write tokens not covered by a split (the whole count when no
-//     split was reported) are priced at the rate of cacheWriteTier and counted in
-//     AssumedTierCacheWrite. Both tiers land in the one CacheCreation cell.
+//     split was reported) are priced at an assumed duration and counted in
+//     AssumedTierCacheWrite: the provider's assumed duration for an entry with
+//     its own durations, else cacheWriteTier (the harness setting). Everything
+//     lands in the one CacheCreation cell.
+//   - Cache-write tokens whose duration has no rate are left out of
+//     CacheCreation (MoneyUnpriced when none is priced) and make Money.Complete
+//     false; the other categories stay priced.
 //   - A model with no entry (found == false) yields Priced=false and every money
 //     cell MoneyUnpriced - never MoneyKnown(0) - and no assumed-tier tokens.
 //   - An absent token category yields MoneyNoData for that category and
@@ -71,42 +79,28 @@ func PriceInvocation(inv domain.InvocationUsage, table domain.PricingTable, cach
 	usage := inv.Usage
 	inputMoney := rates.Input.Apply(usage.Input)
 	cacheReadMoney := rates.CacheRead.Apply(usage.CacheRead)
-	cacheCreationMoney, assumed := priceCacheWrite(usage, rates, cacheWriteTier)
+	write := priceCacheWrite(usage, rates, assumedDurationFor(entry, table, cacheWriteTier))
 	outputMoney := rates.Output.Apply(usage.Output)
-	result.AssumedTierCacheWrite = assumed
-	if assumed > 0 {
+	result.AssumedTierCacheWrite = write.assumed
+	result.AssumedTier = write.assumedAs
+	if write.assumed > 0 && !entry.UsesOwnDurations() {
+		// Under the old form the setting is reported as given, also when unset.
 		result.AssumedTier = cacheWriteTier
 	}
+	result.UnpricedDurations = write.unpriced
 
-	total, complete := domain.SumMoney(inputMoney, cacheReadMoney, cacheCreationMoney, outputMoney)
+	total, complete := domain.SumMoney(inputMoney, cacheReadMoney, write.money, outputMoney)
 
 	result.Money = domain.CategoryMoney{
 		Input:         inputMoney,
 		CacheRead:     cacheReadMoney,
-		CacheCreation: cacheCreationMoney,
+		CacheCreation: write.money,
 		Output:        outputMoney,
 		Total:         total,
-		Complete:      complete,
+		Complete:      complete && write.complete,
 	}
 
 	return result
-}
-
-// priceCacheWrite prices the cache-write tokens of one request: the 5m and 1h
-// split at their own rates, the unsplit remainder at the rate of tier. It returns the
-// money and the number of tokens priced at that assumed tier.
-func priceCacheWrite(usage domain.TokenUsage, rates domain.RateSet, tier domain.CacheWriteTier) (domain.MoneyValue, int64) {
-	unsplit := usage.UnsplitCacheCreation()
-	unsplitRate := rates.CacheWrite5m
-	if tier == domain.CacheWriteTier1h {
-		unsplitRate = rates.CacheWrite1h
-	}
-	money, _ := domain.SumMoney(
-		rates.CacheWrite5m.Apply(usage.CacheCreation5m),
-		rates.CacheWrite1h.Apply(usage.CacheCreation1h),
-		unsplitRate.Apply(unsplit),
-	)
-	return money, unsplit.ValueOr(0)
 }
 
 // RatesFor returns the rate set that prices the request: the long-context set
@@ -123,38 +117,12 @@ func RatesFor(inv domain.InvocationUsage, table domain.PricingTable) (rates doma
 	return entry.Standard, true
 }
 
-// SumCosts folds per-invocation costs into one CategoryMoney, setting Complete
-// false when any contributing invocation was unpriced.
+// SumCosts folds per-invocation costs into one CategoryMoney by the rules of
+// domain.SumCategoryMoney.
 func SumCosts(costs ...InvocationCost) domain.CategoryMoney {
-	inputs := make([]domain.MoneyValue, len(costs))
-	cacheReads := make([]domain.MoneyValue, len(costs))
-	cacheCreations := make([]domain.MoneyValue, len(costs))
-	outputs := make([]domain.MoneyValue, len(costs))
-
+	moneys := make([]domain.CategoryMoney, len(costs))
 	for i, c := range costs {
-		inputs[i] = c.Money.Input
-		cacheReads[i] = c.Money.CacheRead
-		cacheCreations[i] = c.Money.CacheCreation
-		outputs[i] = c.Money.Output
+		moneys[i] = c.Money
 	}
-
-	inputTotal, inputComplete := domain.SumMoney(inputs...)
-	cacheReadTotal, cacheReadComplete := domain.SumMoney(cacheReads...)
-	cacheCreationTotal, cacheCreationComplete := domain.SumMoney(cacheCreations...)
-	outputTotal, outputComplete := domain.SumMoney(outputs...)
-
-	// The overall total is the money sum across all four categories.
-	total, _ := domain.SumMoney(inputTotal, cacheReadTotal, cacheCreationTotal, outputTotal)
-
-	// Complete is false when any per-category sum contained an unpriced value.
-	complete := inputComplete && cacheReadComplete && cacheCreationComplete && outputComplete
-
-	return domain.CategoryMoney{
-		Input:         inputTotal,
-		CacheRead:     cacheReadTotal,
-		CacheCreation: cacheCreationTotal,
-		Output:        outputTotal,
-		Total:         total,
-		Complete:      complete,
-	}
+	return domain.SumCategoryMoney(moneys...)
 }

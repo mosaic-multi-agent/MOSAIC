@@ -91,7 +91,7 @@ func groupFigures(members []domain.Dispatch) domain.GroupFigures {
 	}
 	f.Totals.Tokens = domain.SumUsage(tokens...)
 	f.Totals.AssumedTiers = domain.MergeCacheWriteTiers(tiers...)
-	f.Totals.Money = sumCategoryMoneys(moneys...)
+	f.Totals.Money = domain.SumCategoryMoney(moneys...)
 	f.UnpricedModels = domain.SortedPricingKeys(unpriced)
 	return f
 }

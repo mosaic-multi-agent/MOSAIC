@@ -76,7 +76,8 @@ func modelOrder(models []domain.ModelFigures, o SortOrder) []int {
 // cost bar is measured against.
 func modelCells(cur domain.CurrencyCode, m domain.ModelFigures, runCost domain.MoneyValue, theme tuicommon.Theme) []table.Cell {
 	total := m.Totals.Money.Total
-	cost := table.Cell{Text: FormatMoney(cur, total), Role: MoneyRole(total, true)}
+	// A model without a price entry is labelled unpriced instead of partial.
+	cost := moneyCell(cur, total, !m.Priced || m.Totals.Money.Complete)
 	if !m.Priced && total.State != domain.MoneyUnpriced {
 		cost.Text += " " + UnpricedMarker
 		cost.Role = tuicommon.RoleSignalWarning

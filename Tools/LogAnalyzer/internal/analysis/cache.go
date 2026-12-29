@@ -29,7 +29,7 @@ func callRecords(usage []domain.InvocationUsage) []domain.InvocationUsage {
 // callNetBenefit is what the call's cache use saved against paying the input
 // price for the same tokens: the cache reads' saving minus the cache writes'
 // extra cost. NoData when the call has no cache tokens, Unpriced when its model
-// has no pricing entry.
+// has no pricing entry or its cache write is not fully priced.
 func callNetBenefit(u domain.InvocationUsage, table domain.PricingTable, settings domain.AnalysisSettings) domain.MoneyValue {
 	if !u.Usage.CacheRead.IsPresent() && !u.Usage.CacheCreation.IsPresent() {
 		return domain.NoMoneyData()
@@ -39,6 +39,9 @@ func callNetBenefit(u domain.InvocationUsage, table domain.PricingTable, setting
 		return domain.UnpricedMoney()
 	}
 	priced := priceUsage(u, table, settings)
+	if !priced.Money.Complete {
+		return domain.UnpricedMoney()
+	}
 	var net domain.Money
 	if u.Usage.CacheRead.IsPresent() {
 		net += rates.Input.Apply(u.Usage.CacheRead).Amount - priced.Money.CacheRead.Amount

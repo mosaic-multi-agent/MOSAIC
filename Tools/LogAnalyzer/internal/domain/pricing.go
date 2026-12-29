@@ -6,13 +6,15 @@ import (
 	"sort"
 )
 
-// RateSet holds the five per-category rates of one tier.
+// RateSet holds the per-category rates of one tier.
 type RateSet struct {
 	Input        Rate
 	CacheRead    Rate
-	CacheWrite5m Rate
-	CacheWrite1h Rate
+	CacheWrite5m Rate // old form only
+	CacheWrite1h Rate // old form only
 	Output       Rate
+	// CacheWrites holds the rates of an own-durations entry; nil in the old form.
+	CacheWrites *DurationRates
 }
 
 // LongContextPricing is the optional single long-context tier.
@@ -35,12 +37,20 @@ type ModelPricing struct {
 // HasLongContextTier reports whether tier selection applies to this model.
 func (p ModelPricing) HasLongContextTier() bool { return p.HasLongContext }
 
-// Validate reports why an entry is unusable. All five standard rates are
-// required; a long-context block additionally needs a positive threshold and its
-// own five rates. Errors name the model and the offending wire field.
+// Validate reports why an entry is unusable. An old-form entry requires all five
+// rates; an own-durations entry requires input, cache read and output, a provider
+// and no 5m or 1h rate. A long-context block additionally needs a positive
+// threshold and the same rates in the same form. Errors name the model and the
+// offending wire field.
 func (p ModelPricing) Validate() error {
 	if p.Model.IsEmpty() {
 		return errors.New("pricing entry has empty model ID")
+	}
+	if p.UsesOwnDurations() && p.Provider == "" {
+		return fmt.Errorf("pricing entry for %s has cache_write_rates but no provider", p.Model)
+	}
+	if p.Standard.mixesForms() {
+		return fmt.Errorf("pricing entry for %s has both cache_write_rates and cache_write_5m/cache_write_1h", p.Model)
 	}
 	if field := p.Standard.firstMissing(""); field != "" {
 		return fmt.Errorf("pricing entry for %s has zero %s rate", p.Model, field)
@@ -51,14 +61,22 @@ func (p ModelPricing) Validate() error {
 	if p.LongContext.Threshold <= 0 {
 		return fmt.Errorf("pricing entry for %s has non-positive long_context.threshold", p.Model)
 	}
+	if p.LongContext.Rates.mixesForms() || (p.LongContext.Rates.CacheWrites != nil) != p.UsesOwnDurations() {
+		return fmt.Errorf("pricing entry for %s mixes cache_write_rates and cache_write_5m/cache_write_1h", p.Model)
+	}
 	if field := p.LongContext.Rates.firstMissing("long_context."); field != "" {
 		return fmt.Errorf("pricing entry for %s has zero %s rate", p.Model, field)
 	}
 	return nil
 }
 
-// firstMissing returns the wire name (with prefix) of the first zero rate, or ""
-// when all five are set.
+// mixesForms reports whether the set has both duration rates and 5m or 1h rates.
+func (r RateSet) mixesForms() bool {
+	return r.CacheWrites != nil && (r.CacheWrite5m != 0 || r.CacheWrite1h != 0)
+}
+
+// firstMissing returns the wire name (with prefix) of the first required rate
+// that is zero, or "" when all are set. Duration rates are never required.
 func (r RateSet) firstMissing(prefix string) string {
 	fields := []struct {
 		name string
@@ -71,6 +89,10 @@ func (r RateSet) firstMissing(prefix string) string {
 		{"output", r.Output},
 	}
 	for _, f := range fields {
+		isOldWrite := f.name == "cache_write_5m" || f.name == "cache_write_1h"
+		if r.CacheWrites != nil && isOldWrite {
+			continue
+		}
 		if f.rate == 0 {
 			return prefix + f.name
 		}
@@ -84,6 +106,8 @@ type PricingTable struct {
 	entries  map[PricingKey]ModelPricing
 	currency CurrencyCode // "" reads as DefaultCurrency
 	excluded map[PricingKey]ExcludedPrice
+
+	cacheWrites map[ProviderID]ProviderCacheWrites
 }
 
 // NewPricingTable builds a PricingTable from a slice of entries.
@@ -144,7 +168,7 @@ func (t PricingTable) With(entry ModelPricing) PricingTable {
 	}
 	key := PricingKey{entry.Provider, entry.Model}
 	m[key] = entry
-	out := PricingTable{entries: m, currency: t.currency}
+	out := PricingTable{entries: m, currency: t.currency, cacheWrites: t.cacheWrites}
 	if len(t.excluded) > 0 {
 		out.excluded = make(map[PricingKey]ExcludedPrice, len(t.excluded))
 		for k, e := range t.excluded {

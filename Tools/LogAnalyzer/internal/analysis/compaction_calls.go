@@ -22,9 +22,11 @@ func applyCompactionCalls(a *domain.ActorContext) {
 			continue
 		}
 		all = append(all, c.Cost)
+		a.CompactionCalls.CostPartial = a.CompactionCalls.CostPartial || c.CostPartial
 		if !followedByCompaction(a.Compactions, c.At) {
 			c.Unapplied = true
 			unapplied = append(unapplied, c.Cost)
+			a.CompactionCalls.UnappliedCostPartial = a.CompactionCalls.UnappliedCostPartial || c.CostPartial
 		}
 	}
 	a.CompactionCalls.Count = len(all)
@@ -65,6 +67,7 @@ func attributeToDrops(a *domain.ActorContext) {
 					continue
 				}
 				costs = append(costs, c.Cost)
+				m.CallCostPartial = m.CallCostPartial || c.CostPartial
 			}
 			if len(costs) > 0 {
 				m.Harness = true

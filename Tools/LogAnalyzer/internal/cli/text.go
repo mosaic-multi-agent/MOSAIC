@@ -121,7 +121,11 @@ func writeTextTotals(w io.Writer, cur domain.CurrencyCode, t domain.Totals, inde
 	// Token figures
 	writeTextTokens(w, t.Tokens, indent)
 	// Money summary (total)
-	fmt.Fprintf(w, "%sMoney: %s\n", indent, formatTextMoney(cur, t.Money.Total))
+	total := formatTextMoney(cur, t.Money.Total)
+	if t.Money.Total.State == domain.MoneyKnown && !t.Money.Complete {
+		total += " (partial)"
+	}
+	fmt.Fprintf(w, "%sMoney: %s\n", indent, total)
 	if t.AssumedTierCacheWrite > 0 {
 		fmt.Fprintf(w, "%sCache writes priced at %s: %s tokens\n", indent, domain.AssumedTierLabel(t.AssumedTiers), formatGrouped(t.AssumedTierCacheWrite))
 	}

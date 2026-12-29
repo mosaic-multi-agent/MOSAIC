@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/goccy/go-yaml"
@@ -19,10 +20,13 @@ import (
 // entries. If the file exists the entry is added or the existing entry for
 // that model is replaced; all other entries are preserved.
 //
+// A non-nil shared states the cache-write settings to add to the entry's provider
+// section.
+//
 // Comment preservation: leading comments in the existing file (lines before the
 // first non-comment, non-blank content) are written back to the head of the file
 // so user annotations and the shipped file's documentation survive a round-trip.
-func (s *Store) putAt(path string, entry domain.ModelPricing) error {
+func (s *Store) putAt(path string, entry domain.ModelPricing, shared *statedCacheWrites) error {
 	var file pricingFileYAML
 	var headerComments string
 
@@ -45,11 +49,19 @@ func (s *Store) putAt(path string, entry domain.ModelPricing) error {
 		if file.Models == nil {
 			file.Models = make(map[string]modelEntryYAML)
 		}
+		keys, keysErr := writtenKeys(raw)
+		if keysErr != nil {
+			return fmt.Errorf("parse pricing file: %w", keysErr)
+		}
+		file.keepRateKeys(keys)
 	}
 
 	// Add or replace the entry in its provider section, or in top-level models
 	// when it carries no provider.
 	file.set(entry)
+	if shared != nil {
+		file.state(entry.Provider, *shared)
+	}
 
 	// Marshal the updated models map back to YAML.
 	data, err := yaml.Marshal(&file)
@@ -97,6 +109,76 @@ func (f *pricingFileYAML) set(entry domain.ModelPricing) {
 	f.Providers[string(entry.Provider)] = section
 }
 
+// keepRateKeys gives every rate set that has a cache_write_rates key without a
+// value an empty map, so that the key, which decides the entry's form, is written
+// again.
+func (f *pricingFileYAML) keepRateKeys(keys fileKeys) {
+	restore := func(set *RateSetYAML, written map[string]any) {
+		if _, ok := written[keyCacheWriteRates]; ok && set.CacheWriteRates == nil {
+			set.CacheWriteRates = map[string]string{}
+		}
+	}
+	keep := func(provider string, models map[string]modelEntryYAML) {
+		for model, e := range models {
+			written := keys.entry(provider, model)
+			restore(&e.RateSetYAML, written.standard)
+			if e.LongContext != nil {
+				restore(&e.LongContext.RateSetYAML, written.longContext)
+			}
+			models[model] = e
+		}
+	}
+	keep("", f.Models)
+	for provider, section := range f.Providers {
+		keep(provider, section.Models)
+	}
+}
+
+// state sets the provider's durations and, when given, its assumed duration.
+func (f *pricingFileYAML) state(provider domain.ProviderID, w statedCacheWrites) {
+	section := f.Providers[string(provider)]
+	section.CacheWriteDurations = make([]string, len(w.durations))
+	for i, d := range w.durations {
+		section.CacheWriteDurations[i] = string(d)
+	}
+	if w.assumed != "" {
+		section.AssumedDuration = string(w.assumed)
+	}
+	f.Providers[string(provider)] = section
+}
+
+// durationsToShare returns the cache-write settings a save of entry at level must
+// add to the written file, or nil when none. An own-durations entry saved for all
+// projects needs its provider's durations in the global file: when that file
+// states none, the durations in effect here are copied to it, with the assumed
+// duration in effect unless the global file already states one.
+func (s *Store) durationsToShare(level domain.ConfigLevel, entry domain.ModelPricing) (*statedCacheWrites, error) {
+	if level != domain.LevelGlobal || !entry.UsesOwnDurations() {
+		return nil, nil
+	}
+	global, err := loadFile(s.globalPath(), domain.LevelGlobal)
+	if err != nil {
+		return nil, err
+	}
+	stated := global.cacheWrites[entry.Provider]
+	if len(stated.durations) > 0 {
+		return nil, nil
+	}
+	project, err := loadFile(s.path, domain.LevelProject)
+	if err != nil {
+		return nil, err
+	}
+	merged := mergeCacheWrites(global, project, s.globalPath(), s.path)[entry.Provider]
+	if len(merged.durations) == 0 {
+		return nil, nil
+	}
+	shared := &statedCacheWrites{durations: merged.durations}
+	if stated.assumed == "" && slices.Contains(merged.durations, merged.assumed) {
+		shared.assumed = merged.assumed
+	}
+	return shared, nil
+}
+
 // extractHeaderComments returns the leading comment and blank lines from a YAML
 // file's raw content. Extraction stops at the first non-comment, non-blank line.
 // The returned string ends with a newline when non-empty.
@@ -120,7 +202,11 @@ func (s *Store) Put(_ context.Context, level domain.ConfigLevel, entry domain.Mo
 	if err != nil {
 		return domain.ConfigFile{}, err
 	}
-	if err := s.putAt(path, entry); err != nil {
+	shared, err := s.durationsToShare(level, entry)
+	if err != nil {
+		return domain.ConfigFile{}, err
+	}
+	if err := s.putAt(path, entry, shared); err != nil {
 		return domain.ConfigFile{}, err
 	}
 	return domain.ConfigFile{Level: level, Path: path, Exists: true}, nil

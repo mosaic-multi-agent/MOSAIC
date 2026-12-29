@@ -184,7 +184,7 @@ func contextCells(cur domain.CurrencyCode, a domain.ActorContext, label string, 
 	cells[xcHarness] = countCell(a.HarnessCount())
 	cells[xcDetected] = countCell(a.DetectedOnlyCount())
 	cells[xcUnapplied] = countCell(a.CompactionCalls.UnappliedCount)
-	cells[xcCompactionCost] = moneyCell(cur, a.CompactionCalls.Cost, true)
+	cells[xcCompactionCost] = moneyCell(cur, a.CompactionCalls.Cost, !a.CompactionCalls.CostPartial)
 	cells[xcSpark] = contextSparkCell(a, theme)
 	return cells
 }

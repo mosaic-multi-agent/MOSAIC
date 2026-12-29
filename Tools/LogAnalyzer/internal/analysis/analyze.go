@@ -57,14 +57,9 @@ func Price(agg domain.Aggregate, table domain.PricingTable, settings domain.Anal
 		}
 	}
 
-	var allRunsMoney domain.CategoryMoney
-	if len(allRunMoneys) > 0 {
-		allRunsMoney = sumCategoryMoneys(allRunMoneys...)
-	}
-
 	allRuns := domain.Totals{
 		Tokens: allRunTokens,
-		Money:  allRunsMoney,
+		Money:  domain.SumCategoryMoney(allRunMoneys...),
 
 		AssumedTierCacheWrite: allRunsAssumed,
 		AssumedTiers:          domain.MergeCacheWriteTiers(allRunsTiers...),
@@ -79,6 +74,8 @@ func Price(agg domain.Aggregate, table domain.PricingTable, settings domain.Anal
 			allUnpricedModels[m] = true
 		}
 	}
+
+	findings = append(findings, missingRateFindings(agg, table, settings)...)
 
 	unpriced := domain.SortedPricingKeys(allUnpricedModels)
 	return domain.Report{
@@ -187,7 +184,7 @@ func priceRunAggregate(run domain.RunAggregate, table domain.PricingTable, setti
 		runAssumed += unattrReport.Totals.AssumedTierCacheWrite
 		runTiers = append(runTiers, unattrReport.Totals.AssumedTiers)
 	}
-	runMoney := sumCategoryMoneys(allMoneys...)
+	runMoney := domain.SumCategoryMoney(allMoneys...)
 	for _, ar := range agentReports {
 		runAssumed += ar.Totals.AssumedTierCacheWrite
 		runTiers = append(runTiers, ar.Totals.AssumedTiers)
@@ -247,39 +244,6 @@ func priceRunAggregate(run domain.RunAggregate, table domain.PricingTable, setti
 	rr.Timeline = buildTimeline(run)
 	rr.WallTime = buildWallTime(run, settings, rr.Timeline.Axis, rr.Timeline.HasAxis)
 	return rr
-}
-
-// sumCategoryMoneys folds a slice of CategoryMoney into one, summing per-category
-// money values and computing the overall Complete flag.
-func sumCategoryMoneys(moneys ...domain.CategoryMoney) domain.CategoryMoney {
-	inputs := make([]domain.MoneyValue, len(moneys))
-	cacheReads := make([]domain.MoneyValue, len(moneys))
-	cacheCreations := make([]domain.MoneyValue, len(moneys))
-	outputs := make([]domain.MoneyValue, len(moneys))
-
-	for i, m := range moneys {
-		inputs[i] = m.Input
-		cacheReads[i] = m.CacheRead
-		cacheCreations[i] = m.CacheCreation
-		outputs[i] = m.Output
-	}
-
-	inputTotal, inputComplete := domain.SumMoney(inputs...)
-	cacheReadTotal, cacheReadComplete := domain.SumMoney(cacheReads...)
-	cacheCreationTotal, cacheCreationComplete := domain.SumMoney(cacheCreations...)
-	outputTotal, outputComplete := domain.SumMoney(outputs...)
-
-	total, _ := domain.SumMoney(inputTotal, cacheReadTotal, cacheCreationTotal, outputTotal)
-	complete := inputComplete && cacheReadComplete && cacheCreationComplete && outputComplete
-
-	return domain.CategoryMoney{
-		Input:         inputTotal,
-		CacheRead:     cacheReadTotal,
-		CacheCreation: cacheCreationTotal,
-		Output:        outputTotal,
-		Total:         total,
-		Complete:      complete,
-	}
 }
 
 // sortedModelIDSet converts a set of ModelIDs to a deterministically sorted slice.

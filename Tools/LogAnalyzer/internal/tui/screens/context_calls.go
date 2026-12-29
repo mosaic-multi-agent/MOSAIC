@@ -187,8 +187,7 @@ func callCells(cur domain.CurrencyCode, c domain.ContextCall, marks []string) []
 	cells[kcCacheRead] = tokensCell(c.Usage.CacheRead)
 	cells[kcCacheWrite] = tokensCell(c.Usage.CacheCreation)
 	cells[kcOutput] = tokensCell(c.Usage.Output)
-	cost := FormatMoney(cur, c.Cost)
-	cells[kcCost] = table.Cell{Text: cost, Role: MoneyRole(c.Cost, true)}
+	cells[kcCost] = moneyCell(cur, c.Cost, !c.CostPartial)
 	cells[kcTools], cells[kcGrowth] = toolsCell(c.RequestedTools), growthCell(c)
 	cells[kcMark] = warningCell(strings.Join(marks, ", "))
 	return cells

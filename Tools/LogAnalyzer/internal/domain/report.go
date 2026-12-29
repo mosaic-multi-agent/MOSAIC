@@ -21,8 +21,8 @@ type Totals struct {
 	// were priced at the 5m rate because their request reported no tier split.
 	// Never counts tokens of unpriced models or tokens with a reported split.
 	AssumedTierCacheWrite int64
-	// AssumedTiers lists the distinct tiers behind AssumedTierCacheWrite, in
-	// CacheWriteTiers() order; only tiers with assumed tokens.
+	// AssumedTiers lists the distinct durations behind AssumedTierCacheWrite, in
+	// MergeCacheWriteTiers order; only durations with assumed tokens.
 	AssumedTiers []CacheWriteTier
 }
 

@@ -13,6 +13,8 @@ import (
 type loadedFile struct {
 	entries  []domain.ModelPricing
 	findings []domain.Finding
+	// cacheWrites holds the cache-write settings the file states per provider.
+	cacheWrites map[domain.ProviderID]statedCacheWrites
 	// currency is the currency the file states: "" when the key is absent, USD
 	// when its value is invalid (reported as a finding).
 	currency domain.CurrencyCode
@@ -35,12 +37,17 @@ func loadFile(path string, level domain.ConfigLevel) (loadedFile, error) {
 		return loadedFile{}, fmt.Errorf("parse pricing file %s: %w", path, err)
 	}
 
-	out := loadedFile{}
+	keys, err := writtenKeys(data)
+	if err != nil {
+		return loadedFile{}, fmt.Errorf("parse pricing file %s: %w", path, err)
+	}
+
+	out := loadedFile{cacheWrites: map[domain.ProviderID]statedCacheWrites{}}
 	out.currency, out.findings = statedCurrency(raw.Currency, path)
 
 	load := func(provider string, models map[string]modelEntryYAML) {
-		for modelID, wireEntry := range models {
-			entry, err := wireEntry.toDomain(provider, modelID)
+		for _, modelID := range sortedKeys(models) {
+			entry, err := models[modelID].toDomain(provider, modelID, keys.entry(provider, modelID))
 			if err == nil {
 				err = entry.Validate()
 			}
@@ -58,7 +65,8 @@ func loadFile(path string, level domain.ConfigLevel) (loadedFile, error) {
 	}
 
 	load("", raw.Models)
-	for providerID, section := range raw.Providers {
+	for _, providerID := range sortedKeys(raw.Providers) {
+		section := raw.Providers[providerID]
 		if strings.TrimSpace(providerID) == "" {
 			// An empty provider key would silently become a top-level entry.
 			for modelID := range section.Models {
@@ -70,6 +78,9 @@ func loadFile(path string, level domain.ConfigLevel) (loadedFile, error) {
 			}
 			continue
 		}
+		stated, findings := section.statedCacheWrites(providerID)
+		out.cacheWrites[domain.ProviderID(providerID)] = stated
+		out.findings = append(out.findings, findings...)
 		load(providerID, section.Models)
 	}
 	return out, nil

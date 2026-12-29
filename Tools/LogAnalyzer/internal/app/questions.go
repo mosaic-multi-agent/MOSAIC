@@ -57,6 +57,10 @@ const (
 	RateFieldOutput       = "output"
 )
 
+// RateFieldCacheWriteRatesPrefix prefixes the duration in the field name of a
+// question for a provider with its own durations: "cache_write_rates.30m".
+const RateFieldCacheWriteRatesPrefix = "cache_write_rates."
+
 // LongContextFieldPrefix prefixes the field in the Subject of long-context rate
 // questions: "{model}:long_context.{field}".
 const LongContextFieldPrefix = "long_context."

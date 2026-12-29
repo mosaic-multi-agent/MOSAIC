@@ -129,7 +129,7 @@ func (s *Service) enterGapPrices(ctx context.Context, sess *Session, r domain.Re
 	}
 	written := ""
 	for _, gap := range gaps {
-		entry, ok, err := s.collectPricingEntry(ctx, gap.Key, s.fileCurrency(level, sess.Table().Currency()))
+		entry, ok, err := s.collectPricingEntry(ctx, sess.Table(), gap.Key, s.fileCurrency(level, sess.Table().Currency()))
 		if err != nil {
 			return r, written, err
 		}
@@ -153,15 +153,18 @@ func (s *Service) enterGapPrices(ctx context.Context, sess *Session, r domain.Re
 }
 
 // collectPricingEntry asks the user for pricing rates for a single (provider,
-// model) key via
-// the Interaction port, naming the currency cur of the rates: the five standard rates, then an optional threshold that
-// opens a long-context block with its own five rates. Returns (entry, true, nil)
-// when the answers form a valid ModelPricing; returns (zero, false, nil) when the
-// user skipped all standard rate questions or the resulting entry fails validation.
-func (s *Service) collectPricingEntry(ctx context.Context, key domain.PricingKey, cur domain.CurrencyCode) (domain.ModelPricing, bool, error) {
+// model) key via the Interaction port, naming the currency cur of the rates: the
+// standard rates, then an optional threshold that opens a long-context block with
+// the same rates. A provider with its own cache-write durations in table is asked
+// for one rate per duration, giving an own-durations entry. Returns
+// (entry, true, nil) when the answers form a valid entry; returns
+// (zero, false, nil) when the user skipped all standard rate questions, skipped
+// any rate of an own-durations entry, or the entry fails validation.
+func (s *Service) collectPricingEntry(ctx context.Context, table domain.PricingTable, key domain.PricingKey, cur domain.CurrencyCode) (domain.ModelPricing, bool, error) {
 	entry := domain.ModelPricing{Provider: key.Provider, Model: key.Model}
+	writes, own := table.CacheWritesFor(key.Provider)
 
-	answered, err := s.askRateSet(ctx, key, cur, "", &entry.Standard)
+	answered, complete, err := s.askRateSet(ctx, key, cur, "", writes.Durations, &entry.Standard)
 	if err != nil {
 		return domain.ModelPricing{}, false, err
 	}
@@ -183,13 +186,17 @@ func (s *Service) collectPricingEntry(ctx context.Context, key domain.PricingKey
 		if parseErr == nil && threshold > 0 {
 			entry.LongContext.Threshold = threshold
 			entry.HasLongContext = true
-			if _, err := s.askRateSet(ctx, key, cur, LongContextFieldPrefix, &entry.LongContext.Rates); err != nil {
+			_, longComplete, err := s.askRateSet(ctx, key, cur, LongContextFieldPrefix, writes.Durations, &entry.LongContext.Rates)
+			if err != nil {
 				return domain.ModelPricing{}, false, err
 			}
+			complete = complete && longComplete
 		}
 	}
 
-	if answered == 0 {
+	// A skipped duration rate is valid in a pricing file, so validation alone
+	// would not reject an incomplete own-durations answer.
+	if answered == 0 || (own && !complete) {
 		return domain.ModelPricing{}, false, nil
 	}
 
@@ -201,20 +208,36 @@ func (s *Service) collectPricingEntry(ctx context.Context, key domain.PricingKey
 	return entry, true, nil
 }
 
-// askRateSet asks the five rate questions of one rate set, storing each answered
-// rate into dst, and returns how many were answered. The prefix is empty for the
-// standard set and LongContextFieldPrefix for the long-context set.
-func (s *Service) askRateSet(ctx context.Context, key domain.PricingKey, cur domain.CurrencyCode, prefix string, dst *domain.RateSet) (int, error) {
-	fields := []struct {
-		name string
-		set  *domain.Rate
-	}{
-		{RateFieldInput, &dst.Input},
-		{RateFieldCacheRead, &dst.CacheRead},
-		{RateFieldCacheWrite5m, &dst.CacheWrite5m},
-		{RateFieldCacheWrite1h, &dst.CacheWrite1h},
-		{RateFieldOutput, &dst.Output},
+// rateField is one rate question: its field name and where the answer goes.
+type rateField struct {
+	name  string
+	store func(domain.Rate)
+}
+
+// rateFields lists the questions of one rate set in order. With durations, one
+// cache-write rate per duration is collected into writes instead of the 5m and
+// 1h rates of dst.
+func rateFields(durations []domain.CacheWriteTier, dst *domain.RateSet, writes map[domain.CacheWriteTier]domain.Rate) []rateField {
+	into := func(name string, set *domain.Rate) rateField {
+		return rateField{name, func(r domain.Rate) { *set = r }}
 	}
+	fields := []rateField{into(RateFieldInput, &dst.Input), into(RateFieldCacheRead, &dst.CacheRead)}
+	if len(durations) == 0 {
+		fields = append(fields, into(RateFieldCacheWrite5m, &dst.CacheWrite5m), into(RateFieldCacheWrite1h, &dst.CacheWrite1h))
+	}
+	for _, d := range durations {
+		fields = append(fields, rateField{RateFieldCacheWriteRatesPrefix + string(d), func(r domain.Rate) { writes[d] = r }})
+	}
+	return append(fields, into(RateFieldOutput, &dst.Output))
+}
+
+// askRateSet asks the rate questions of one rate set, storing each answered rate
+// into dst, and returns how many were answered and whether all were. The prefix
+// is empty for the standard set and LongContextFieldPrefix for the long-context
+// set; durations are the provider's own, if it has any.
+func (s *Service) askRateSet(ctx context.Context, key domain.PricingKey, cur domain.CurrencyCode, prefix string, durations []domain.CacheWriteTier, dst *domain.RateSet) (int, bool, error) {
+	writes := make(map[domain.CacheWriteTier]domain.Rate, len(durations))
+	fields := rateFields(durations, dst, writes)
 
 	answered := 0
 	for _, f := range fields {
@@ -232,7 +255,7 @@ func (s *Service) askRateSet(ctx context.Context, key domain.PricingKey, cur dom
 			},
 		})
 		if err != nil {
-			return answered, err
+			return answered, false, err
 		}
 		if ans.Status != interaction.Answered {
 			continue
@@ -241,25 +264,41 @@ func (s *Service) askRateSet(ctx context.Context, key domain.PricingKey, cur dom
 		if err != nil {
 			continue
 		}
-		*f.set = r
+		f.store(r)
 		answered++
 	}
-	return answered, nil
+	if len(durations) > 0 {
+		dst.CacheWrites = domain.NewDurationRates(writes)
+	}
+	return answered, answered == len(fields), nil
 }
 
-// SavePricing persists one entry at level via the PricingStore and folds it into
-// the session's pricing table so a subsequent Reprice call reflects the new entry
-// without reloading the file. A global entry never replaces a project entry for
-// the same key, matching the merged table a reload would produce. It returns the
-// file written.
+// SavePricing persists one entry at level via the PricingStore and brings the
+// session's pricing table in line with what a reload would give, so a subsequent
+// Reprice call reflects the new entry without reloading the file. A global entry
+// never replaces a project entry for the same key, and one in another currency
+// than the project file's is recorded as excluded. It returns the file written.
 func (s *Service) SavePricing(ctx context.Context, sess *Session, level domain.ConfigLevel, entry domain.ModelPricing) (domain.ConfigFile, error) {
 	file, err := s.deps.Pricing.Put(ctx, level, entry)
 	if err != nil {
 		return domain.ConfigFile{}, err
 	}
 	entry.Source = level
-	if existing, found := sess.table.LookupFor(entry.Provider, entry.Model); !(found && existing.Source == domain.LevelProject && level == domain.LevelGlobal) {
-		sess.table = sess.table.With(entry)
+	if level == domain.LevelGlobal {
+		if existing, found := sess.table.LookupFor(entry.Provider, entry.Model); found && existing.Source == domain.LevelProject {
+			return file, nil
+		}
+		paths := s.deps.Pricing.Paths()
+		if g, p := paths.Global.Currency, paths.Project.Currency; g != "" && p != "" && g != p {
+			sess.table = sess.table.WithExcluded(domain.ExcludedPrice{
+				Key:      domain.PricingKey{Provider: entry.Provider, Model: entry.Model},
+				Level:    level,
+				Path:     file.Path,
+				Currency: g,
+			})
+			return file, nil
+		}
 	}
+	sess.table = sess.table.With(entry)
 	return file, nil
 }

@@ -126,7 +126,7 @@ func (s *Service) EditModelPricing(ctx context.Context, sess *Session, r domain.
 		return PricingEditResult{Outcome: PricingEditNoChange, Report: r}, nil
 	}
 
-	entry, ok, err := s.collectPricingEntry(ctx, key, s.fileCurrency(level, sess.Table().Currency()))
+	entry, ok, err := s.collectPricingEntry(ctx, sess.Table(), key, s.fileCurrency(level, sess.Table().Currency()))
 	if err != nil {
 		return PricingEditResult{}, err
 	}

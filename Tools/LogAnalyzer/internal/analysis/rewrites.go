@@ -61,23 +61,28 @@ func classifyRewrite(u, prev domain.InvocationUsage, table domain.PricingTable, 
 	default:
 		r.Kind = domain.RewritePartial
 	}
-	r.Cost, r.ExtraCost = rewriteMoney(u, write, table, settings)
+	r.Cost, r.ExtraCost, r.CostPartial = rewriteMoney(u, write, table, settings)
 	return r, true
 }
 
 // rewriteMoney prices the call's cache writes and the extra they cost over
-// reading the same tokens from the cache; both are unpriced without a rate.
-func rewriteMoney(u domain.InvocationUsage, write int64, table domain.PricingTable, settings domain.AnalysisSettings) (domain.MoneyValue, domain.MoneyValue) {
+// reading the same tokens from the cache. partial is true when the write is not
+// fully priced: cost then holds the priced part, if any, and extra is unpriced.
+func rewriteMoney(u domain.InvocationUsage, write int64, table domain.PricingTable, settings domain.AnalysisSettings) (written, extra domain.MoneyValue, partial bool) {
 	rates, found := cost.RatesFor(u, table)
 	if !found {
-		return domain.UnpricedMoney(), domain.UnpricedMoney()
+		return domain.UnpricedMoney(), domain.UnpricedMoney(), true
 	}
-	written := priceUsage(u, table, settings).Money.CacheCreation
+	priced := priceUsage(u, table, settings)
+	written = priced.Money.CacheCreation
+	if !priced.Money.Complete {
+		return written, domain.UnpricedMoney(), true
+	}
 	if written.State != domain.MoneyKnown {
-		return written, written
+		return written, written, false
 	}
 	atRead := rates.CacheRead.Apply(domain.Tokens(write))
-	return written, domain.KnownMoney(written.Amount - atRead.Amount)
+	return written, domain.KnownMoney(written.Amount - atRead.Amount), false
 }
 
 // sumRewrites folds the rewrites of several actors into one figures block.
@@ -98,7 +103,7 @@ func sumRewrites(actors ...[]domain.ContextRewrite) domain.RewriteFigures {
 			tokens = append(tokens, domain.Tokens(r.Tokens))
 			costs = append(costs, r.Cost)
 			extras = append(extras, r.ExtraCost)
-			if r.Cost.State != domain.MoneyKnown {
+			if r.Cost.State != domain.MoneyKnown || r.CostPartial {
 				f.Complete = false
 			}
 		}

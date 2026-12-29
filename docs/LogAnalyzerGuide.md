@@ -118,6 +118,10 @@ The file has a `counts` object (findings per kind) and a `findings` list. Every 
 | `invalid_settings_entry` | a settings entry is invalid; it is ignored and the default applies |
 | `cross_stream_record` | the same usage record appeared in two actors' logs; counted once, for the first actor read |
 | `invalid_cache_tier_split` | cache-write tokens split across tiers do not add up; the figures use the assumed tier for them |
+| `assumed_cache_write_duration_missing` | a provider has no usable assumed cache-write duration; cache writes logged without a duration cannot be priced at its duration rates |
+| `old_form_cache_write_price` | a price entry uses `cache_write_5m` and `cache_write_1h` although its provider has own durations; costs and labels are unchanged |
+| `undeclared_cache_write_duration` | a price entry has rates for durations its provider does not state; those rates are ignored |
+| `missing_cache_write_rate` | a price entry has no rate for a cache-write duration that was used; those cache writes are unpriced and the cost is partial |
 | `compaction_mismatch` | a context compaction does not match the surrounding token counts; the context growth figures may be off |
 | `invalid_digest` | a digest file is not valid; it is ignored, so its runs are missing from the report |
 | `unsupported_digest_version` | a digest file has a version this tool does not support; it is ignored, so its runs are missing |
@@ -405,7 +409,7 @@ All keys are optional; a missing key keeps the default. The template in the file
 | `write_tools` | Tool names that write file content, per harness |
 | `user_interaction_tools` | Tool names that ask the user a question, per harness |
 | `detected_compaction.drop_percent` | Context fall (1 to 99 percent) between two calls that counts as a detected compaction. Default 30 |
-| `default_cache_write_tier` | Per harness, the cache-write tier that prices cache writes without a tier split. Default `5m` |
+| `default_cache_write_tier` | Per harness, the cache-write tier that prices cache writes without a tier split, for price entries with `cache_write_5m` and `cache_write_1h`. Default `5m` |
 
 Harness keys are the names as logged: `claude-code`, `ghcp-cli`, `opencode`, `opencode-v2` (experimental), `vscode-ghcp`. Tool names are exact or patterns where `*` matches any run of characters; quote patterns.
 
@@ -422,11 +426,13 @@ detected_compaction:
 
 Some harnesses report cache writes without saying whether they used the 5-minute or the 1-hour tier. Those writes are priced with the harness's `default_cache_write_tier` (`5m` or `1h`, default `5m`). Records that carry the split are always priced as reported.
 
+The setting applies only to price entries written with `cache_write_5m` and `cache_write_1h`. Entries with `cache_write_rates` belong to a provider with [its own durations](#providers-with-their-own-cache-write-durations) and use that provider's `assumed_cache_write_duration` instead, whatever the harness. One run can therefore show two assumed durations, for example `5m` for Anthropic and `30m` for OpenAI.
+
 ---
 
 ## Pricing (`pricing.yaml`)
 
-Requests are priced by provider and model. Each model entry has five rates per million tokens, written as quoted strings (`input`, `cache_read`, `cache_write_5m`, `cache_write_1h`, `output`), and optionally one `long_context` tier with a `threshold`. The template at the head of the file shows complete examples. Lookup is strict: a request with a provider is priced only from that provider's section, a request without a provider only from the top-level `models`. A request that matches nothing is unpriced; the TUI then asks for the price. Copilot usage is priced from `github-copilot` entries you maintain yourself: the shipped file has none, so without them Copilot costs stay unpriced.
+Requests are priced by provider and model. Each model entry has five rates per million tokens, written as quoted strings (`input`, `cache_read`, `cache_write_5m`, `cache_write_1h`, `output`), and optionally one `long_context` tier with a `threshold`. A provider with [its own durations](#providers-with-their-own-cache-write-durations) states `cache_write_rates` instead of the two cache-write rates. The template at the head of the file shows complete examples. Lookup is strict: a request with a provider is priced only from that provider's section, a request without a provider only from the top-level `models`. A request that matches nothing is unpriced; the TUI then asks for the price. Copilot usage is priced from `github-copilot` entries you maintain yourself: the shipped file has none, so without them Copilot costs stay unpriced.
 
 ### The `currency` key
 
@@ -439,6 +445,51 @@ currency: EUR
 - Allowed values: `USD` and `EUR`. There is **no conversion**: the rates are shown and summed as stated.
 - The **effective currency** of a session is the project file's currency, else the global file's, else `USD`. A file without the key is read in the effective currency.
 - **Mismatch rule:** if both files state **different** currencies, the global entries are ignored (except models the project file also prices) and a warning names the ignored models. Fix it by aligning the two `currency` keys.
+
+### Providers with their own cache-write durations
+
+The two keys `cache_write_5m` and `cache_write_1h` fit a provider that bills 5-minute and 1-hour cache writes. They remain the normal form for such a provider, for example Anthropic in the shipped file. State the provider's own durations when it bills others, as OpenAI does with 30 minutes and 12 hours:
+
+```yaml
+providers:
+  openai:
+    cache_write_durations: ["30m", "12h"]
+    assumed_cache_write_duration: "30m"
+    models:
+      example-model:
+        input: "2.00"
+        cache_read: "0.10"
+        cache_write_rates: { 30m: "2.50", 12h: "5.00" }
+        output: "10.00"
+```
+
+- **`cache_write_durations`** lists the durations the provider bills. A duration is a whole number (no leading zero) followed by `s`, `m`, `h` or `d`.
+- **`assumed_cache_write_duration`** is one of them. It prices cache writes logged without a duration, and the report names it as the assumed tier.
+- **`cache_write_rates`** gives one rate per duration and replaces `cache_write_5m` and `cache_write_1h`, in the `long_context` block too. An entry that uses both forms is invalid, and so is `cache_write_rates` in the top-level `models`.
+- **Two levels:** each of the two provider settings comes from the project file if it states one, else from the global file.
+- **Missing prices:** for such a provider the TUI asks one rate per duration.
+
+What stays unpriced, with the cost marked partial:
+
+| Case | Finding |
+|------|---------|
+| No `assumed_cache_write_duration` (or one that is not in the list): cache writes logged without a duration | `assumed_cache_write_duration_missing`, reported whenever the pricing is loaded |
+| Cache writes of a duration the entry has no rate for. This includes writes logged with a 5m/1h split under a provider that bills neither | `missing_cache_write_rate` |
+
+A rate for a duration that the provider does not state is ignored (`undeclared_cache_write_duration`). The other token categories of these requests are still priced. A partial amount is marked in every place that shows a total: `(partial)` in text output, `complete: false` in JSON, and the corresponding mark in the TUI.
+
+#### Rewriting an old entry
+
+The hint `old_form_cache_write_price` appears for an entry that still uses `cache_write_5m` and `cache_write_1h` although its provider states own durations, typically an OpenAI entry in your own file from an earlier version. The entry still prices as before, with the harness's `default_cache_write_tier` and the labels `5m` and `1h`. To rewrite it, replace the two keys by `cache_write_rates`, in the standard rates and in `long_context`. If you used the two keys to hold the 30-minute and 12-hour rates of OpenAI, move the values over as they are:
+
+```yaml
+# before
+cache_write_5m: "2.50"
+cache_write_1h: "5.00"
+
+# after
+cache_write_rates: { 30m: "2.50", 12h: "5.00" }
+```
 
 ---
 

@@ -12,7 +12,7 @@ const maxCostliestCalls = 3
 // buildActorFindings lists the measured facts about one actor, in the order of
 // domain.ActorFindingKind. Every finding is a figure the logs prove.
 func buildActorFindings(rr domain.RunReport, ctx domain.ActorContext, tools []domain.ToolFigures) []domain.ActorFinding {
-	total := actorTotalCost(rr, ctx.Actor)
+	total := actorMoney(rr, ctx.Actor).Total
 	var out []domain.ActorFinding
 	out = append(out, costliestCallFindings(ctx, total)...)
 	out = append(out, rewriteFinding(ctx)...)
@@ -22,17 +22,18 @@ func buildActorFindings(rr domain.RunReport, ctx domain.ActorContext, tools []do
 	return out
 }
 
-// actorTotalCost is the actor's priced total, or no data when the report has none.
-func actorTotalCost(rr domain.RunReport, a domain.ActorRef) domain.MoneyValue {
+// actorMoney is the actor's priced money, or complete without data when the
+// report has none.
+func actorMoney(rr domain.RunReport, a domain.ActorRef) domain.CategoryMoney {
 	if a.Kind == domain.ActorOrchestrator {
-		return rr.Orchestrator.Totals.Money.Total
+		return rr.Orchestrator.Totals.Money
 	}
 	for _, ar := range rr.Agents {
 		if ar.Actor.Instance == a.Instance {
-			return ar.Totals.Money.Total
+			return ar.Totals.Money
 		}
 	}
-	return domain.NoMoneyData()
+	return domain.SumCategoryMoney()
 }
 
 func costliestCallFindings(ctx domain.ActorContext, total domain.MoneyValue) []domain.ActorFinding {
@@ -51,7 +52,7 @@ func costliestCallFindings(ctx domain.ActorContext, total domain.MoneyValue) []d
 	out := make([]domain.ActorFinding, 0, len(idx))
 	for _, i := range idx {
 		c := ctx.Calls[i]
-		f := domain.ActorFinding{Kind: domain.ActorFindingCostliestCall, Call: i, Cost: c.Cost}
+		f := domain.ActorFinding{Kind: domain.ActorFindingCostliestCall, Call: i, Cost: c.Cost, CostPartial: c.CostPartial}
 		if total.State == domain.MoneyKnown && total.Amount > 0 {
 			f.Share = domain.Ratio{Numerator: int64(c.Cost.Amount), Denominator: int64(total.Amount)}
 		}
@@ -65,11 +66,13 @@ func rewriteFinding(ctx domain.ActorContext) []domain.ActorFinding {
 		return nil
 	}
 	extra := make([]domain.MoneyValue, len(ctx.Rewrites))
+	partial := false
 	for i, r := range ctx.Rewrites {
 		extra[i] = r.ExtraCost
+		partial = partial || r.CostPartial
 	}
 	sum, _ := domain.SumMoney(extra...)
-	return []domain.ActorFinding{{Kind: domain.ActorFindingRewrites, Count: len(ctx.Rewrites), Cost: sum}}
+	return []domain.ActorFinding{{Kind: domain.ActorFindingRewrites, Count: len(ctx.Rewrites), Cost: sum, CostPartial: partial}}
 }
 
 func compactionFinding(ctx domain.ActorContext) []domain.ActorFinding {
@@ -82,6 +85,8 @@ func compactionFinding(ctx domain.ActorContext) []domain.ActorFinding {
 		Count:     count,
 		Unapplied: ctx.CompactionCalls.UnappliedCount,
 		Cost:      ctx.CompactionCalls.Cost,
+
+		CostPartial: ctx.CompactionCalls.CostPartial,
 	}}
 }
 
@@ -135,6 +140,9 @@ func vsTypeFindings(rr domain.RunReport, ctx domain.ActorContext, total domain.M
 			Cost:        total,
 			TypeCost:    cost.Average,
 			TypeMembers: cost.Basis,
+			CostPartial: !actorMoney(rr, ctx.Actor).Complete,
+			// The group sum includes every dispatch, also one outside the average.
+			TypeCostPartial: !group.Figures.Totals.Money.Complete,
 		})
 	}
 	return out

@@ -212,7 +212,8 @@ func netBenefitCell(cur domain.CurrencyCode, c domain.CacheFigures) table.Cell {
 		return mutedCell(AbsentMarker)
 	}
 	if v.Amount < 0 {
-		return table.Cell{Text: "-" + FormatMoney(cur, domain.KnownMoney(-v.Amount)), Role: tuicommon.RoleSignalBad}
+		magnitude := moneyCell(cur, domain.KnownMoney(-v.Amount), c.Complete)
+		return table.Cell{Text: "-" + magnitude.Text, Role: tuicommon.RoleSignalBad}
 	}
 	return moneyCell(cur, v, c.Complete)
 }

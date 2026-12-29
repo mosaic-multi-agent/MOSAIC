@@ -1,0 +1,18 @@
+currency: USD
+providers:
+  anthropic:
+    models:
+      claude-test:
+        input: "2"
+        cache_read: "0.1"
+        cache_write_5m: "2.5"
+        cache_write_1h: "4"
+        output: "10"
+  openai:
+    models:
+      gpt-test:
+        input: "2"
+        cache_read: "0.1"
+        cache_write_5m: "2.5"
+        cache_write_1h: "5"
+        output: "10"

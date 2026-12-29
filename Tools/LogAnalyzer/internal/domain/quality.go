@@ -39,6 +39,24 @@ const (
 	// orchestrator stream that matches a subagent's drop. Run and Actor are set.
 	// Warning severity; NOT a data-loss kind.
 	FindingCompactionMismatch FindingKind = "compaction_mismatch"
+
+	// FindingAssumedDurationMissing reports a provider whose assumed cache-write
+	// duration is missing or not one of its durations. Warning severity; NOT a
+	// data-loss kind.
+	FindingAssumedDurationMissing FindingKind = "assumed_cache_write_duration_missing"
+
+	// FindingOldFormCacheWritePrice reports an old-form price entry in use for a
+	// provider with its own durations. Warning severity; NOT a data-loss kind.
+	FindingOldFormCacheWritePrice FindingKind = "old_form_cache_write_price"
+
+	// FindingUndeclaredDuration reports rates for durations the provider does not
+	// state. Warning severity; NOT a data-loss kind.
+	FindingUndeclaredDuration FindingKind = "undeclared_cache_write_duration"
+
+	// FindingMissingCacheWriteRate reports cache writes of a duration for which
+	// the model's price entry has no rate. Warning severity; NOT a data-loss
+	// kind.
+	FindingMissingCacheWriteRate FindingKind = "missing_cache_write_rate"
 )
 
 // FindingSeverity lets a frontend decide prominence without parsing kinds.

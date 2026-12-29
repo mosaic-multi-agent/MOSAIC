@@ -29,6 +29,8 @@ func declaredKinds() []domain.FindingKind {
 		domain.FindingInstanceTypeMismatch, domain.FindingUnresolvedInvocation,
 		domain.FindingOverlappingInvocationStart, domain.FindingDispatchWithoutInvocation,
 		domain.FindingTranscriptCaptureGap, domain.FindingInstancePromptMismatch,
+		domain.FindingAssumedDurationMissing, domain.FindingOldFormCacheWritePrice,
+		domain.FindingUndeclaredDuration,
 	}
 }
 

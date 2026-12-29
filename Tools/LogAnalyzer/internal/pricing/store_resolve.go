@@ -12,6 +12,7 @@ import (
 // currency is the project file's, else the global file's, else USD. When both
 // files state different currencies the global entries are ignored (except keys the
 // project file also prices) and a single warning names the ignored models.
+// Provider cache-write settings are merged from both files in every case.
 func resolveLevels(global, project loadedFile, globalPath, projectPath string) (domain.PricingTable, []domain.Finding) {
 	findings := append(append([]domain.Finding(nil), global.findings...), project.findings...)
 
@@ -34,7 +35,12 @@ func resolveLevels(global, project loadedFile, globalPath, projectPath string) (
 
 	merged := append(append([]domain.ModelPricing(nil), globalEntries...), project.entries...)
 	// NewPricingTableIn keeps the last entry per key, so project entries win.
-	return domain.NewPricingTableIn(cur, merged, excluded), findings
+	inUse, writes, writeFindings := resolveCacheWrites(merged, global, project, globalPath, projectPath)
+	table := domain.NewPricingTableIn(cur, inUse, excluded)
+	for _, w := range writes {
+		table = table.WithCacheWrites(w)
+	}
+	return table, append(findings, writeFindings...)
 }
 
 // excludedByMismatch lists the global entries that only the global file prices;

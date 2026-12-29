@@ -198,3 +198,36 @@ func SumMoney(values ...MoneyValue) (total MoneyValue, complete bool) {
 		return NoMoneyData(), true
 	}
 }
+
+// SumCategoryMoney sums money figures per category and in total. Complete is
+// true only when every input is complete and no summed amount is unpriced.
+func SumCategoryMoney(moneys ...CategoryMoney) CategoryMoney {
+	inputs := make([]MoneyValue, len(moneys))
+	cacheReads := make([]MoneyValue, len(moneys))
+	cacheCreations := make([]MoneyValue, len(moneys))
+	outputs := make([]MoneyValue, len(moneys))
+	complete := true
+
+	for i, m := range moneys {
+		inputs[i] = m.Input
+		cacheReads[i] = m.CacheRead
+		cacheCreations[i] = m.CacheCreation
+		outputs[i] = m.Output
+		complete = complete && m.Complete
+	}
+
+	input, inputComplete := SumMoney(inputs...)
+	cacheRead, cacheReadComplete := SumMoney(cacheReads...)
+	cacheCreation, cacheCreationComplete := SumMoney(cacheCreations...)
+	output, outputComplete := SumMoney(outputs...)
+	total, _ := SumMoney(input, cacheRead, cacheCreation, output)
+
+	return CategoryMoney{
+		Input:         input,
+		CacheRead:     cacheRead,
+		CacheCreation: cacheCreation,
+		Output:        output,
+		Total:         total,
+		Complete:      complete && inputComplete && cacheReadComplete && cacheCreationComplete && outputComplete,
+	}
+}

@@ -115,6 +115,7 @@ func contextCalls(usage []domain.InvocationUsage, table domain.PricingTable, set
 			Label:     u.Label,
 			SessionID: u.SessionID,
 
+			CostPartial:    !priced.Money.Complete,
 			RequestedTools: u.RequestedTools,
 		})
 	}

@@ -105,13 +105,13 @@ func (s *OverviewScreen) summaryRows() [][]table.Cell {
 func (s *OverviewScreen) costShareLines() []string {
 	ov := s.run.Overview
 	segs := []chart.Segment{
-		{Label: "orchestrator " + FormatMoney(s.styles.Currency, ov.Orchestrator.Money.Total),
+		{Label: "orchestrator " + formatMoneyTotal(s.styles.Currency, ov.Orchestrator.Money),
 			Value: moneyValue(ov.Orchestrator.Money.Total), Role: tuicommon.RoleDataLead},
-		{Label: "subagents " + FormatMoney(s.styles.Currency, ov.Subagents.Totals.Money.Total),
+		{Label: "subagents " + formatMoneyTotal(s.styles.Currency, ov.Subagents.Totals.Money),
 			Value: moneyValue(ov.Subagents.Totals.Money.Total), Role: tuicommon.RoleDataActor},
 	}
 	if u := ov.Unattributed; u != nil {
-		segs = append(segs, chart.Segment{Label: "unattributed " + FormatMoney(s.styles.Currency, u.Money.Total),
+		segs = append(segs, chart.Segment{Label: "unattributed " + formatMoneyTotal(s.styles.Currency, u.Money),
 			Value: moneyValue(u.Money.Total), Role: tuicommon.RoleSignalWarning})
 	}
 	return append([]string{heading(s.styles, s.width, "Cost share")}, stackedLines(segs, s.width, s.styles)...)

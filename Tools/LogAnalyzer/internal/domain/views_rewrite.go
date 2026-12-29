@@ -39,6 +39,8 @@ type ContextRewrite struct {
 	Tokens        int64         // cache-write tokens of the call
 	Cost          MoneyValue    // money of those cache writes
 	ExtraCost     MoneyValue    // Cost minus the same tokens at the cache-read rate
+	// CostPartial is true when the call's cache write is not fully priced.
+	CostPartial bool
 }
 
 // Label returns the text shown for the rewrite: "model changed",
@@ -61,7 +63,7 @@ type RewriteFigures struct {
 	ModelChanged, ColdIdle, Partial int
 	Tokens                          TokenCount // absent when no rewrite
 	Cost, ExtraCost                 MoneyValue
-	Complete                        bool // false when any rewrite's model was unpriced
+	Complete                        bool // false when any rewrite's cost is unpriced or partial
 }
 
 // Count is the number of rewrites of every kind.

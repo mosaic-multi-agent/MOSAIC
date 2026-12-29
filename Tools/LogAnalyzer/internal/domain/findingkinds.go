@@ -48,6 +48,10 @@ var kindExplanations = map[FindingKind]string{
 	FindingDispatchWithoutInvocation:  "a dispatch has no matching invocation; it counts as a dispatch with no recorded work",
 	FindingTranscriptCaptureGap:       "part of an agent's transcript was not captured; its usage and cost may be incomplete",
 	FindingInstancePromptMismatch:     "an agent instance received a prompt that differs from its dispatch; the figures are kept but may be mis-attributed",
+	FindingAssumedDurationMissing:     "a provider has no usable assumed cache-write duration; cache writes logged without a duration cannot be priced at its duration rates",
+	FindingOldFormCacheWritePrice:     "a price entry uses cache_write_5m and cache_write_1h although its provider has own durations; costs and labels are unchanged",
+	FindingUndeclaredDuration:         "a price entry has rates for durations its provider does not state; those rates are ignored",
+	FindingMissingCacheWriteRate:      "a price entry has no rate for a cache-write duration that was used; those cache writes are unpriced and the cost is partial",
 }
 
 // KnownFindingKinds lists every FindingKind constant declared in package domain,

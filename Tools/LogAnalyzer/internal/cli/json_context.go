@@ -45,6 +45,8 @@ type jsonDetectedCompaction struct {
 	Harness            bool           `json:"harness"`
 	CompactionCalls    int            `json:"compaction_calls"`
 	CompactionCallCost jsonMoneyValue `json:"compaction_call_cost"`
+
+	CompactionCallCostComplete bool `json:"compaction_call_cost_complete"`
 }
 
 type jsonActorContext struct {
@@ -114,6 +116,8 @@ func encodeActorContext(a domain.ActorContext) jsonActorContext {
 			Harness:            m.Harness && !m.MatchedLogged,
 			CompactionCalls:    m.CallCount,
 			CompactionCallCost: encodeMoneyValue(m.CallCost),
+
+			CompactionCallCostComplete: !m.CallCostPartial,
 		})
 	}
 	return jsonActorContext{
@@ -163,11 +167,15 @@ type jsonCompactionCalls struct {
 	Cost           jsonMoneyValue `json:"cost"`
 	UnappliedCount int            `json:"unapplied_count"`
 	UnappliedCost  jsonMoneyValue `json:"unapplied_cost"`
+
+	CostComplete          bool `json:"cost_complete"`
+	UnappliedCostComplete bool `json:"unapplied_cost_complete"`
 }
 
 func encodeCompactionCalls(f domain.CompactionCallFigures) jsonCompactionCalls {
 	return jsonCompactionCalls{
 		Count: f.Count, Cost: encodeMoneyValue(f.Cost),
 		UnappliedCount: f.UnappliedCount, UnappliedCost: encodeMoneyValue(f.UnappliedCost),
+		CostComplete: !f.CostPartial, UnappliedCostComplete: !f.UnappliedCostPartial,
 	}
 }

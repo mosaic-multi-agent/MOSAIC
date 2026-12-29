@@ -31,14 +31,15 @@ func sessionFindingLines(st Styles, width int, run domain.RunReport, actor domai
 // findingText is the line of one finding.
 func findingText(st Styles, f domain.ActorFinding, actor domain.ActorRef) string {
 	cur := st.Currency
+	cost := moneyCell(cur, f.Cost, !f.CostPartial).Text
 	switch f.Kind {
 	case domain.ActorFindingCostliestCall:
 		pct := sharePercentText(f.Share.Numerator, f.Share.Denominator, f.Share.Denominator > 0)
-		return fmt.Sprintf("costliest call #%d: %s (%s of this agent)", f.Call+1, FormatMoney(cur, f.Cost), pct)
+		return fmt.Sprintf("costliest call #%d: %s (%s of this agent)", f.Call+1, cost, pct)
 	case domain.ActorFindingRewrites:
-		return fmt.Sprintf("context rewrites: %d, extra cost %s", f.Count, FormatMoney(cur, f.Cost))
+		return fmt.Sprintf("context rewrites: %d, extra cost %s", f.Count, cost)
 	case domain.ActorFindingCompactions:
-		return fmt.Sprintf("compactions: %d (%d unapplied), compaction cost %s", f.Count, f.Unapplied, FormatMoney(cur, f.Cost))
+		return fmt.Sprintf("compactions: %d (%d unapplied), compaction cost %s", f.Count, f.Unapplied, cost)
 	case domain.ActorFindingFailedTool:
 		return fmt.Sprintf("failed tool %s: %d errors", toolName(domain.ToolFigures{Tool: f.Tool}), f.Count)
 	case domain.ActorFindingPeakContextVsType:
@@ -46,7 +47,8 @@ func findingText(st Styles, f domain.ActorFinding, actor domain.ActorRef) string
 			FormatTokens(f.Tokens), typeLabel(actor.Type), FormatTokens(f.TypeAverage), f.TypeMembers)
 	case domain.ActorFindingCostVsType:
 		return fmt.Sprintf("cost %s vs %s average %s (%d agents)",
-			FormatMoney(cur, f.Cost), typeLabel(actor.Type), FormatMoney(cur, f.TypeCost), f.TypeMembers)
+			cost, typeLabel(actor.Type),
+			moneyCell(cur, f.TypeCost, !f.TypeCostPartial).Text, f.TypeMembers)
 	}
 	return ""
 }

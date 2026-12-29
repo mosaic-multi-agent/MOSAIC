@@ -20,15 +20,15 @@ func compactionLines(cur domain.CurrencyCode, a domain.ActorContext) []string {
 		}
 		lines = append(lines, fmt.Sprintf("Harness compaction (OTel) %s to %s: %s, %s",
 			FormatTokens(domain.Tokens(m.BeforeTokens)), FormatTokens(domain.Tokens(m.AfterTokens)),
-			plural(m.CallCount, "compaction call"), FormatMoney(cur, m.CallCost)))
+			plural(m.CallCount, "compaction call"), moneyCell(cur, m.CallCost, !m.CallCostPartial).Text))
 	}
 	if a.CompactionCalls.UnappliedCount > 0 {
 		lines = append(lines, fmt.Sprintf("Unapplied compaction calls: %d, %s",
-			a.CompactionCalls.UnappliedCount, FormatMoney(cur, a.CompactionCalls.UnappliedCost)))
+			a.CompactionCalls.UnappliedCount, moneyCell(cur, a.CompactionCalls.UnappliedCost, !a.CompactionCalls.UnappliedCostPartial).Text))
 	}
 	if a.CompactionCalls.Count > 0 {
 		lines = append(lines, fmt.Sprintf("Compaction calls in total: %d, %s (part of the actor's spend)",
-			a.CompactionCalls.Count, FormatMoney(cur, a.CompactionCalls.Cost)))
+			a.CompactionCalls.Count, moneyCell(cur, a.CompactionCalls.Cost, !a.CompactionCalls.CostPartial).Text))
 	}
 	return lines
 }

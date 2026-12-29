@@ -37,6 +37,20 @@ import (
 // An optional top-level currency key ("USD" or "EUR") states the currency of all
 // rates in the file; without it the rates are read in the effective currency.
 //
+// A provider may state its own cache-write durations. Its entries then give one
+// rate per duration instead of cache_write_5m and cache_write_1h:
+//
+//	providers:
+//	  <provider-id>:
+//	    cache_write_durations: ["30m", "12h"]
+//	    assumed_cache_write_duration: "30m"
+//	    models:
+//	      <model-id>:
+//	        input: "2.00"
+//	        cache_read: "0.10"
+//	        cache_write_rates: { 30m: "2.50", 12h: "5.00" }
+//	        output: "10.00"
+//
 // All rate values are decimal amounts per 1,000,000 tokens stored as quoted strings
 // so YAML float parsing cannot silently lose precision.
 type pricingFileYAML struct {
@@ -46,19 +60,24 @@ type pricingFileYAML struct {
 	Providers map[string]providerYAML   `yaml:"providers,omitempty"`
 }
 
-// providerYAML is one provider section: the models priced for that provider.
+// providerYAML is one provider section: its cache-write settings and the models
+// priced for that provider.
 type providerYAML struct {
-	Models map[string]modelEntryYAML `yaml:"models"`
+	CacheWriteDurations []string                  `yaml:"cache_write_durations,omitempty"`
+	AssumedDuration     string                    `yaml:"assumed_cache_write_duration,omitempty"`
+	Models              map[string]modelEntryYAML `yaml:"models"`
 }
 
-// RateSetYAML is the five-rate wire group shared by the standard and the
+// RateSetYAML is the rate wire group shared by the standard and the
 // long-context tier.
 type RateSetYAML struct {
 	Input        string `yaml:"input"`
 	CacheRead    string `yaml:"cache_read"`
-	CacheWrite5m string `yaml:"cache_write_5m"`
-	CacheWrite1h string `yaml:"cache_write_1h"`
-	Output       string `yaml:"output"`
+	CacheWrite5m string `yaml:"cache_write_5m,omitempty"`
+	CacheWrite1h string `yaml:"cache_write_1h,omitempty"`
+	// An empty map is written: the key alone marks the own-durations form.
+	CacheWriteRates map[string]string `yaml:"cache_write_rates,omitzero"`
+	Output          string            `yaml:"output"`
 }
 
 // longContextYAML is the optional long-context block: a threshold plus its own
@@ -103,21 +122,26 @@ func (e modelEntryYAML) oldKeys() []string {
 }
 
 // toDomain converts the wire entry to a domain.ModelPricing. It returns an error
-// if the entry uses the old format or any rate string is unparseable so the
-// caller can emit a per-entry finding and skip without aborting the whole load.
-func (e modelEntryYAML) toDomain(provider, modelID string) (domain.ModelPricing, error) {
+// if the entry uses the old format, mixes the two cache-write forms or has an
+// unparseable rate string, so the caller can emit a per-entry finding and skip
+// without aborting the whole load. keys are the keys written in the entry.
+func (e modelEntryYAML) toDomain(provider, modelID string, keys entryKeys) (domain.ModelPricing, error) {
 	if old := e.oldKeys(); len(old) > 0 {
 		return domain.ModelPricing{}, fmt.Errorf(
 			"old pricing format (retired keys: %s); use input, cache_read, cache_write_5m, cache_write_1h, output and an optional long_context block",
 			strings.Join(old, ", "))
 	}
-	standard, err := e.RateSetYAML.toDomain("")
+	own, err := keys.usesOwnDurations(provider)
+	if err != nil {
+		return domain.ModelPricing{}, err
+	}
+	standard, err := e.RateSetYAML.toDomain("", own)
 	if err != nil {
 		return domain.ModelPricing{}, err
 	}
 	p := domain.ModelPricing{Provider: domain.ProviderID(provider), Model: domain.ModelID(modelID), Standard: standard}
 	if e.LongContext != nil {
-		rates, err := e.LongContext.RateSetYAML.toDomain("long_context.")
+		rates, err := e.LongContext.RateSetYAML.toDomain("long_context.", own)
 		if err != nil {
 			return domain.ModelPricing{}, err
 		}
@@ -127,8 +151,9 @@ func (e modelEntryYAML) toDomain(provider, modelID string) (domain.ModelPricing,
 	return p, nil
 }
 
-// toDomain parses the five rates; errors name the wire field with the prefix.
-func (r RateSetYAML) toDomain(prefix string) (domain.RateSet, error) {
+// toDomain parses the rates; errors name the wire field with the prefix. With own
+// set, the set gets duration rates, leaving out durations with an empty rate.
+func (r RateSetYAML) toDomain(prefix string, own bool) (domain.RateSet, error) {
 	var out domain.RateSet
 	fields := []struct {
 		name string
@@ -142,11 +167,28 @@ func (r RateSetYAML) toDomain(prefix string) (domain.RateSet, error) {
 		{"output", r.Output, &out.Output},
 	}
 	for _, f := range fields {
+		if own && (f.name == keyCacheWrite5m || f.name == keyCacheWrite1h) {
+			continue
+		}
 		rate, err := domain.ParseRate(f.raw)
 		if err != nil {
 			return domain.RateSet{}, fmt.Errorf("%s%s: %w", prefix, f.name, err)
 		}
 		*f.dst = rate
+	}
+	if own {
+		rates := make(map[domain.CacheWriteTier]domain.Rate, len(r.CacheWriteRates))
+		for name, raw := range r.CacheWriteRates {
+			if raw == "" {
+				continue
+			}
+			rate, err := domain.ParseRate(raw)
+			if err != nil {
+				return domain.RateSet{}, fmt.Errorf("%scache_write_rates.%s: %w", prefix, name, err)
+			}
+			rates[domain.CacheWriteTier(name)] = rate
+		}
+		out.CacheWrites = domain.NewDurationRates(rates)
 	}
 	return out, nil
 }
@@ -165,12 +207,23 @@ func fromDomain(p domain.ModelPricing) modelEntryYAML {
 	return e
 }
 
+// rateSetToYAML writes the set in its own form: duration rates for the durations
+// that have one, else the 5m and 1h rates.
 func rateSetToYAML(r domain.RateSet) RateSetYAML {
-	return RateSetYAML{
-		Input:        r.Input.String(),
-		CacheRead:    r.CacheRead.String(),
-		CacheWrite5m: r.CacheWrite5m.String(),
-		CacheWrite1h: r.CacheWrite1h.String(),
-		Output:       r.Output.String(),
+	out := RateSetYAML{
+		Input:     r.Input.String(),
+		CacheRead: r.CacheRead.String(),
+		Output:    r.Output.String(),
 	}
+	if r.CacheWrites == nil {
+		out.CacheWrite5m = r.CacheWrite5m.String()
+		out.CacheWrite1h = r.CacheWrite1h.String()
+		return out
+	}
+	out.CacheWriteRates = map[string]string{}
+	for _, d := range r.CacheWrites.Durations() {
+		rate, _ := r.CacheWrites.Rate(d)
+		out.CacheWriteRates[string(d)] = rate.String()
+	}
+	return out
 }

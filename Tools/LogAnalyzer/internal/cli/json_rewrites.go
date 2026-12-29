@@ -34,6 +34,7 @@ type jsonRewrite struct {
 	Tokens        int64          `json:"tokens"`
 	Cost          jsonMoneyValue `json:"cost"`
 	ExtraCost     jsonMoneyValue `json:"extra_cost"`
+	Complete      bool           `json:"complete"`
 }
 
 // encodeRewrites lists the actor's rewrites; an actor without any gets [].
@@ -44,6 +45,7 @@ func encodeRewrites(a domain.ActorContext) []jsonRewrite {
 			At: callTimeOrNull(a.Calls, r.Call), Kind: r.Kind.Key(), Label: r.Label(),
 			PauseSeconds: r.Pause.Seconds(), PreviousModel: string(r.PreviousModel),
 			Tokens: r.Tokens, Cost: encodeMoneyValue(r.Cost), ExtraCost: encodeMoneyValue(r.ExtraCost),
+			Complete: !r.CostPartial,
 		})
 	}
 	return out

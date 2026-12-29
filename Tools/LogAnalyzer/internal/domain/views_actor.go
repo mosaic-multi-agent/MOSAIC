@@ -42,4 +42,9 @@ type ActorFinding struct {
 	TypeAverage TokenCount // PeakContextVsType: PeakContextStats.Average of the actor's type
 	TypeCost    MoneyValue // CostVsType: MoneyStats.Average of the actor's type
 	TypeMembers int        // PeakContextVsType / CostVsType: basis of the type average
+	// CostPartial is true when the figure behind Cost is not complete.
+	CostPartial bool
+	// TypeCostPartial is true (CostVsType only) when the money of at least one
+	// dispatch of the type is not complete. A dispatch without usage does not set it.
+	TypeCostPartial bool
 }
