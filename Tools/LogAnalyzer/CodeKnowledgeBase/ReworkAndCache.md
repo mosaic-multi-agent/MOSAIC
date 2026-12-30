@@ -31,3 +31,14 @@ Per dispatch, agent type and run (`CacheFigures`). Write tokens and write cost c
 ## Run comparison
 
 `analysis.CompareRuns` (reached by the TUI through `app.CompareRuns`) reads only totals, per-type groups and their dispatches, so digest-loaded runs compare. A figure a side lacks is absent. Percent needs both sides present, a non-zero base and (for cost) complete totals; direction is unknown unless both sides are present (and complete for cost). Row order: largest absolute cost change first, then rows without a known cost delta by the present side's cost, ties by type name.
+
+## Group comparison
+
+`analysis.CompareGroups` (`groupcompare.go` with `groupcompare_reasons.go` and `groupcompare_spread.go`, reached through `app.CompareGroups`, which requires two groups) compares any number of `domain.RunGroup`s, computed only from `domain.Report`, so log and digest sources agree. Types are in `domain/views_groupcompare.go`.
+
+- Per group and agent type the figures equal those of `analysis.SelectAcrossRuns` over the group's runs.
+- Status shares have the returned statuses as base (`domain.StatusOutcomes`). The spread is lowest, median and highest share over the single runs in which the type returned a status; a covered run without the status counts as 0.
+- The rework share is the likely-rework cost of the type over the subagent cost of the whole group; rework marks are those each run carries, never recomputed over a group.
+- Reason shares have the returns with known codes (with or without a code) as base; a return counts once per level, so sums can exceed 100 %.
+
+The CSV export (`app/csvexport.go`) writes one row per subagent dispatch, once per group for groups; the bucket and the orchestrator have no rows.

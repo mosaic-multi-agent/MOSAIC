@@ -259,6 +259,7 @@ func encodeActorReport(a domain.ActorReport) jsonActorReport {
 // jsonRunReport is one run's priced breakdown.
 type jsonRunReport struct {
 	RunID          string            `json:"run_id"`
+	DisplayName    string            `json:"display_name,omitempty"`
 	Provisional    bool              `json:"provisional"`
 	Totals         jsonTotals        `json:"totals"`
 	Orchestrator   jsonActorReport   `json:"orchestrator"`
@@ -304,6 +305,7 @@ func encodeRunReport(r domain.RunReport) jsonRunReport {
 	unpriced := encodeUnpricedModels(r.UnpricedModels)
 	out := jsonRunReport{
 		RunID:          r.Run.Label(),
+		DisplayName:    r.DisplayName,
 		Provisional:    r.Provisional,
 		Totals:         encodeTotals(r.Totals),
 		Orchestrator:   orchestrator,
@@ -335,13 +337,14 @@ func encodeRunReport(r domain.RunReport) jsonRunReport {
 
 // jsonFinding is the JSON wire shape for a data-quality finding.
 type jsonFinding struct {
-	Kind     string `json:"kind"`
-	Severity string `json:"severity"`
-	Path     string `json:"path,omitempty"`
-	Line     int    `json:"line,omitempty"`
-	RunID    string `json:"run_id,omitempty"`
-	Actor    string `json:"actor,omitempty"`
-	Detail   string `json:"detail,omitempty"`
+	Kind        string `json:"kind"`
+	Severity    string `json:"severity"`
+	Path        string `json:"path,omitempty"`
+	Line        int    `json:"line,omitempty"`
+	RunID       string `json:"run_id,omitempty"`
+	DisplayName string `json:"display_name,omitempty"`
+	Actor       string `json:"actor,omitempty"`
+	Detail      string `json:"detail,omitempty"`
 }
 
 // jsonQuality is the JSON wire shape for the data-quality summary.
@@ -351,7 +354,7 @@ type jsonQuality struct {
 	Findings   []jsonFinding  `json:"findings"`
 }
 
-func encodeQuality(q domain.QualitySummary) jsonQuality {
+func encodeQuality(q domain.QualitySummary, names domain.RunNames) jsonQuality {
 	findings := make([]jsonFinding, 0, len(q.Findings))
 	for _, f := range q.Findings {
 		sev := "info"
@@ -359,13 +362,14 @@ func encodeQuality(q domain.QualitySummary) jsonQuality {
 			sev = "warning"
 		}
 		findings = append(findings, jsonFinding{
-			Kind:     string(f.Kind),
-			Severity: sev,
-			Path:     f.Path,
-			Line:     f.Line,
-			RunID:    f.Run.Label(),
-			Actor:    f.Actor.Label(),
-			Detail:   f.Detail,
+			Kind:        string(f.Kind),
+			Severity:    sev,
+			Path:        f.Path,
+			Line:        f.Line,
+			RunID:       f.Run.Label(),
+			DisplayName: names.Of(f.Run),
+			Actor:       f.Actor.Label(),
+			Detail:      f.Detail,
 		})
 	}
 	counts := make(map[string]int)
@@ -446,7 +450,7 @@ func EncodeReport(w io.Writer, r domain.Report) error {
 		Unattributable:  unattributable,
 		UnpricedModels:  unpriced,
 		AcrossRuns:      encodeAcrossRuns(r.AcrossRuns),
-		Quality:         encodeQuality(r.Quality),
+		Quality:         encodeQuality(r.Quality, r.RunNames()),
 		UnpricedReasons: encodeUnpricedReasons(r.UnpricedReasons),
 	}
 	return json.NewEncoder(w).Encode(wire)

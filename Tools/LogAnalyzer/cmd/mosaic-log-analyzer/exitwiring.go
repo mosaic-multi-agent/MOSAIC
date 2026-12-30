@@ -10,6 +10,7 @@ import (
 
 	"mosaic-log-analyzer/internal/app"
 	"mosaic-log-analyzer/internal/cli"
+	"mosaic-log-analyzer/internal/csvfile"
 	"mosaic-log-analyzer/internal/digest"
 	"mosaic-log-analyzer/internal/domain"
 	"mosaic-log-analyzer/internal/findingsfile"
@@ -124,6 +125,7 @@ func newService(a adapters, workDir string, interact domain.Interaction, ingest 
 		Alarms:        a.scanner,
 		Transcripts:   transcript.NewReader(),
 		FindingsFiles: findingsfile.NewWriter(),
+		CSVFiles:      csvfile.NewWriter(),
 	}
 	if ingest {
 		deps.Ingester = a.usageIngest

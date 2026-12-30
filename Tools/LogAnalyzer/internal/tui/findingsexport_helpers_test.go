@@ -32,16 +32,17 @@ type tuiFindingsWrite struct {
 	path      string
 	findings  []domain.Finding
 	overwrite bool
+	names     domain.RunNames
 }
 
-func (f *tuiFakeFindingsWriter) WriteFindings(_ context.Context, path string, findings []domain.Finding, overwrite bool) error {
+func (f *tuiFakeFindingsWriter) WriteFindings(_ context.Context, path string, findings []domain.Finding, names domain.RunNames, overwrite bool) error {
 	if f.failWith != nil {
 		return f.failWith
 	}
 	if f.existing[path] && !overwrite {
 		return fmt.Errorf("write %s: %w", path, domain.ErrFindingsFileExists)
 	}
-	f.writes = append(f.writes, tuiFindingsWrite{path: path, findings: append([]domain.Finding{}, findings...), overwrite: overwrite})
+	f.writes = append(f.writes, tuiFindingsWrite{path: path, findings: append([]domain.Finding{}, findings...), overwrite: overwrite, names: names})
 	return nil
 }
 

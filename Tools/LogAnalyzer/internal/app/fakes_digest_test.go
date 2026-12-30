@@ -31,6 +31,8 @@ type MockDigestStore struct {
 	existing map[string]bool
 	// writes records every successful Write, in call order.
 	writes []digestWrite
+	// writeErr, when set, makes every Write fail without recording it.
+	writeErr error
 }
 
 // digestWrite is one successful DigestStore.Write call.
@@ -65,6 +67,9 @@ func (m *MockDigestStore) Read(ctx context.Context, p string) (domain.Digest, []
 func (m *MockDigestStore) Write(ctx context.Context, p string, d domain.Digest, overwrite bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if m.writeErr != nil {
+		return m.writeErr
 	}
 	if m.existing[p] && !overwrite {
 		return fmt.Errorf("write %s: %w", p, domain.ErrDigestExists)

@@ -98,9 +98,16 @@ func (m Model) viewRunView() string {
 	return m.withExportStatus(func(h int) string { return m.runView.View(m.width, h) })
 }
 
-// openAcrossRuns shows the across-runs view built from the model's current report.
+// openAcrossRuns shows the across-runs view built from the model's current report,
+// over the selected runs when there is a selection.
 func (m Model) openAcrossRuns() Model {
-	m.runView = screens.NewAcrossRunsScreen(m.report, m.width, m.height, m.screenStyles())
+	report := m.report
+	if m.session != nil && m.runsScreen != nil {
+		if ids := m.runsScreen.SelectionIDs(); len(ids) > 0 {
+			report.AcrossRuns = m.session.AcrossRuns(report, ids)
+		}
+	}
+	m.runView = screens.NewAcrossRunsScreen(report, m.width, m.height, m.screenStyles())
 	m.screen = screenAcrossRuns
 	return m
 }

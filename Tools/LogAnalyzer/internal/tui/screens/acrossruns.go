@@ -1,6 +1,8 @@
 package screens
 
 import (
+	"fmt"
+
 	tea "github.com/charmbracelet/bubbletea"
 
 	tuicommon "mosaic-common/tui"
@@ -23,11 +25,14 @@ var acrossQuitKey = tuicommon.HelpEntry{Key: "ctrl+c", Desc: "quit"}
 
 // acrossKeys are the short help keys of the across-runs tables.
 var acrossKeys = []tuicommon.HelpEntry{
-	{Key: "↑/↓", Desc: "scroll"}, {Key: KeySort, Desc: "sort"}, {Key: KeyToggleView, Desc: "reasons"}, {Key: "esc", Desc: "back"}, acrossQuitKey,
+	{Key: "↑/↓", Desc: "scroll"}, {Key: KeySort, Desc: "sort"}, {Key: KeyToggleView, Desc: "reasons"}, csvKeyEntry, {Key: "esc", Desc: "back"}, acrossQuitKey,
 }
 
 // acrossScreenKeys are the overlay entries of the keys of the across-runs tables.
-var acrossScreenKeys = []tuicommon.HelpEntry{sortKeyEntry, {Key: KeyToggleView, Desc: "show the reasons for the statuses"}}
+var acrossScreenKeys = []tuicommon.HelpEntry{sortKeyEntry, {Key: KeyToggleView, Desc: "show the reasons for the statuses"}, acrossCSVEntry}
+
+// acrossCSVEntry is the overlay entry of the export, offered on both pages.
+var acrossCSVEntry = tuicommon.HelpEntry{Key: KeyExportCSV, Desc: "export the covered runs as a CSV file"}
 
 // acrossOverlayGroups are the keys listed by the help overlay of the view:
 // the keys of the shown page and what moving and leaving do on it.
@@ -50,6 +55,7 @@ func acrossOverlayGroups(screenKeys []tuicommon.HelpEntry, moveDesc, escDesc str
 // for their status. The unattributable bucket is never shown.
 type AcrossRunsScreen struct {
 	across domain.AcrossRuns
+	loaded int // named runs of the source, covered or not
 	scroll pageScroller
 	sort   SortCycle
 	width  int
@@ -65,7 +71,7 @@ type AcrossRunsScreen struct {
 // NewAcrossRunsScreen builds the across-runs screen for the report.
 func NewAcrossRunsScreen(report domain.Report, width, height int, styles Styles) *AcrossRunsScreen {
 	across := report.AcrossRuns
-	return &AcrossRunsScreen{across: across, width: width, height: height, styles: styles,
+	return &AcrossRunsScreen{across: across, loaded: len(report.Runs), width: width, height: height, styles: styles,
 		sort: newAcrossSortCycle(), reasons: newReasonsPage(across.StatusReasons, acrossReasonsScope(across))}
 }
 
@@ -135,23 +141,32 @@ func (s *AcrossRunsScreen) viewReasons(width, height int) string {
 		moveDesc, escDesc = "scroll", "back to the reason tree"
 	}
 	page := s.page(p.sortLabel(), s.reasonKeys(), FormatScrollHint(w, total))
-	groups := acrossOverlayGroups(p.screenKeys("across-runs tables"), moveDesc, escDesc)
+	groups := acrossOverlayGroups(append(p.screenKeys("across-runs tables"), acrossCSVEntry), moveDesc, escDesc)
 	return s.render(page, withLegend(groups, p.legend()...), visible, width, height, s.styles)
 }
 
 // page is the chrome of the view; an empty sort label has no badge.
 func (s *AcrossRunsScreen) page(sortLabel string, keys []tuicommon.HelpEntry, hint string) Page {
-	badges := []PageBadge{{Text: countLabel(len(s.across.Runs), "run"), Role: tuicommon.RoleDataActor}}
+	badges := []PageBadge{{Text: s.coverage(), Role: tuicommon.RoleDataActor}}
 	if sortLabel != "" {
 		badges = append(badges, PageBadge{Text: sortLabel, Role: tuicommon.RoleSignalMuted})
 	}
 	return Page{Title: acrossTitle, Badges: badges, Keys: keys, Help: true, Hint: hint}
 }
 
-// reasonKeys are the short help keys of the reasons page; findings and export
-// are not offered across runs.
+// coverage states how many of the loaded runs the figures cover.
+func (s *AcrossRunsScreen) coverage() string {
+	covered := len(s.across.Runs)
+	if covered < s.loaded {
+		return fmt.Sprintf("%d of %s", covered, countLabel(s.loaded, "run"))
+	}
+	return countLabel(covered, "run")
+}
+
+// reasonKeys are the short help keys of the reasons page; findings and the
+// digest export are not offered across runs.
 func (s *AcrossRunsScreen) reasonKeys() []tuicommon.HelpEntry {
-	return append(s.reasons.helpKeys(acrossTablesName), acrossQuitKey)
+	return append(s.reasons.helpKeys(acrossTablesName, csvKeyEntry), acrossQuitKey)
 }
 
 // body renders every line of the tables; the caller scrolls through it.

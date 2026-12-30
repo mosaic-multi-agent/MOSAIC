@@ -52,6 +52,7 @@ type ComparisonRow struct {
 // RunComparison compares two runs.
 type RunComparison struct {
 	A, B                       RunRef
+	DisplayNameA, DisplayNameB string // "" = none
 	ProvisionalA, ProvisionalB bool
 	Rows                       []ComparisonRow
 	Totals                     ComparisonRow

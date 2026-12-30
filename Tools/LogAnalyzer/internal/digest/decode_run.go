@@ -25,6 +25,9 @@ func convertRun(rd runDoc, ref domain.RunRef, version string) (domain.RunAggrega
 	for _, h := range rd.Harnesses {
 		run.Facts.Harnesses = append(run.Facts.Harnesses, domain.Harness(h))
 	}
+	if ref.Kind == domain.RunNamed {
+		run.DisplayName = domain.NormalizeDisplayName(string(rd.DisplayName))
+	}
 	for _, s := range rd.Sessions {
 		run.Sessions = append(run.Sessions, decodeSession(s))
 	}

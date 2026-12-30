@@ -126,9 +126,11 @@ type headerBadge struct {
 	role tuicommon.StyleRole
 }
 
-// frameHeader renders the run label followed by the summary badges that fit.
+// frameHeader renders the run's name and ID followed by the summary badges that
+// fit.
 func frameHeader(f Frame, width int, st Styles) string {
-	return badgeHeader(f.Run.Run.Label(), headerBadges(f, st.Currency), width, st.Theme)
+	badges := headerBadges(f, st.Currency)
+	return badgeHeader(headerTitle(f.Run, badges, width), badges, width, st.Theme)
 }
 
 // headerBadges lists the header badges in display order: the in-progress marker,

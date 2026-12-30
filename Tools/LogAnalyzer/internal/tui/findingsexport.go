@@ -61,6 +61,9 @@ func (m Model) openOverlayScope() (screens.FindingsScope, bool) {
 // startFindingsExport opens the findings path entry for the overlay's scope.
 func (m Model) startFindingsExport(scope screens.FindingsScope) Model {
 	m.export.screen = screens.NewFindingsExportScreen(scope.Label, m.width, stylesFromTheme(m.theme))
+	// The label of a named run is its ID; the report has its name even before the
+	// view was drawn.
+	m.export.screen.SetRunName(m.displayNameOf(scope.Label))
 	m.export.origin = m.screen
 	m.export.findings = &findingsExportFlow{scope: scope}
 	m.screen = screenExport
@@ -99,7 +102,7 @@ func (m Model) finishFindingsExport(status string, role tuicommon.StyleRole) Mod
 // goroutine under m.ctx and returns only a findingsExportDoneMsg.
 func (m Model) buildFindingsExportCmd(overwrite bool) tea.Cmd {
 	svc, ctx, flow := m.opts.Service, m.ctx, m.export.findings
-	req := app.FindingsExportRequest{Findings: flow.scope.Findings, OutPath: flow.path, Overwrite: overwrite}
+	req := app.FindingsExportRequest{Findings: flow.scope.Findings, OutPath: flow.path, Overwrite: overwrite, RunNames: m.report.RunNames()}
 	return func() tea.Msg {
 		res, err := svc.ExportFindings(ctx, req)
 		return findingsExportDoneMsg{result: res, err: err}

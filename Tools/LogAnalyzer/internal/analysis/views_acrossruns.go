@@ -10,6 +10,7 @@ func buildAcrossRuns(runs []domain.RunReport, table domain.PricingTable, setting
 	for _, r := range runs {
 		out.Runs = append(out.Runs, domain.RunSummary{
 			Run:            r.Run,
+			DisplayName:    r.DisplayName,
 			Provisional:    r.Provisional,
 			Totals:         r.Totals,
 			UnpricedModels: r.UnpricedModels,
@@ -19,6 +20,31 @@ func buildAcrossRuns(runs []domain.RunReport, table domain.PricingTable, setting
 	}
 	out.ByAgentType = buildAcrossRunsByType(runs)
 	out.StatusReasons = buildStatusReasons(dispatches, table, settings)
+	return out
+}
+
+// SelectAcrossRuns builds the across-runs view over the named runs of r whose
+// IDs are in runIDs, or over all named runs when runIDs is empty.
+func SelectAcrossRuns(r domain.Report, runIDs []string, table domain.PricingTable, settings domain.AnalysisSettings) domain.AcrossRuns {
+	return buildAcrossRuns(chosenRuns(r.Runs, runIDs), table, settings)
+}
+
+// chosenRuns keeps the runs whose IDs are in runIDs, in their own order. An
+// empty choice keeps every run.
+func chosenRuns(runs []domain.RunReport, runIDs []string) []domain.RunReport {
+	if len(runIDs) == 0 {
+		return runs
+	}
+	chosen := make(map[string]bool, len(runIDs))
+	for _, id := range runIDs {
+		chosen[id] = true
+	}
+	var out []domain.RunReport
+	for _, r := range runs {
+		if chosen[r.Run.ID] {
+			out = append(out, r)
+		}
+	}
 	return out
 }
 
@@ -70,6 +96,7 @@ func buildAcrossRunsByType(runs []domain.RunReport) []domain.AgentTypeAcrossRuns
 			PerRunInvocations: domain.Ratio{Numerator: int64(figures.Invocations), Denominator: n},
 			PerRunTokens:      domain.Ratio{Numerator: presentTokenSum(figures.Totals.Tokens), Denominator: n},
 			PerRunMoney:       moneyStats(perRun[t]),
+			Statuses:          buildStatusOutcomes(byType[t]),
 		}
 	}
 	return out

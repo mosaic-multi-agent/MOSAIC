@@ -41,6 +41,7 @@ type ActorReport struct {
 // RunReport is one run's priced breakdown.
 type RunReport struct {
 	Run            RunRef
+	DisplayName    string // "" = none
 	Provisional    bool
 	Totals         Totals
 	Orchestrator   ActorReport

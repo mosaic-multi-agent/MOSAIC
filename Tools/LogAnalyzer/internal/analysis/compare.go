@@ -22,6 +22,7 @@ func CompareRuns(a, b domain.RunReport) domain.RunComparison {
 	sortComparisonRows(rows)
 	return domain.RunComparison{
 		A: a.Run, B: b.Run,
+		DisplayNameA: a.DisplayName, DisplayNameB: b.DisplayName,
 		ProvisionalA: a.Provisional, ProvisionalB: b.Provisional,
 		Rows:   rows,
 		Totals: compareSides(sideOfRun(a), sideOfRun(b)),

@@ -22,6 +22,7 @@ func encode(d domain.Digest) ([]byte, error) {
 	if d.Aggregate.Unattributable != nil {
 		bucket := encodeRun(*d.Aggregate.Unattributable)
 		bucket.RunID = ""
+		bucket.DisplayName = ""
 		doc.Unattributable = &bucket
 	}
 	for _, f := range d.Findings {
@@ -41,6 +42,7 @@ func encode(d domain.Digest) ([]byte, error) {
 func encodeRun(r domain.RunAggregate) runDoc {
 	doc := runDoc{
 		RunID:                r.Run.ID,
+		DisplayName:          optionalText(r.DisplayName),
 		Provisional:          r.Provisional,
 		SchemaVersions:       r.Facts.SchemaVersions,
 		AdapterVersion:       r.Facts.AdapterVersion,

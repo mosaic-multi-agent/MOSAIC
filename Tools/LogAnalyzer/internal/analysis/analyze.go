@@ -209,6 +209,7 @@ func priceRunAggregate(run domain.RunAggregate, table domain.PricingTable, setti
 
 	rr := domain.RunReport{
 		Run:         run.Run,
+		DisplayName: run.DisplayName,
 		Provisional: run.Provisional,
 		Totals: domain.Totals{
 			Tokens: run.Totals(),

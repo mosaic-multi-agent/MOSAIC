@@ -5,6 +5,7 @@ import (
 
 	tuicommon "mosaic-common/tui"
 	"mosaic-common/tui/kit/chrome"
+	"mosaic-common/tui/kit/textwidth"
 
 	"mosaic-log-analyzer/internal/domain"
 )
@@ -102,27 +103,45 @@ func (s *CompareScreen) View(width, height int) string {
 	w := s.window(s.offset)
 	o := s.sort.Active()
 	body := compareTableLines(s.cmp, compareOrder(s.cmp.Rows, o), w, o, width, s.styles)
-	page := Page{Title: compareTitle, Badges: s.badges(), Keys: compareKeys, Help: true,
+	page := Page{Title: compareTitle, Badges: s.badges(width), Keys: compareKeys, Help: true,
 		Hint: FormatScrollHint(w, len(s.cmp.Rows))}
 	return s.render(page, withLegend(compareOverlayGroups(), compareLegend()...), body, width, height, s.styles)
 }
 
 // badges are the header badges: both runs, a run still in progress marked next
-// to its label, and the active sort.
-func (s *CompareScreen) badges() []PageBadge {
+// to its name, and the active sort.
+func (s *CompareScreen) badges(width int) []PageBadge {
+	a, b := s.sideTexts(width)
 	return []PageBadge{
-		runBadge("A", s.cmp.A, s.cmp.ProvisionalA),
-		runBadge("B", s.cmp.B, s.cmp.ProvisionalB),
+		runBadge("A", a, s.cmp.ProvisionalA),
+		runBadge("B", b, s.cmp.ProvisionalB),
 		{Text: s.sort.Label(), Role: tuicommon.RoleSignalMuted},
 	}
 }
 
-// runBadge names a compared run by its side and label.
-func runBadge(side string, run domain.RunRef, provisional bool) PageBadge {
-	if provisional {
-		return PageBadge{Text: side + " " + run.Label() + " " + ProvisionalLabel, Role: tuicommon.RoleSignalWarning}
+// sideTexts are the texts that stand for the two runs. Long names are shortened
+// so that both sides stay in the header; the sort badge is kept only while each
+// side still has a readable width.
+func (s *CompareScreen) sideTexts(width int) (string, string) {
+	a, b := RunText(s.cmp.A, s.cmp.DisplayNameA), RunText(s.cmp.B, s.cmp.DisplayNameB)
+	if a == s.cmp.A.Label() && b == s.cmp.B.Label() {
+		return a, b
 	}
-	return PageBadge{Text: side + " " + run.Label(), Role: tuicommon.RoleDataActor}
+	room := width - textwidth.Of(compareTitle) -
+		badgeWidth(runBadge("A", "", s.cmp.ProvisionalA).Text) - badgeWidth(runBadge("B", "", s.cmp.ProvisionalB).Text)
+	if withSort := room - badgeWidth(s.sort.Label()); withSort >= 2*compareNameWidth ||
+		textwidth.Of(a)+textwidth.Of(b) <= withSort {
+		room = withSort
+	}
+	return fitPair(a, b, room)
+}
+
+// runBadge names a compared run by its side and shown text.
+func runBadge(side, text string, provisional bool) PageBadge {
+	if provisional {
+		return PageBadge{Text: side + " " + text + " " + ProvisionalLabel, Role: tuicommon.RoleSignalWarning}
+	}
+	return PageBadge{Text: side + " " + text, Role: tuicommon.RoleDataActor}
 }
 
 // Help implements Screen.

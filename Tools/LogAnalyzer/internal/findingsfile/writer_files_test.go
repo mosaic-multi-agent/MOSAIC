@@ -28,7 +28,7 @@ func existingFile(t *testing.T) string {
 func TestWriteFindings_ExistingFileWithoutOverwriteIsRefusedAndUntouched(t *testing.T) {
 	path := existingFile(t)
 
-	err := findingsfile.NewWriter().WriteFindings(context.Background(), path, mixedFindings(), false)
+	err := findingsfile.NewWriter().WriteFindings(context.Background(), path, mixedFindings(), nil, false)
 
 	if !errors.Is(err, domain.ErrFindingsFileExists) {
 		t.Fatalf("err = %v, want ErrFindingsFileExists", err)
@@ -41,7 +41,7 @@ func TestWriteFindings_ExistingFileWithoutOverwriteIsRefusedAndUntouched(t *test
 func TestWriteFindings_ExistingFileWithOverwriteIsReplaced(t *testing.T) {
 	path := existingFile(t)
 
-	err := findingsfile.NewWriter().WriteFindings(context.Background(), path, mixedFindings(), true)
+	err := findingsfile.NewWriter().WriteFindings(context.Background(), path, mixedFindings(), nil, true)
 
 	if err != nil {
 		t.Fatalf("WriteFindings: %v", err)
@@ -55,7 +55,7 @@ func TestWriteFindings_ExistingFileWithOverwriteIsReplaced(t *testing.T) {
 func TestWriteFindings_CreatesMissingParentDirectories(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "out", "deeper", "findings.json")
 
-	err := findingsfile.NewWriter().WriteFindings(context.Background(), path, mixedFindings(), false)
+	err := findingsfile.NewWriter().WriteFindings(context.Background(), path, mixedFindings(), nil, false)
 
 	if err != nil {
 		t.Fatalf("WriteFindings: %v", err)
@@ -70,8 +70,8 @@ func TestWriteFindings_LeavesNoOtherFileBehind(t *testing.T) {
 	path := filepath.Join(dir, "findings.json")
 	w := findingsfile.NewWriter()
 
-	_ = w.WriteFindings(context.Background(), path, mixedFindings(), false)
-	_ = w.WriteFindings(context.Background(), path, mixedFindings(), false) // refused
+	_ = w.WriteFindings(context.Background(), path, mixedFindings(), nil, false)
+	_ = w.WriteFindings(context.Background(), path, mixedFindings(), nil, false) // refused
 
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -90,7 +90,7 @@ func TestWriteFindings_CancelledContextWritesNothing(t *testing.T) {
 	cancel()
 	path := filepath.Join(t.TempDir(), "findings.json")
 
-	err := findingsfile.NewWriter().WriteFindings(ctx, path, mixedFindings(), false)
+	err := findingsfile.NewWriter().WriteFindings(ctx, path, mixedFindings(), nil, false)
 
 	if err == nil {
 		t.Error("a cancelled context must return an error")
@@ -107,7 +107,7 @@ func TestWriteFindings_UnwritableTargetReturnsAnErrorOtherThanExists(t *testing.
 		t.Fatal(err)
 	}
 
-	err := findingsfile.NewWriter().WriteFindings(context.Background(), filepath.Join(blocker, "findings.json"), mixedFindings(), false)
+	err := findingsfile.NewWriter().WriteFindings(context.Background(), filepath.Join(blocker, "findings.json"), mixedFindings(), nil, false)
 
 	if err == nil {
 		t.Fatal("a path below a regular file cannot be written; want an error")

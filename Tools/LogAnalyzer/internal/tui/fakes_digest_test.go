@@ -26,6 +26,10 @@ type tuiFakeDigestStore struct {
 	digest   domain.Digest
 	allExist bool  // every output path already exists
 	writeErr error // returned by Write when set (and the path is writable)
+	// targets are digests that already exist at other paths.
+	targets map[string]domain.Digest
+	// findings are reported when the source digest is read.
+	findings []domain.Finding
 
 	writes []tuiDigestWrite
 }
@@ -37,7 +41,7 @@ type tuiDigestWrite struct {
 }
 
 func (f *tuiFakeDigestStore) Discover(p string) []string {
-	if p == exportSource {
+	if _, ok := f.targets[p]; ok || p == exportSource {
 		return []string{p}
 	}
 	return nil
@@ -45,9 +49,9 @@ func (f *tuiFakeDigestStore) Discover(p string) []string {
 
 func (f *tuiFakeDigestStore) Read(_ context.Context, p string) (domain.Digest, []domain.Finding, error) {
 	if p == exportSource {
-		return f.digest, nil, nil
+		return f.digest, f.findings, nil
 	}
-	return domain.Digest{}, nil, nil
+	return f.targets[p], nil, nil
 }
 
 func (f *tuiFakeDigestStore) Write(_ context.Context, p string, d domain.Digest, overwrite bool) error {

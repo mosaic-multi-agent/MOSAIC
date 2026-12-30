@@ -82,6 +82,9 @@ type Model struct {
 	report  domain.Report
 	session *app.Session
 
+	// groups are the named groups of runs of the loaded source.
+	groups RunGroups
+
 	// Screens.
 	sourceScreen    *screens.SourceScreen
 	runsScreen      *screens.RunsScreen
@@ -171,10 +174,12 @@ func (m Model) buildAnalysisCmd() tea.Cmd {
 	svc := m.opts.Service
 	path := m.analysisPath
 	ctx := m.ctx
+	names := m.export.enteredNames
 	return func() tea.Msg {
 		result, err := svc.Analyze(ctx, app.Request{
 			ExplicitPath:       path,
 			ResolvePricingGaps: true,
+			DisplayNames:       names,
 		})
 		return analysisDoneMsg{result: result, err: err}
 	}
@@ -243,6 +248,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleFindingsExportDone(done)
 	}
 
+	// CSV export complete.
+	if done, ok := msg.(csvExportDoneMsg); ok {
+		return m.handleCSVExportDone(done)
+	}
+
 	// Export action keys and the export screen.
 	var exportCmd tea.Cmd
 	var exportHandled bool
@@ -266,6 +276,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateRuns(msg)
 	case screenRunDetail, screenOverview, screenAgentTypes, screenStatus, screenTools, screenTimeline, screenContext, screenSession, screenAcrossRuns, screenCompare:
 		return m.updateRunView(msg)
+	case screenGroups:
+		return m.updateGroups(msg)
+	case screenGroupCompare:
+		return m.updateGroupCompare(msg)
 	case screenPricing:
 		return m.updatePricing(msg)
 	case screenNoData:
@@ -289,6 +303,7 @@ func (m Model) handleAnalysisDone(done analysisDoneMsg) (tea.Model, tea.Cmd) {
 
 	m.result = &done.result
 	m.session = done.result.Session
+	m.groups = RunGroups{}
 
 	switch done.result.Outcome {
 	case app.OutcomeReport:
@@ -447,6 +462,10 @@ func (m Model) updateRuns(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Intercept 'a' to open the across-runs view.
 	if key, ok := msg.(tea.KeyMsg); ok && !m.runsOverlayOpen() && key.String() == screens.KeyAcrossRuns {
 		return m.openAcrossRuns(), nil
+	}
+
+	if key, ok := msg.(tea.KeyMsg); ok && !m.runsOverlayOpen() && key.String() == screens.KeyRunGroups {
+		return m.openGroups(), nil
 	}
 
 	// Intercept 'p' for pricing navigation.
@@ -646,7 +665,7 @@ func (m Model) View() string {
 	case screenExport:
 		return m.viewExport()
 
-	case screenRunDetail, screenOverview, screenAgentTypes, screenStatus, screenTools, screenTimeline, screenContext, screenSession, screenAcrossRuns, screenCompare:
+	case screenRunDetail, screenOverview, screenAgentTypes, screenStatus, screenTools, screenTimeline, screenContext, screenSession, screenAcrossRuns, screenCompare, screenGroups, screenGroupCompare:
 		return m.viewRunView()
 
 	case screenPricing:

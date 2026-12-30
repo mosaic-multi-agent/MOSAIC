@@ -14,7 +14,7 @@ var allowedKeys = map[string][]string{
 	"top": {"format", "digest_version", "tool_version", "written_at", "runs", "unattributable", "findings"},
 	"run": {"run_id", "provisional", "harnesses", "schema_versions", "adapter_version", "orchestrator_model",
 		"orchestrator_provider", "started_at", "ended_at", "outcome", "sessions", "orchestrator", "agents",
-		"invocations", "turns", "notifications", "compactions"},
+		"invocations", "turns", "notifications", "compactions", "display_name"},
 	"session":      {"session_id", "started_at", "ended_at", "resumed", "reason", "model", "provider"},
 	"orchestrator": {"usage", "tool_calls"},
 	"agent":        {"instance_id", "agent_type", "usage"},

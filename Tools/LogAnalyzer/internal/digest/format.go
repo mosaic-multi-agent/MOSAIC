@@ -9,7 +9,7 @@ import (
 )
 
 // Version is the digest_version this package writes. MAJOR.MINOR.PATCH.
-const Version = "1.6.0"
+const Version = "1.7.0"
 
 // formatName is the value of the top-level "format" key.
 const formatName = "mosaic-run-digest"
@@ -77,6 +77,7 @@ type digestDoc struct {
 
 type runDoc struct {
 	RunID                string            `json:"run_id,omitempty"`
+	DisplayName          optionalText      `json:"display_name,omitempty"` // named runs only
 	Provisional          bool              `json:"provisional"`
 	Harnesses            []string          `json:"harnesses,omitempty"`
 	SchemaVersions       []string          `json:"schema_versions,omitempty"`
@@ -94,6 +95,20 @@ type runDoc struct {
 	Turns                []turnDoc         `json:"turns,omitempty"`
 	Notifications        []notificationDoc `json:"notifications,omitempty"`
 	Compactions          []compactionDoc   `json:"compactions,omitempty"`
+}
+
+// optionalText is a descriptive text value that never invalidates the file:
+// anything that is not a JSON string reads as absent.
+type optionalText string
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (t *optionalText) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		s = ""
+	}
+	*t = optionalText(s)
+	return nil
 }
 
 type sessionDoc struct {

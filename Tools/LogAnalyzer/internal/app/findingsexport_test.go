@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"mosaic-log-analyzer/internal/app"
@@ -26,10 +27,11 @@ type MockFindingsFileWriter struct {
 type mockFindingsWrite struct {
 	path      string
 	overwrite bool
+	names     domain.RunNames
 }
 
-func (m *MockFindingsFileWriter) WriteFindings(_ context.Context, path string, findings []domain.Finding, overwrite bool) error {
-	m.calls = append(m.calls, mockFindingsWrite{path: path, overwrite: overwrite})
+func (m *MockFindingsFileWriter) WriteFindings(_ context.Context, path string, findings []domain.Finding, names domain.RunNames, overwrite bool) error {
+	m.calls = append(m.calls, mockFindingsWrite{path: path, overwrite: overwrite, names: names})
 	if m.failWith != nil {
 		return m.failWith
 	}
@@ -84,6 +86,20 @@ func TestExportFindings_WritesEveryFindingInOrderToThePath(t *testing.T) {
 		if got[i] != in[i] {
 			t.Errorf("finding %d = %+v, want %+v (same order, nothing dropped)", i, got[i], in[i])
 		}
+	}
+}
+
+func TestExportFindings_PassesTheRunNamesToTheWriter(t *testing.T) {
+	w := &MockFindingsFileWriter{}
+	names := domain.RunNames{ffRunA: "nightly build"}
+
+	_, err := ffService(w).ExportFindings(context.Background(), app.FindingsExportRequest{Findings: ffFindings(), OutPath: "findings.json", RunNames: names})
+
+	if err != nil {
+		t.Fatalf("ExportFindings: %v", err)
+	}
+	if len(w.calls) != 1 || !reflect.DeepEqual(w.calls[0].names, names) {
+		t.Errorf("writer calls = %+v, want one call with the names %v", w.calls, names)
 	}
 }
 

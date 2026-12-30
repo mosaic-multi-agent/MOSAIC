@@ -3,6 +3,7 @@ package domain
 // RunSummary is one named run's figures in the across-runs view (V6).
 type RunSummary struct {
 	Run            RunRef
+	DisplayName    string // "" = none
 	Provisional    bool
 	Totals         Totals       // == RunReport.Totals (orchestrator + subagents)
 	UnpricedModels []PricingKey // == RunReport.UnpricedModels
@@ -19,6 +20,8 @@ type AgentTypeAcrossRuns struct {
 	PerRunInvocations Ratio        // Figures.Invocations / Runs
 	PerRunTokens      Ratio        // sum of present four-category tokens / Runs
 	PerRunMoney       MoneyStats   // members = the type's per-run figures, one per counted run
+
+	Statuses StatusOutcomes // how the type's dispatches ended, over the counted runs
 }
 
 // AcrossRuns is the across-runs view (V6). The unattributable bucket is never

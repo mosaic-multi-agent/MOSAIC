@@ -30,6 +30,10 @@ The first-write heuristic (`analysis/context_firstwrite.go`) is computed per ses
 
 Digest version 1.2.0 stores `ended_at` and `shape` per compaction and restores them as written; an unknown shape makes the digest invalid. Digests below 1.2.0 hold one entry per logged event; on load the legacy rule is applied per actor over the stored order (a digest records no stream, so out-of-order timestamps or several streams per actor may pair differently from the logs path; accepted).
 
+Digest version 1.7.0 adds the optional `display_name` of a run entry, written only for a named run with a non-empty name. On read it goes through `domain.NormalizeDisplayName`; absent, blank, `null` or non-text is no name and never invalidates the file. The key is ignored on the unattributable bucket. On a duplicate run the winning copy's name is used, also when it has none, so logs (which have no name) win over a named digest.
+
+Exporting one run (`app.ExportSession`) onto a readable digest that already holds that run and at least one other named run replaces only that run and its findings, keeps the rest (names, bucket, other findings) and writes the whole file in the current digest version; it needs `Overwrite`, and `ExportResult.OtherRuns` counts the kept runs. Every other existing target is replaced as a whole.
+
 ## Status reason codes
 
 - **Value.** `domain.StatusReasonCodes` (on `InvocationEndFields` and `Invocation`) is either unknown (the zero value) or known: distinct codes in the `area.problem[.detail]` format, plus badly formatted values kept as written or, from a digest, only counted. Known with neither is "without a code". `ParseStatusReasonCodes` reads the raw field: absent, `null` and `[]` are without a code; any other non-list value is one badly formatted value.

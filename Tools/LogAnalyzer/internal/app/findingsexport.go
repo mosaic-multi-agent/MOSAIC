@@ -12,6 +12,7 @@ type FindingsExportRequest struct {
 	Findings  []domain.Finding // the findings to write, in order (the overlay's scope)
 	OutPath   string           // must satisfy domain.IsFindingsFileName
 	Overwrite bool             // replace an existing OutPath
+	RunNames  domain.RunNames  // display names of the runs the findings refer to; nil = none
 }
 
 // FindingsExportStatus is the coarse result of a findings export.
@@ -46,7 +47,7 @@ func (s *Service) ExportFindings(ctx context.Context, req FindingsExportRequest)
 	if s.deps.FindingsFiles == nil {
 		return FindingsExportResult{}, errors.New("export findings: no findings file writer configured")
 	}
-	err := s.deps.FindingsFiles.WriteFindings(ctx, req.OutPath, req.Findings, req.Overwrite)
+	err := s.deps.FindingsFiles.WriteFindings(ctx, req.OutPath, req.Findings, req.RunNames, req.Overwrite)
 	switch {
 	case errors.Is(err, domain.ErrFindingsFileExists):
 		res.Status = FindingsExportFileExists

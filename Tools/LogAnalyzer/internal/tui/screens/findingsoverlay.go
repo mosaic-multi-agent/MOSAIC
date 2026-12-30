@@ -26,6 +26,7 @@ var findingsHelpEntry = tuicommon.HelpEntry{Key: KeyFindings, Desc: "show what k
 // both derive from the same slice, so the counts are equal.
 type FindingsScope struct {
 	Label    string           // "" on the runs list; the run label inside a run
+	Name     string           // display name of the run; "" when none
 	Findings []domain.Finding // exactly the findings the overlay counts
 }
 
@@ -144,7 +145,7 @@ func (c *runChrome) FindingsScope() FindingsScope {
 	if len(c.runFindings) > 0 {
 		label = c.runFindings[0].Run.Label()
 	}
-	return FindingsScope{Label: label, Findings: c.runFindings}
+	return FindingsScope{Label: label, Name: c.runName, Findings: c.runFindings}
 }
 
 // SetRunFindings sets the findings the overlay of a per-run view covers.

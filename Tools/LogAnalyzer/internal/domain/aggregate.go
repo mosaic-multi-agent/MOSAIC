@@ -54,6 +54,8 @@ func (a ActorAggregate) Models() []ModelID {
 // RunAggregate holds one run's (or the unattributable bucket's) records.
 type RunAggregate struct {
 	Run RunRef
+	// DisplayName is the run's optional display name; "" = none.
+	DisplayName string
 	// Provisional is true when neither run_end nor session_end was observed.
 	Provisional  bool
 	Orchestrator ActorAggregate

@@ -40,16 +40,23 @@ type MockDigestStore struct {
 	existing map[string]bool
 	writeErr error
 	writes   []digestWrite
+	// stored holds the digest files that can be discovered and read, by path.
+	stored map[string]domain.Digest
 }
 
 func newMockDigestStore() *MockDigestStore {
-	return &MockDigestStore{existing: make(map[string]bool)}
+	return &MockDigestStore{existing: make(map[string]bool), stored: make(map[string]domain.Digest)}
 }
 
-func (m *MockDigestStore) Discover(string) []string { return nil }
+func (m *MockDigestStore) Discover(p string) []string {
+	if _, ok := m.stored[p]; ok {
+		return []string{p}
+	}
+	return nil
+}
 
-func (m *MockDigestStore) Read(ctx context.Context, _ string) (domain.Digest, []domain.Finding, error) {
-	return domain.Digest{}, nil, ctx.Err()
+func (m *MockDigestStore) Read(ctx context.Context, p string) (domain.Digest, []domain.Finding, error) {
+	return m.stored[p], nil, ctx.Err()
 }
 
 func (m *MockDigestStore) Write(ctx context.Context, p string, d domain.Digest, overwrite bool) error {

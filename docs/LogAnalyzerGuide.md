@@ -12,6 +12,9 @@ This guide is for **users of the log analyzer**. The tool reads the logs MOSAIC'
 |---------|---------|
 | **Start it** | Run `mosaic-log-analyzer` in your project folder for the interactive TUI. It loads `OrchestrationLogs/` and the `*.digest.json` files in that folder |
 | **Share a run without its content** | `mosaic-log-analyzer export --out run.digest.json`, or `e` in the TUI; see [Sharing Runs](#sharing-runs-without-content) |
+| **Compare many runs** | Select runs with `space` for [Across runs](#across-runs-and-run-selection), or make [run groups](#run-groups-and-group-comparison) with `g` and compare them |
+| **Data for a spreadsheet** | `x` in the TUI writes one row per dispatch; see [CSV Export](#csv-export) |
+| **Readable run names** | A [display name](#display-names), set when a run is exported |
 | **Two config levels** | Global (your user config folder, all projects) and project (`MosaicLogAnalyzer/config/` under the folder you start the tool from) |
 | **Two config files per level** | `pricing.yaml` (model prices) and `analysis.yaml` (analysis settings) |
 | **Where are they?** | `mosaic-log-analyzer pricing path` and `mosaic-log-analyzer settings path`; the TUI help overlay lists them too |
@@ -37,7 +40,7 @@ Output sent to a pipe or file skips the TUI; `--tui` forces it.
 |---------|--------------|
 | `report` | Full report of the source, as text or with `--format json` |
 | `total --run <run-id>` | The total of one run as JSON. Reads logs, not digests |
-| `export --out <file>.digest.json` | Writes a [digest](#sharing-runs-without-content); `--run <run-id>` for one run, `--force` to replace a file |
+| `export --out <file>.digest.json` | Writes a [digest](#sharing-runs-without-content); `--run <run-id>` for one run, `--name <text>` for its [display name](#display-names) (needs `--run`), `--force` to replace a file, or to update one run in a digest that holds several |
 | `ingest-otel` | [Recovers usage on VS Code GHCP Local](#token-usage-on-vs-code-ghcp-local) |
 | `pricing path`, `settings path` | Prints the [configuration files](#where-the-files-live) |
 
@@ -48,6 +51,8 @@ Every command takes `--path`.
 - `status_reason_codes` on every dispatch and timeline entry: `known`, `codes`, `malformed` (badly formatted values) and `malformed_count`. It is `null` for an open invocation. `known: false` means the codes are unknown; `known: true` with no codes and a count of 0 is a return without a code.
 - `status_reasons` on every run (also the `unattributable` one) and on `across_runs`: `returns`, the `tree` (each level with `code`, `runs`, `returns`, `by_status`, `reported_by`, `reported_on_models`, `likely_rework` and `children`), `without_code`, `malformed`, `unknown`, and the flags `reporters_are_not_the_source`, `costs_overlap` and `likely_rework_heuristic`, which are always `true`.
 
+A run with a [display name](#display-names) also has `display_name` beside `run_id` in the JSON report.
+
 The output of `total` is unchanged.
 
 ### The runs list
@@ -56,15 +61,18 @@ The first screen lists the runs of the source with their start, cost, invocation
 
 | Key | Action |
 |-----|--------|
-| `o` | Cycle the sort order |
+| `o` | Cycle the sort order (by name, a run sorts by the text it shows) |
+| `space` / `u` | [Select or unselect](#across-runs-and-run-selection) the highlighted run / clear the selection |
 | `m`, then `c` | Mark two runs (A, then B) and compare them by agent type: invocations, tokens, cost and peak context, with the change from A to B |
-| `a` | Across-runs view: every run's cost, and each agent type summed over all runs. `v` there switches to the [reasons page](#status-reason-codes) |
-| `e` / `E` | Export the selected run / all runs as a digest |
+| `a` | [Across-runs view](#across-runs-and-run-selection) over the selected runs, or all without a selection |
+| `g` | Open the [run groups](#run-groups-and-group-comparison) |
+| `e` / `E` | Export the highlighted run / all runs as a digest |
+| `x` | [Export the selected runs, or all, as CSV](#csv-export) |
 | `f` | Open the [findings overlay](#findings-overlay-and-export) |
 | `p` | Enter model prices |
 | `s` | Choose another log source |
 
-Each row shows the run's name, when it started (`started`), its cost, invocations, duration and markers. The start is shown as date and time to the minute in your local time zone, for example `2026-11-12 18:50`. It comes from the timestamp in the run ID or, for a run named otherwise, from the start of the run's timeline; a digest-opened run is shown the same way. When neither is known the column shows `—`. The head below shows its period in UTC, so near midnight a run's local start date can differ from the dates in the period.
+Each row shows the run's [display name](#display-names), or its run ID without one, when it started (`started`), its cost, invocations, duration and markers. The start is shown as date and time to the minute in your local time zone, for example `2026-11-12 18:50`. It comes from the timestamp in the run ID or, for a run named otherwise, from the start of the run's timeline; a digest-opened run is shown the same way. When neither is known the column shows `—`. The head below shows its period in UTC, so near midnight a run's local start date can differ from the dates in the period.
 
 On a narrow terminal columns are dropped in this order: markers, duration, invocations, started. The run name and the cost always stay; the run column keeps the width of a full run ID.
 
@@ -98,7 +106,7 @@ Press `f` on the runs list, or inside a run, to see what the log analysis found.
 
 `e` asks for a file name and writes the findings the overlay shows, so the file holds exactly the counted findings. The file name is pre-filled with `findings.json` on the runs list and `findings-<run>.json` inside a run. It must end in `.json` but not in `.digest.json`. A file that already exists is replaced only after you confirm.
 
-The file has a `counts` object (findings per kind) and a `findings` list. Every finding has `kind`, `severity`, `path`, `line`, `run_id`, `actor` and `detail`; none is left out when empty. Findings that come from a digest have an empty `detail`, because a digest does not keep it.
+The file has a `counts` object (findings per kind) and a `findings` list. Every finding has `kind`, `severity`, `path`, `line`, `run_id`, `actor` and `detail`; none is left out when empty. A finding of a run with a [display name](#display-names) also has `display_name`. Findings that come from a digest have an empty `detail`, because a digest does not keep it.
 
 ##### Finding kinds
 
@@ -206,7 +214,7 @@ To see which codes a single dispatch returned, open its Session screen from Disp
 
 #### The reasons page
 
-Press `v` on By status (`4`) for the run, or on Across runs (`a`) for all named runs, and `v` again to go back.
+Press `v` on By status (`4`) for the run, or on Across runs (`a`) for the [runs it covers](#across-runs-and-run-selection), and `v` again to go back.
 
 | Key | Action on the reasons page |
 |-----|----------------------------|
@@ -328,6 +336,139 @@ When a table does not fit the terminal width, it drops its lowest-priority colum
 
 ---
 
+## Comparing Many Runs
+
+### Across runs and run selection
+
+Across runs (`a` on the runs list) shows each run's cost, and each agent type summed over the runs with its per-run averages. `v` switches to the [reasons page](#the-reasons-page).
+
+**Selecting runs.** `space` selects or unselects the highlighted run, and `u` clears the selection. A selected run is marked `*` in the `compare` column and the header says `N selected`. Any number of runs can be selected. The selection is independent of the two comparison marks (`m`). It lasts until a source is loaded again.
+
+**Coverage.** With a selection, Across runs and its reasons page cover only the selected runs, and the header says for example `3 of 12 runs`. Without one they cover all named runs (`12 runs`). The unattributable usage is never included. The runs list itself and its head always cover all runs.
+
+**Status outcomes.** Below the row of each agent type, Across runs lists how its dispatches ended:
+
+```text
+    SUCCESS 9 (75%), COMPLETED_NEEDS_ACTION 3 (25%), no status 1, open 1
+```
+
+- Each returned status has its number of dispatches and a percentage.
+- **The base of the percentages is the dispatches that returned a status.** `no status` (ended without one) and `open` (not ended) are not part of it, and appear only when not 0.
+- A type that returned no status shows `status —` instead of percentages.
+- Percentages are whole numbers, rounded half up; a share above 0 and below 1 % reads `<1%`.
+
+### Run groups and group comparison
+
+A **group** is a named set of runs, for example all runs made with one version of your agent instructions. Press `g` on the runs list to open the groups screen.
+
+| Key | Action on the groups screen |
+|-----|-----------------------------|
+| `n` | New group from the runs selected on the runs list |
+| `a` | Add the selected runs to the highlighted group |
+| `r` | Rename the highlighted group |
+| `d` | Delete the group (asks `y`/`n`); in the member list, remove the run |
+| `enter` | Show the members of the group |
+| `space` | Choose or unchoose the group for a comparison (marked `*`) |
+| `c` | Compare the chosen groups, or all groups when none is chosen |
+| `esc`, `q` | From the members to the groups, then to the runs list |
+
+A run can be in several groups. A group name is trimmed to one line and must differ from the other names (upper and lower case count). **Groups are not saved:** they live while the tool is open and **are cleared when a source is loaded**, including loading the same source again. To keep the result, [export it as CSV](#csv-export).
+
+A comparison needs at least two groups. It has one column per group, headed by the group's number and name. When not all columns fit, `left`/`right` (or `h`/`l`) move through them and the page states which are shown, for example `groups 1-3 of 6`. `?` lists the full group names. There are three pages:
+
+1. **Overview:** one row per agent type found in any group. A cell holds the `SUCCESS` percentage and the number of dispatches. `enter` opens the type.
+2. **Detail** of one agent type. `v` opens the reason codes; `esc` returns to the overview.
+3. **Reason codes** of the type. `v` or `esc` returns to the detail.
+
+**The detail page** shows per group:
+
+- **Size:** the runs that hold the type out of the group's runs (`3 of 5`), the dispatches and, when there are any, the runs still in progress.
+- **Returned statuses:** number and percentage of each status, on the same base as above, then `no status` and `open`. Below each status is its **spread among runs**: `lowest/median/highest n=K`, the share of the status in each single run. `K` is the number of runs in which the type returned at least one status; such a run without this status counts as 0 %. A wide spread means the group figure rests on runs that differ a lot.
+- **Tokens and cost:** total, average per run and average per dispatch. The token average divides by the runs that hold the type; the cost average covers the runs with a known cost and is marked incomplete when a run is left out.
+- **Likely rework:** the amount, and its share of the subagent cost of the whole group (all agent types). It is an **estimate** from a [heuristic](#the-reasons-page), because the logs do not record the workflow step of a dispatch.
+- **Models** used.
+
+**The reason-code page** lists the [reason codes](#status-reason-codes) level by level, each with one line per status. A cell holds the number of returns and their percentage.
+
+- **The base of the percentages** is the returns of the type in the group **with known codes, including those without a code**. The page also counts, per group, the returns without a code, with badly formatted codes and with unknown codes. A return without a status counts as unknown.
+- **The percentages can add up to more than 100 %,** because one return can have several codes.
+
+**Missing and incomplete figures:**
+
+| Shown | Meaning |
+|-------|---------|
+| `missing` | The group has no dispatch of the agent type |
+| `—` (`-` in ASCII mode) | The figure is not known or cannot be computed, for example a percentage with a base of 0, or the rework share when the group's cost or the rework cost is not known |
+| `0%` | A real zero: there is a base, and none of it matched |
+| `unknown` (reason-code page) | None of the group's returns of the type has known codes |
+| `(partial)` and the other incomplete marks | The cost or share rests on incomplete figures, such as an unpriced model or missing usage |
+
+---
+
+## CSV Export
+
+`x` writes the dispatch figures as a CSV file for a spreadsheet. It is available in the TUI only, on the runs list and Across runs (the selected runs, or all without a selection) and on every page of the group comparison (the compared groups). The suggested file name is `runs.csv` or `groups.csv`; it must end in `.csv`. An existing file is replaced only after you confirm.
+
+The file has **one row per subagent dispatch**, open ones included, under a header row. For groups the rows are written once per group, so a run in two groups appears twice.
+
+| Column | Content | Empty when |
+|--------|---------|------------|
+| `run_id` | Run ID | never |
+| `display_name` | [Display name](#display-names) | the run has none |
+| `group` | Group name | exported without groups |
+| `agent_type` | Agent type | unknown |
+| `instance` | Instance ID | not logged |
+| `model` | Models of the dispatch, ascending, joined by `;` | no model known |
+| `state` | `open` or `closed` | never |
+| `status` | Status code as logged | open, or ended without a status |
+| `status_reason_codes` | Codes joined by `;`, see below | open, or codes unknown |
+| `start_time_utc` | Start, `YYYY-MM-DD HH:MM:SS` in UTC | unknown |
+| `duration_seconds` | Duration in seconds, up to 3 decimals | unknown |
+| `cost` | Amount | no known amount |
+| `cost_state` | `complete`, `partial` (some usage unpriced), `unpriced` or `no_usage` | never |
+| `currency` | `USD` or `EUR` | never |
+| `input_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cache_write_5m_tokens`, `cache_write_1h_tokens`, `output_tokens`, `reasoning_tokens` | Token counts | the count is not recorded |
+
+- **Empty and `0` differ:** `0` is a recorded zero, an empty cell means the figure is not there.
+- **Reason codes:** an empty cell means the codes are unknown (or the dispatch is open); `none` means the return was read and had no code. Badly formatted values appear only as the word `malformed` after the codes, never as their text.
+- The 5-minute and 1-hour columns are parts of `cache_write_tokens`, and `reasoning_tokens` is part of `output_tokens`.
+- The format is UTF-8 with a byte order mark, comma separated, with a decimal point. A cell that would start like a spreadsheet formula (`=`, `+`, `-`, `@`) gets a leading `'`.
+- **Not in the file:** the orchestrator's own usage, the unattributable usage, prompts, responses, tool input and output, and single calls. So the costs in the file do not add up to the run totals.
+
+---
+
+## Display Names
+
+A run ID such as a timestamp says little. A **display name** is a free text shown for a run wherever the TUI names it: the runs list, Across runs, comparisons, group members, export headings and the header of each run view (name, then run ID). The text report heads a named run `Run: <name> (<run ID>)`, and the JSON report and the findings file add `display_name`. Matching runs, opening them and default file names still use the run ID.
+
+A name is stored in a [digest](#sharing-runs-without-content). **The logs are never changed**, and there is no name file of its own: you set a name when you export a run.
+
+**In the TUI:** press `e` for one run. The prompt has a `Display name:` entry below the file path, pre-filled with the current name; `tab`, `shift+tab`, `up` and `down` switch between them, and `enter` exports. Type a new name to set or change it, and empty the entry to remove it. After the export the TUI shows the new name, keeps it while it is open (also when you load another source), and writes it in later exports.
+
+**On the command line:**
+
+```sh
+mosaic-log-analyzer export --out run.digest.json --run <run-id> --name "Baseline, new reviewer"
+mosaic-log-analyzer export --out run.digest.json --run <run-id> --name ""   # without a name
+```
+
+Without `--name` the digest gets the name the run has in the loaded source, if any. Line breaks and runs of white space in a name become one space.
+
+**Renaming a run in a digest with several runs:** export that run into the same file.
+
+```sh
+mosaic-log-analyzer export --path runs.digest.json --out runs.digest.json --run <run-id> --name "New name" --force
+```
+
+Only that run changes; the other runs, their names and the unattributable bucket stay. Without `--force` nothing is written and the message says how many other runs the file holds. The TUI asks before it does the same.
+
+**Which name wins:**
+
+- When the same run is found more than once, the name of the copy that is used counts (see [merging](#sharing-runs-without-content)).
+- So **logs, which have no name, win over a named digest**: with both loaded, the run shows its run ID. Load the digest on its own to see the name.
+
+---
+
 ## Sharing Runs Without Content
 
 A **digest** is a statistics-only copy of runs, so you can share or analyse them elsewhere without their prompts, responses, tool input or tool output.
@@ -336,9 +477,9 @@ A **digest** is a statistics-only copy of runs, so you can share or analyse them
 mosaic-log-analyzer export --out run.digest.json --run <run-id>
 ```
 
-Leave out `--run` to export every run; in the TUI, press `e` or `E`. The file name must end in `.digest.json`. To read a digest, open it as a [source](#starting-the-tool): all views work on it.
+Leave out `--run` to export every run; in the TUI, press `e` (one run) or `E` (all runs). The file name must end in `.digest.json`. An existing file is replaced only with `--force` or after you confirm. The exception is exporting one run into a digest that already holds that run together with other runs: that [updates the run and keeps the others](#display-names). Any other existing file is replaced as a whole, so exporting a run into a digest that does not hold it removes the runs it had. To read a digest, open it as a [source](#starting-the-tool): all views work on it.
 
-- **What stays in a digest:** token counts, model and provider names, timestamps, agent types, status codes, status reason codes (badly formatted ones only as a number, never their text), tool names (including MCP server names), and run, session and call ids. Check these are fine to share.
+- **What stays in a digest:** token counts, model and provider names, timestamps, agent types, status codes, status reason codes (badly formatted ones only as a number, never their text), tool names (including MCP server names), run, session and call ids, and [display names](#display-names). Check these are fine to share; **a display name you typed is part of the shared file**.
 - **Costs use the reader's prices.** A digest holds tokens, not money, so the same run can show a different cost with a different `pricing.yaml`.
 - **Findings** keep their kind but lose their detail text.
 - **Digests beside logs are merged.** A digest in a logs folder, or in the working directory on a default start, adds its runs to the list. If a run exists twice, the logs win, then the most recently written digest; a finding reports the discarded copy.

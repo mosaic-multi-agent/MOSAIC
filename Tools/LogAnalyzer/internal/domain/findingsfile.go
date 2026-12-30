@@ -29,6 +29,6 @@ type FindingsFileWriter interface {
 	// order, to path. It creates missing parent directories. When path exists and
 	// overwrite is false, it returns ErrFindingsFileExists and leaves the file
 	// untouched. On any error path holds its previous content or nothing (no
-	// partial file).
-	WriteFindings(ctx context.Context, path string, findings []Finding, overwrite bool) error
+	// partial file). names supplies display names by run ID; nil is valid.
+	WriteFindings(ctx context.Context, path string, findings []Finding, names RunNames, overwrite bool) error
 }

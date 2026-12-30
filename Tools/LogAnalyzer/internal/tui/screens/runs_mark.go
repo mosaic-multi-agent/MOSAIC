@@ -3,6 +3,8 @@ package screens
 import (
 	tuicommon "mosaic-common/tui"
 	"mosaic-common/tui/kit/table"
+
+	"mosaic-log-analyzer/internal/domain"
 )
 
 // maxMarkedRuns is the number of runs that can be marked for a comparison.
@@ -50,6 +52,17 @@ func (m *runMarks) toggle(id string) {
 // request asks for the comparison; it has no effect without two marked runs.
 func (m *runMarks) request() {
 	m.requested = len(m.ids) == maxMarkedRuns
+}
+
+// keepOnly drops the marks of runs r does not hold.
+func (m *runMarks) keepOnly(r domain.Report) {
+	var kept []string
+	for _, id := range m.ids {
+		if _, ok := r.FindRun(id); ok {
+			kept = append(kept, id)
+		}
+	}
+	m.ids = kept
 }
 
 // clear drops the marks and any request.

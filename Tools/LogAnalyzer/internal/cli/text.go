@@ -92,6 +92,9 @@ func EncodeText(w io.Writer, r domain.Report) error {
 // writeTextRun writes one run's section to w.
 func writeTextRun(w io.Writer, cur domain.CurrencyCode, run domain.RunReport) {
 	label := run.Run.Label()
+	if run.DisplayName != "" {
+		label = fmt.Sprintf("%s (%s)", run.DisplayName, label)
+	}
 	if run.Provisional {
 		fmt.Fprintf(w, "\nRun: %s  [in progress]\n", label)
 	} else {

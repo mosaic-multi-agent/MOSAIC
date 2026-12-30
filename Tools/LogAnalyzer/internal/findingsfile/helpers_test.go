@@ -32,8 +32,14 @@ type document struct {
 // writeDoc writes findings to a new file in a temp dir and returns its path.
 func writeDoc(t *testing.T, findings []domain.Finding) string {
 	t.Helper()
+	return writeNamedDoc(t, findings, nil)
+}
+
+// writeNamedDoc is writeDoc with display names for the runs.
+func writeNamedDoc(t *testing.T, findings []domain.Finding, names domain.RunNames) string {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "findings.json")
-	if err := findingsfile.NewWriter().WriteFindings(context.Background(), path, findings, false); err != nil {
+	if err := findingsfile.NewWriter().WriteFindings(context.Background(), path, findings, names, false); err != nil {
 		t.Fatalf("WriteFindings: %v", err)
 	}
 	return path

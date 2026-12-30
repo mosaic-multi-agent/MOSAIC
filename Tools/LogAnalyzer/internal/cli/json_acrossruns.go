@@ -8,6 +8,7 @@ import "mosaic-log-analyzer/internal/domain"
 
 type jsonRunSummary struct {
 	RunID          string           `json:"run_id"`
+	DisplayName    string           `json:"display_name,omitempty"`
 	Provisional    bool             `json:"provisional"`
 	Totals         jsonTotals       `json:"totals"`
 	UnpricedModels []string         `json:"unpriced_models"`
@@ -41,6 +42,7 @@ func encodeAcrossRuns(a domain.AcrossRuns) jsonAcrossRuns {
 	for i, s := range a.Runs {
 		out.Runs[i] = jsonRunSummary{
 			RunID:          s.Run.Label(),
+			DisplayName:    s.DisplayName,
 			Provisional:    s.Provisional,
 			Totals:         encodeTotals(s.Totals),
 			UnpricedModels: encodeUnpricedModels(s.UnpricedModels),

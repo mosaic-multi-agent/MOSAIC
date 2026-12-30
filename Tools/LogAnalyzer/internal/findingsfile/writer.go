@@ -20,15 +20,16 @@ type Writer struct{}
 func NewWriter() *Writer { return &Writer{} }
 
 // entry is the wire shape of one finding. Unlike the report's JSON, no field is
-// omitted when empty.
+// omitted when empty, except display_name, which only a named run's entry has.
 type entry struct {
-	Kind     string `json:"kind"`
-	Severity string `json:"severity"`
-	Path     string `json:"path"`
-	Line     int    `json:"line"`
-	RunID    string `json:"run_id"`
-	Actor    string `json:"actor"`
-	Detail   string `json:"detail"`
+	Kind        string `json:"kind"`
+	Severity    string `json:"severity"`
+	Path        string `json:"path"`
+	Line        int    `json:"line"`
+	RunID       string `json:"run_id"`
+	DisplayName string `json:"display_name,omitempty"`
+	Actor       string `json:"actor"`
+	Detail      string `json:"detail"`
 }
 
 // document is the wire shape of the findings file.
@@ -37,18 +38,19 @@ type document struct {
 	Findings []entry        `json:"findings"`
 }
 
-func encode(findings []domain.Finding) ([]byte, error) {
+func encode(findings []domain.Finding, names domain.RunNames) ([]byte, error) {
 	doc := document{Counts: map[string]int{}, Findings: make([]entry, 0, len(findings))}
 	for _, f := range findings {
 		doc.Counts[string(f.Kind)]++
 		doc.Findings = append(doc.Findings, entry{
-			Kind:     string(f.Kind),
-			Severity: f.Severity.Label(),
-			Path:     f.Path,
-			Line:     f.Line,
-			RunID:    f.Run.Label(),
-			Actor:    f.Actor.Label(),
-			Detail:   f.Detail,
+			Kind:        string(f.Kind),
+			Severity:    f.Severity.Label(),
+			Path:        f.Path,
+			Line:        f.Line,
+			RunID:       f.Run.Label(),
+			DisplayName: names.Of(f.Run),
+			Actor:       f.Actor.Label(),
+			Detail:      f.Detail,
 		})
 	}
 	data, err := json.MarshalIndent(doc, "", "  ")
@@ -59,7 +61,7 @@ func encode(findings []domain.Finding) ([]byte, error) {
 }
 
 // WriteFindings implements domain.FindingsFileWriter.
-func (w *Writer) WriteFindings(ctx context.Context, path string, findings []domain.Finding, overwrite bool) error {
+func (w *Writer) WriteFindings(ctx context.Context, path string, findings []domain.Finding, names domain.RunNames, overwrite bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -68,7 +70,7 @@ func (w *Writer) WriteFindings(ctx context.Context, path string, findings []doma
 			return fmt.Errorf("%s: %w", path, domain.ErrFindingsFileExists)
 		}
 	}
-	data, err := encode(findings)
+	data, err := encode(findings, names)
 	if err != nil {
 		return fmt.Errorf("encode findings: %w", err)
 	}

@@ -1,8 +1,6 @@
 package screens
 
 import (
-	"strings"
-
 	tea "github.com/charmbracelet/bubbletea"
 
 	tuicommon "mosaic-common/tui"
@@ -18,6 +16,7 @@ const ScreenExport ScreenID = "export"
 const (
 	KeyExportRun = "e" // export the selected / shown run
 	KeyExportAll = "E" // export all runs
+	KeyExportCSV = "x" // export the runs or compared groups as CSV
 )
 
 // exportKeysHelp is the help fragment that lists the export keys.
@@ -43,16 +42,26 @@ const (
 // Navigation contract:
 //   - Enter on a valid path -> Action() == ExportSubmit, Path() returns it.
 //   - Esc on path entry     -> Action() == ExportCancel.
-//   - After AskOverwrite: y -> ExportOverwrite; n or Esc -> ExportDecline.
+//   - After AskOverwrite or AskUpdate: y -> ExportOverwrite; n or Esc -> ExportDecline.
+//   - With a display-name entry (OfferDisplayName): tab, shift+tab, up and down
+//     switch entries; Enter in either submits both and Esc in either cancels.
 type ExportScreen struct {
 	runID   string // "" = all runs
+	runName string // display name shown in the heading; "" = none
 	input   *widgets.TextInput
+	name    nameEntry
+	width   int // width the screen was created for
 	styles  Styles
 	confirm bool
-	action  ExportAction
-	path    string
+	// otherRuns is the number of runs an update of the target keeps; 0 = the
+	// question is about replacing the file.
+	otherRuns int
+	action    ExportAction
+	path      string
 	// findings marks the findings export, which has its own title and heading.
 	findings bool
+	// csv is what a CSV export covers; nil for the other exports.
+	csv *CSVScope
 	pageChrome
 }
 
@@ -66,7 +75,7 @@ func NewExportScreen(runID string, width int, styles Styles) *ExportScreen {
 	} else {
 		input.SetValue(runID + domain.DigestFileSuffix)
 	}
-	return &ExportScreen{runID: runID, input: input, styles: styles}
+	return &ExportScreen{runID: runID, input: input, width: width, styles: styles}
 }
 
 func validateDigestPath(s string) error {
@@ -99,9 +108,9 @@ func (s *ExportScreen) Update(msg tea.Msg) (Screen, tea.Cmd) {
 		}
 		return s, nil
 	}
-	cmd := s.input.Update(msg)
+	cmd := s.updateEntries(msg)
 	switch {
-	case s.input.Back():
+	case s.input.Back() || (s.name.input != nil && s.name.input.Back()):
 		s.action = ExportCancel
 	case s.input.Done():
 		s.path = pathutil.NormalizeInput(s.input.Value())
@@ -112,22 +121,24 @@ func (s *ExportScreen) Update(msg tea.Msg) (Screen, tea.Cmd) {
 
 // View implements Screen.
 func (s *ExportScreen) View(width, height int) string {
-	s.input.Resize(width)
-	body := []string{s.styles.Subtitle.Render(s.heading())}
-	page := Page{Title: s.title(), Keys: exportPathKeys}
+	body := s.headingLines(width, height)
+	page := Page{Title: s.title(), Keys: s.entryKeys()}
 	if !s.confirm {
-		body = append(body, strings.Split(s.input.View(), "\n")...)
+		body = append(body, s.entryLines(width)...)
 		return RenderPage(page, body, width, height, s.styles)
 	}
 	warning := s.styles.Theme.Style(tuicommon.RoleSignalWarning)
-	for _, l := range WrapText(s.path+" already exists. Overwrite? (y/n)", width) {
+	for _, l := range WrapText(s.confirmQuestion(), width) {
 		body = append(body, warning.Render(l))
 	}
-	page.Keys, page.Help = exportConfirmKeys, true
-	return s.render(page, exportOverlayGroups(), body, width, height, s.styles)
+	page.Keys, page.Help = s.confirmKeys(), true
+	return s.render(page, s.confirmGroups(), body, width, height, s.styles)
 }
 
 func (s *ExportScreen) title() string {
+	if s.csv != nil {
+		return csvExportTitle
+	}
 	if s.findings {
 		return findingsExportTitle
 	}
@@ -135,29 +146,34 @@ func (s *ExportScreen) title() string {
 }
 
 func (s *ExportScreen) heading() string {
-	if s.findings {
-		if s.runID == "" {
+	if s.runID == "" {
+		if s.findings {
 			return "Export findings"
 		}
-		return "Export findings of run " + s.runID
-	}
-	if s.runID == "" {
 		return "Export all runs"
 	}
-	return "Export run " + s.runID
+	run := s.runName
+	if run == "" {
+		run = s.runID
+	}
+	if s.findings {
+		return "Export findings of run " + run
+	}
+	return "Export run " + run
 }
 
 // Help implements Screen.
 func (s *ExportScreen) Help() string {
 	if s.confirm {
-		return leadHelp("", exportConfirmKeys)
+		return leadHelp("", s.confirmKeys())
 	}
-	return leadHelp("", exportPathKeys)
+	return leadHelp("", s.entryKeys())
 }
 
 // AskOverwrite switches to the overwrite confirmation for the submitted path.
 func (s *ExportScreen) AskOverwrite() {
 	s.confirm = true
+	s.otherRuns = 0
 	s.action = ExportNone
 }
 
@@ -174,4 +190,7 @@ func (s *ExportScreen) RunID() string { return s.runID }
 func (s *ExportScreen) Reset() {
 	s.action = ExportNone
 	s.input.Reset()
+	if s.name.input != nil {
+		s.name.input.Reset()
+	}
 }

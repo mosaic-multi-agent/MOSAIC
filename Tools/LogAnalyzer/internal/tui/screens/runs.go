@@ -20,7 +20,8 @@ const runsTitle = "Log Analyzer — Runs"
 // runsKeys are the short help keys of the runs list.
 var runsKeys = []tuicommon.HelpEntry{
 	{Key: "↑/↓", Desc: "navigate"}, {Key: "enter", Desc: "open"}, {Key: KeySort, Desc: "sort"},
-	{Key: KeyMarkRun, Desc: "mark run"}, {Key: KeyCompare, Desc: "compare marked"}, findingsKeyEntry,
+	{Key: spaceKeyName, Desc: "select"}, {Key: KeyClearSelection, Desc: "clear"},
+	{Key: KeyMarkRun, Desc: "mark run"}, {Key: KeyCompare, Desc: "compare marked"}, {Key: KeyRunGroups, Desc: "groups"}, {Key: KeyExportCSV, Desc: "CSV"}, findingsKeyEntry,
 	{Key: KeyAcrossRuns, Desc: "across runs"}, {Key: KeyExportRun, Desc: "export run"}, {Key: KeyExportAll, Desc: "export all"},
 	{Key: "s", Desc: "source"}, {Key: "p", Desc: "pricing"}, quitKeyEntry,
 }
@@ -30,15 +31,19 @@ func runsOverlayGroups() []chrome.HelpGroup {
 	return []chrome.HelpGroup{
 		{Title: "This screen", Entries: []tuicommon.HelpEntry{
 			sortKeyEntry,
-			{Key: KeyAcrossRuns, Desc: "open the across-runs view"},
+			{Key: KeyAcrossRuns, Desc: "open the across-runs view over the selected runs, or all without a selection"},
+			{Key: spaceKeyName, Desc: "select or unselect the highlighted run"},
+			{Key: KeyClearSelection, Desc: "clear the selection"},
 			{Key: KeyMarkRun, Desc: "mark or unmark the selected run for a comparison (A, then B)"},
 			{Key: KeyCompare, Desc: "compare the two marked runs"},
+			{Key: KeyRunGroups, Desc: "named groups of runs, made from the selection"},
 			{Key: "s", Desc: "choose another log source"},
 			{Key: "p", Desc: "enter model prices"},
 		}},
 		{Title: "Export", Entries: []tuicommon.HelpEntry{
-			{Key: KeyExportRun, Desc: "export the selected run as a digest file"},
+			{Key: KeyExportRun, Desc: "export the selected run as a digest file, under a display name"},
 			{Key: KeyExportAll, Desc: "export all runs as a digest file"},
+			{Key: KeyExportCSV, Desc: "export the selected runs, or all without a selection, as a CSV file"},
 		}},
 		{Title: "Navigation", Entries: []tuicommon.HelpEntry{
 			{Key: "↑/↓ j/k", Desc: "move the selection"},
@@ -99,8 +104,10 @@ type RunsScreen struct {
 	done   bool
 	back   bool
 	marks  runMarks
+	// selected are the runs the across-runs view covers.
+	selected runSelection
 	// version is shown in the title when non-empty.
-	version string
+	version  string
 	findings findingsOverlay
 	pageChrome
 }
@@ -129,12 +136,29 @@ func (s *RunsScreen) title() string {
 }
 
 // SetReport replaces the report (used after a reprice without re-navigating).
+// The selection is kept; comparison marks are cleared.
 func (s *RunsScreen) SetReport(r domain.Report) {
 	s.report = r
 	s.done = false
 	s.back = false
 	s.marks.clear()
+	s.selected.keepOnly(r)
 	s.cursor = clampIndex(s.cursor, len(r.Runs))
+}
+
+// ReplaceReport replaces the report and keeps the highlighted run, sort,
+// comparison marks and selection. IDs the new report does not hold are dropped.
+func (s *RunsScreen) ReplaceReport(r domain.Report) {
+	highlighted := s.SelectedRunID()
+	s.report = r
+	s.marks.keepOnly(r)
+	s.selected.keepOnly(r)
+	s.cursor = clampIndex(s.cursor, len(r.Runs))
+	for row, i := range s.order() {
+		if r.Runs[i].Run.ID == highlighted {
+			s.cursor = row
+		}
+	}
 }
 
 // ID implements Screen.
@@ -162,6 +186,10 @@ func (s *RunsScreen) Update(msg tea.Msg) (Screen, tea.Cmd) {
 		s.cursor = clampIndex(s.cursor+1, n)
 	case KeySort:
 		s.sort = s.sort.Next()
+	case KeySelectRun:
+		s.toggleSelection()
+	case KeyClearSelection:
+		s.selected = nil
 	case KeyMarkRun:
 		s.toggleMark()
 	case KeyCompare:
@@ -180,7 +208,7 @@ func (s *RunsScreen) Update(msg tea.Msg) (Screen, tea.Cmd) {
 func (s *RunsScreen) order() []int {
 	runs := s.report.Runs
 	return sortedOrder(len(runs), s.sort.Active(),
-		func(i int) string { return runs[i].Run.Label() },
+		func(i int) string { return runSortName(runs[i].Run, runs[i].DisplayName) },
 		func(key SortKey, i int) (int64, bool) {
 			r := runs[i]
 			switch key {
@@ -230,7 +258,7 @@ func runCells(cur domain.CurrencyCode, loc *time.Location, r domain.RunReport, m
 	}
 	return []table.Cell{
 		rcMark:        markCell(marker),
-		rcRun:         {Text: r.Run.Label(), Role: tuicommon.RoleSubtitle},
+		rcRun:         {Text: RunText(r.Run, r.DisplayName), Role: tuicommon.RoleSubtitle},
 		rcStart:       startCell(r, loc),
 		rcCost:        moneyTotalCell(cur, r.Totals.Money),
 		rcInvocations: {Text: formatGrouped(int64(r.Overview.Subagents.Invocations))},
@@ -264,6 +292,7 @@ func (s *RunsScreen) View(width, height int) string {
 		for i, idx := range sorted {
 			run := s.report.Runs[idx]
 			rows[i] = runCells(st.Currency, st.Location, run, s.marks.markerOf(run.Run.ID))
+			rows[i][rcMark] = s.selected.markCell(run.Run.ID, rows[i][rcMark])
 		}
 		budget := PageBodyHeight(height) - len(head) - len(tail) - 1
 		t := table.Table{Columns: runsColumns(), Rows: rows, Cursor: s.cursor,
@@ -296,6 +325,7 @@ func (s *RunsScreen) handleOverlays(key string) bool {
 // the active sort.
 func (s *RunsScreen) badges() []PageBadge {
 	badges := []PageBadge{{Text: countLabel(len(s.report.Runs), "run"), Role: tuicommon.RoleDataActor}}
+	badges = append(badges, s.selected.badges()...)
 	if f := len(s.report.Quality.Findings); f > 0 {
 		role := tuicommon.RoleSignalWarning
 		if s.report.Quality.Incomplete() {

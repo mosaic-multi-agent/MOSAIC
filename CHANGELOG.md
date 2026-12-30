@@ -23,6 +23,16 @@
 - **The response the Runner logs itself keeps `status_reason_codes`.** This applies to OpenCode and OpenCode V2 when the logging plugin did not record the end of an invocation. The Runner's dispatch log carries the field too. Routing is unaffected
 - **Windows: Ctrl+C reaches only the Runner,** which then stops the running agent itself
 
+### LogAnalyzer v1.10.0
+#### Changes
+- **Runs can have a display name.** Set it when exporting one run (in the TUI, or `export --run ID --name TEXT`). The TUI, the text report, the JSON report and the findings file show it. A name is part of a shared digest
+- **Digest version 1.7.0** adds the optional `display_name` of a run
+- **Behaviour change: exporting one run onto a digest that already holds it together with other runs now updates that run** and keeps the others, when forced or confirmed. Before, the file was replaced by the single run. Any other existing file is still replaced as a whole
+- **Runs can be selected** (`space`) to limit Across runs to them
+- **Across runs shows the status outcomes per agent type,** with percentages
+- **Run groups and a group comparison** (`g`): statuses with their spread among runs, tokens, cost, likely rework, models and reason codes per agent type
+- **CSV export** (`x`) with one row per subagent dispatch
+
 ### LogAnalyzer v1.9.0
 #### Changes
 - **A provider can state its own cache-write durations** in `pricing.yaml` (`cache_write_durations`, `assumed_cache_write_duration` and, per model, `cache_write_rates`), for providers that do not bill 5-minute and 1-hour writes

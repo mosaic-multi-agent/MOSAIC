@@ -147,8 +147,8 @@ func TestRead_OlderDigestExportedAgain_KeepsUnknownCodes(t *testing.T) {
 	if len(findings) != 0 {
 		t.Fatalf("findings = %+v", findings)
 	}
-	if v := readJSONObject(t, path)["digest_version"]; v != "1.6.0" {
-		t.Errorf("re-exported digest_version = %v, want 1.6.0", v)
+	if v := readJSONObject(t, path)["digest_version"]; v != "1.7.0" {
+		t.Errorf("re-exported digest_version = %v, want 1.7.0", v)
 	}
 	written := writtenInvocations(t, path)
 	requireAtLeast(t, "written invocations", len(written), 1)

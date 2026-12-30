@@ -85,7 +85,7 @@ func acrossSortColumn(key SortKey, nameColumn, costColumn int) int {
 // acrossRunOrder returns the indexes of the runs in the order of the sort.
 func acrossRunOrder(runs []domain.RunSummary, o SortOrder) []int {
 	return sortedOrder(len(runs), o,
-		func(i int) string { return runs[i].Run.Label() },
+		func(i int) string { return runSortName(runs[i].Run, runs[i].DisplayName) },
 		func(key SortKey, i int) (int64, bool) { return moneyNanos(runs[i].Totals.Money.Total) })
 }
 
@@ -106,7 +106,7 @@ func acrossRunCells(cur domain.CurrencyCode, r domain.RunSummary, whole int64, t
 	labels = append(labels, incompleteness(r.UnpricedModels, r.Totals.AssumedTierCacheWrite, r.Totals.AssumedTiers, r.Subagents.MissingUsage, r.Subagents.Open)...)
 	part, priced := moneyNanos(r.Totals.Money.Total)
 	cells := make([]table.Cell, arCount)
-	cells[arRun] = table.Cell{Text: r.Run.Label(), Role: tuicommon.RoleSubtitle}
+	cells[arRun] = table.Cell{Text: RunText(r.Run, r.DisplayName), Role: tuicommon.RoleSubtitle}
 	cells[arCost] = moneyTotalCell(cur, r.Totals.Money)
 	cells[arShare] = shareCell(part, whole, priced, tuicommon.RoleDataCost, theme)
 	cells[arSubagents] = table.Cell{Text: formatGrouped(int64(r.Subagents.Invocations))}
@@ -166,14 +166,17 @@ func acrossTypeLines(types []domain.AgentTypeAcrossRuns, o SortOrder, width int,
 		whole += n
 	}
 	var rows [][]table.Cell
+	var under [][]string
 	for _, i := range acrossTypeOrder(types, o) {
 		rows = append(rows, acrossTypeCells(st.Currency, types[i], whole, st.Theme))
+		under = append(under, statusOutcomeLines(types[i].Statuses, width, st))
 	}
 	t := table.Table{
 		Columns: acrossTypeColumns(), Rows: rows, Cursor: table.NoCursor,
-		SortColumn: acrossSortColumn(o.Key, atType, atTotal), SortDesc: o.Desc,
+		SortColumn: acrossSortColumn(o.Key, atType, atTotal), SortDesc: o.Desc, WrapTitles: true,
 	}
-	return renderTableLines(t, width, len(rows), st)
+	lines := renderTableLines(t, width, len(rows), st)
+	return withLinesUnderRows(lines, table.HeaderHeight(t, width), under)
 }
 
 // formatPerRun renders a per-run ratio as a decimal number; AbsentMarker when undefined.

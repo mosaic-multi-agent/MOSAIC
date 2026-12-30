@@ -81,7 +81,8 @@ func acrossRunsLegend() []chrome.HelpGroup {
 			{"flags", "Findings about the run, such as missing usage or unpriced models."},
 		}),
 		legendGroup("agent types", []columnDoc{
-			{"type", "The agent type that the row sums over all runs."},
+			{"type", "The agent type that the row sums over all runs. The lines under the row count its returned statuses, " +
+				"with their share of the returns, and apart from them the dispatches without a status and the open ones."},
 			{"invocations", "How many instances of the type were dispatched over all runs."},
 			{"runs", "In how many runs the type was dispatched."},
 			{"total", "The summed cost of the type over all runs."},
@@ -119,7 +120,7 @@ func compareLegend() []chrome.HelpGroup {
 // runsLegend is the legend of the runs list, including its mark column.
 func runsLegend() []chrome.HelpGroup {
 	return []chrome.HelpGroup{legendGroup("", []columnDoc{
-		{"compare", "A or B for a run marked for a comparison, empty for an unmarked run."},
+		{"compare", "A or B for a run marked for a comparison, and " + selectedMarker + " for a selected run, which across runs covers."},
 		{"run", "The name of the run."},
 		{"started", "When the run started, in your local time zone; the run ID or the log timeline gives it, and it is empty when neither does."},
 		{"cost", "What the whole run cost in the display currency."},

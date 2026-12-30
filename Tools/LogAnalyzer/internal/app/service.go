@@ -25,6 +25,7 @@ type Deps struct {
 	Transcripts domain.TranscriptSource // nil = transcripts are not read (no transcript findings)
 
 	FindingsFiles domain.FindingsFileWriter // nil = ExportFindings returns an error
+	CSVFiles      domain.CSVFileWriter      // nil = ExportCSV returns an error
 }
 
 // Service is the single use-case layer both frontends drive.
@@ -46,6 +47,10 @@ type Request struct {
 	// ResolvePricingGaps enables the interactive missing-pricing flow. The CLI
 	// may set it true safely: its Interaction never blocks and simply skips.
 	ResolvePricingGaps bool
+	// DisplayNames are names entered earlier while the tool is open. Each wins over the
+	// name in the loaded copy of that run; an empty one removes it. IDs the source does
+	// not hold are kept for later loads and have no other effect.
+	DisplayNames domain.RunNames
 }
 
 // Outcome is the coarse result classification frontends branch on.
@@ -128,7 +133,7 @@ func (s *Service) Analyze(ctx context.Context, req Request) (Result, error) {
 	carried = append(carried, pricingFindings...)
 	carried = append(carried, settingsFindings...)
 	carried = append(carried, loaded.findings...)
-	agg := loaded.aggregate
+	agg := withNames(loaded.aggregate, normalizedNames(req.DisplayNames))
 
 	report, priceFindings := analysis.Price(agg, table, settings, src)
 	usageIngest := s.probeUsageIngest(loaded.inventory)
@@ -140,6 +145,7 @@ func (s *Service) Analyze(ctx context.Context, req Request) (Result, error) {
 
 	sess := &Session{
 		aggregate:      agg,
+		entered:        normalizedNames(req.DisplayNames),
 		table:          table,
 		settings:       settings,
 		source:         src,

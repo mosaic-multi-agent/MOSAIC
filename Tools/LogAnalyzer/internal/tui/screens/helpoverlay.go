@@ -96,6 +96,15 @@ type runChrome struct {
 	findings    findingsOverlay
 	runFindings []domain.Finding // the run's own findings, for the findings overlay
 	runLabel    string           // label of the run, seen at the last render
+	runName     string           // display name of the run, seen at the last render
+	// renamed is the display name set after the view was built; nil = the name
+	// of the run the view was built from.
+	renamed *string
+}
+
+// SetRunDisplayName changes the name a per-run view shows and nothing else.
+func (c *runChrome) SetRunDisplayName(name string) {
+	c.renamed, c.runName = &name, name
 }
 
 // SetRunQuality sets the findings shown in the frame header.
@@ -121,8 +130,11 @@ type frameSpec struct {
 
 // render draws the view's body, or the help overlay in its place, in the frame.
 func (c *runChrome) render(spec frameSpec, body []string, width, height int, st Styles) string {
+	if c.renamed != nil {
+		spec.run.DisplayName = *c.renamed
+	}
 	f := Frame{Run: spec.run, Quality: c.quality, Active: spec.active, Keys: spec.keys, Hint: spec.hint, Sort: spec.sort}
-	c.runLabel = spec.run.Run.Label()
+	c.runLabel, c.runName = spec.run.Run.Label(), spec.run.DisplayName
 	if c.findings.open {
 		f.Keys, f.Hint = findingsOverlayKeys, ""
 		body = c.findings.lines(c.FindingsScope(), false, width, FrameBodyHeight(height), st)

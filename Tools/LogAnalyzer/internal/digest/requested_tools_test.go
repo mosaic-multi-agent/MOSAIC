@@ -104,8 +104,8 @@ func TestWrite_DigestVersion_IsTheCurrentOne(t *testing.T) {
 
 	doc := readJSONObject(t, writeDigest(t, d))
 
-	if doc["digest_version"] != "1.6.0" {
-		t.Errorf("digest_version = %v, want 1.6.0", doc["digest_version"])
+	if doc["digest_version"] != "1.7.0" {
+		t.Errorf("digest_version = %v, want 1.7.0", doc["digest_version"])
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 	"mosaic-common/tui/kit/textwidth"
 
 	"mosaic-log-analyzer/internal/app"
+	"mosaic-log-analyzer/internal/domain"
 	"mosaic-log-analyzer/internal/tui/screens"
 )
 
@@ -36,7 +37,12 @@ type exportFlow struct {
 	status string              // one-line outcome shown on the origin screen
 	role   tuicommon.StyleRole // signal role the status is drawn in
 
+	// enteredNames are the display names entered so far; they are kept while
+	// the tool is open and applied to every source that is loaded.
+	enteredNames domain.RunNames
+
 	findings *findingsExportFlow // non-nil while a findings export owns the prompt and the write
+	csv      *csvExportFlow      // non-nil while a CSV export owns the prompt and the write
 }
 
 // exportKeyHook handles export-related messages ahead of normal screen
@@ -45,6 +51,10 @@ func (m Model) exportKeyHook(msg tea.Msg) (Model, tea.Cmd, bool) {
 	key, isKey := msg.(tea.KeyMsg)
 	if m.screen == screenExport && m.export.findings != nil {
 		model, cmd := m.updateFindingsExport(msg)
+		return model, cmd, true
+	}
+	if m.screen == screenExport && m.export.csv != nil {
+		model, cmd := m.updateCSVExport(msg)
 		return model, cmd, true
 	}
 	if m.screen == screenExport {
@@ -57,6 +67,9 @@ func (m Model) exportKeyHook(msg tea.Msg) (Model, tea.Cmd, bool) {
 	m.export.status = ""
 	if scope, open := m.openOverlayScope(); open && key.String() == screens.KeyExportRun {
 		return m.startFindingsExport(scope), nil, true
+	}
+	if key.String() == screens.KeyExportCSV && m.csvExportOrigin() {
+		return m.startCSVExport(), nil, true
 	}
 	if !m.exportOrigin() {
 		return m, nil, false
@@ -102,10 +115,25 @@ func (m Model) startExport(all bool) Model {
 		}
 	}
 	m.export.screen = screens.NewExportScreen(runID, m.width, stylesFromTheme(m.theme))
+	m.export.screen.SetRunName(m.displayNameOf(runID))
+	if runID != "" {
+		m.export.screen.OfferDisplayName(m.displayNameOf(runID))
+	}
 	m.export.origin = m.screen
 	m.export.runID = runID
 	m.screen = screenExport
 	return m
+}
+
+// displayNameOf is the display name of the run with the given ID; "" when it has
+// none or runID is "" (all runs).
+func (m Model) displayNameOf(runID string) string {
+	for _, r := range m.report.Runs {
+		if runID != "" && r.Run.ID == runID {
+			return r.DisplayName
+		}
+	}
+	return ""
 }
 
 // updateExport routes a message to the export screen and acts on its request.
@@ -148,7 +176,7 @@ func (m Model) buildExportCmd(overwrite bool) tea.Cmd {
 	svc := m.opts.Service
 	sess := m.session
 	ctx := m.ctx
-	req := app.ExportRequest{RunID: m.export.runID, OutPath: m.export.path, Overwrite: overwrite}
+	req := app.ExportRequest{RunID: m.export.runID, OutPath: m.export.path, Overwrite: overwrite, DisplayName: m.statedName()}
 	return func() tea.Msg {
 		res, err := svc.ExportSession(ctx, sess, req)
 		return exportDoneMsg{result: res, err: err}
@@ -167,12 +195,19 @@ func (m Model) handleExportDone(done exportDoneMsg) (tea.Model, tea.Cmd) {
 		if res.UnattributableWritten {
 			msg += " (including the unattributable bucket)"
 		}
+		if m.statedName() != nil {
+			m = m.showEnteredName()
+		}
 		return m.finishExport(msg, tuicommon.RoleSignalGood), nil
 	case app.ExportFileExists:
 		if m.export.screen == nil {
 			return m.finishExport("Export failed: file already exists", tuicommon.RoleSignalBad), nil
 		}
-		m.export.screen.AskOverwrite()
+		if res.OtherRuns > 0 {
+			m.export.screen.AskUpdate(res.OtherRuns)
+		} else {
+			m.export.screen.AskOverwrite()
+		}
 		m.screen = screenExport
 		return m, nil
 	case app.ExportRunNotFound:

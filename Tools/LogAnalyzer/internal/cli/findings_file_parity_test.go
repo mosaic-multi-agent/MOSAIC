@@ -60,7 +60,7 @@ func TestFindingsFile_EntryKeysMatchTheFindingKeysOfReportJSON(t *testing.T) {
 	f := fullFinding()
 	path := filepath.Join(t.TempDir(), "findings.json")
 
-	if err := findingsfile.NewWriter().WriteFindings(context.Background(), path, []domain.Finding{f}, false); err != nil {
+	if err := findingsfile.NewWriter().WriteFindings(context.Background(), path, []domain.Finding{f}, nil, false); err != nil {
 		t.Fatalf("WriteFindings: %v", err)
 	}
 	data, err := os.ReadFile(path)
@@ -90,7 +90,7 @@ func TestFindingsFile_EntryKeysMatchTheFindingKeysOfReportJSON(t *testing.T) {
 func TestFindingsFile_EntryValuesMatchTheFindingOfReportJSON(t *testing.T) {
 	f := fullFinding()
 	path := filepath.Join(t.TempDir(), "findings.json")
-	if err := findingsfile.NewWriter().WriteFindings(context.Background(), path, []domain.Finding{f}, false); err != nil {
+	if err := findingsfile.NewWriter().WriteFindings(context.Background(), path, []domain.Finding{f}, nil, false); err != nil {
 		t.Fatalf("WriteFindings: %v", err)
 	}
 	data, _ := os.ReadFile(path)
